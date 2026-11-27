@@ -27,9 +27,8 @@ navigation or a page move. The web renders an accordion as bars plus the open ch
   the first child opens.
 - A navigation reveals its target page (`focusTarget`) even when it does not move the cursor
   (touch). ⌃⇧H/J/K/L can reach a closed child and open it.
-- Deploys (ADR 0012): a previous release cannot read a layout with an accordion and falls back to
-  its default layout during a rollout, as accepted for the calendar. Do not add accordions to
-  `OPEN_PLANNER`.
+- No compatibility with previous releases is needed for this work (decided 2026-11-27): no
+  fallback or migration for a release that cannot read the new layouts. Open planner stays as is.
 - Never delete or weaken a test to make it pass; the tests about `MAX_PANELS` are removed in
   Task 1 because the rule they pin is removed by decision, and the commit says so.
 
@@ -414,9 +413,8 @@ time (not from render), like `useCurrentDay`.
 - [ ] **Step 2: Run** `pnpm e2e` — PASS in Chromium, Firefox and WebKit.
 
 - [ ] **Step 3: Docs**
-  - ADR 0005: a "Refinement (accordions, 2026-11)" section: the node type and why a new type
-    rather than a flag on splits (a previous release would drop an unknown flag and could save
-    the layout back without it; an unknown type makes it fall back instead), open state per device,
+  - ADR 0005: a "Refinement (accordions, 2026-11)" section: the node type (a group like a
+    split, so tree code handles both), open state per device,
     reveal on navigation, page moves through bars, the six-panel limit removed. Update "Still to
     come".
   - `docs/plan.md` Phase 9: replace the collapsible-panel criteria with a pointer to the design

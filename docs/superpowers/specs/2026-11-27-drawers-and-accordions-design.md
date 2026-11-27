@@ -88,17 +88,15 @@ replace it.
   disabled at the limit) is removed, on screen and in total: users are trusted not to build
   layouts too crowded to write in (decided 2026-11-27). Stored settings stay bounded by the
   server's 4 MB body limit. Arrays sized by `MAX_PANELS` (the `Sizes` schema in
-  `packages/contract/src/settings.ts`) need another bound or none. A previous release rejects a
-  layout with more than six panels and falls back to its default layout during a rollout, as above.
+  `packages/contract/src/settings.ts`) need another bound or none.
 
 ## Constraints
 
 - Layouts are data in `packages/core` (ADR 0005); accordion and drawer operations are pure functions
   there (`layoutEdit.ts`), with tests. The stored shape is the builder's call, but it must be one
   `LayoutSchema` validates.
-- Deploys (ADR 0012): a previous release that cannot read a layout with accordions or drawers falls
-  back to its default layout for the minutes of a rollout, as was accepted for the calendar and the
-  week strip. The single legacy `layout` setting is still filled with the active desktop layout.
+- Previous releases (decided 2026-11-27): no need to keep them working with the new layouts, no
+  fallback or migration for them.
 - Product guardrails (CLAUDE.md): no rewrite of note text, no server feature reading note content.
 - ADR 0005 gets a refinement section for each PR.
 
