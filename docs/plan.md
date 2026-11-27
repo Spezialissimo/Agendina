@@ -94,7 +94,7 @@ Phases are done in this order. Each one is detailed below.
 
 - **Phase 7 — Layout editor**
 - **Phase 8 — Several named layouts**
-- **Phase 9 — Week strip panel and collapsible panels**
+- **Phase 9 — Week strip panel, accordions and drawers**
 - **Phase 10 — Mobile view and PWA**, then remove focus mode
 - **Phase 11 — Settings page overhaul**
 - **Phase 12 — Layout presets**
@@ -121,7 +121,7 @@ Acceptance criteria:
   can be done meanwhile (no navigation, no shortcuts).
 
 Done (PR #58): the layout editor (ADR 0005, `packages/core/src/layoutEdit.ts`). A layout shows
-no page twice and at most 6 pages. Pages are added and moved with buttons on their four sides,
+no page twice (the limit of six pages is gone, Phase 9). Pages are added and moved with buttons on their four sides,
 or dragged, with a live preview. Also a calendar panel: the month of the selected day, always
 open (ADR 0005).
 
@@ -159,7 +159,7 @@ applies it from the selected page or from a day or week picked in the calendar o
 Then (branch `feat/page-moves`): ⌃⇧H/J/K/L put the cursor in the page to the left, below, above
 or right, as laid out on screen (`packages/core/src/pageMoves.ts`, ADR 0007).
 
-### Phase 9 — Week strip panel and collapsible panels
+### Phase 9 — Week strip panel, accordions and drawers
 Panels the mobile view needs, useful on desktop too.
 
 Acceptance criteria (decided 2026-11-11):
@@ -173,16 +173,14 @@ Acceptance criteria (decided 2026-11-11):
   top of its pages (its `pages` split keeps its id, so saved splitter sizes still apply).
   Custom layouts saved before this get no strip (no migration: one user so far, who chose this);
   they add it in the layout editor, under Navigation.
-- Collapsible is a property of each panel, set in the layout editor. A collapsible panel shows
-  as a thin bar with its title until clicked (or the cursor is moved into it); it then opens in
-  place at its size, pushing the others, until its button collapses it again. It starts
-  collapsed on every load. A layout keeps at least one page to write in that does not collapse.
-- Both stay expressible in the same layout tree, validated by `LayoutSchema`.
+- Collapsible panels are dropped: accordions and drawers replace them, designed in
+  `docs/superpowers/specs/2026-11-27-drawers-and-accordions-design.md`.
+- All of these stay expressible in the same layout tree, validated by `LayoutSchema`.
 
-PRs: 1. the week strip panel; 2. collapsible panels.
+PRs: 1. the week strip panel; 2. accordions; 3. drawers.
 
-Done (branch `feat/week-strip-panel`, ADR 0005): the week strip panel. Next: PR 2, collapsible
-panels.
+Done (branch `feat/week-strip-panel`, ADR 0005): the week strip panel. Done (branch
+`feat/accordions`, ADR 0005): accordions, and the six-page limit removed. Next: drawers.
 
 ### Phase 10 — Mobile view and PWA
 Acceptance criteria (to be refined before writing tests):
