@@ -65,6 +65,8 @@ export function writeOpenChildren(layoutId: string, open: OpenChildren): void {
 
 function subscribe(listener: () => void): () => void {
   listeners.add(listener)
+  // Other tabs on this device follow on purpose: the open child is per device. A page closed
+  // this way still saves what was typed, on unmount.
   window.addEventListener('storage', listener)
   return () => {
     listeners.delete(listener)

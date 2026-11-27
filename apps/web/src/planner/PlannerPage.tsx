@@ -205,9 +205,9 @@ function Planner({ focus }: { focus: DayKey }) {
    */
   const moveToPage = useCallback(
     (direction: Direction) => {
-      if (layout === undefined || weekRule === undefined) return
+      if (active === undefined || weekRule === undefined) return
       const day = currentDay()
-      const resolved = resolveLayout(layout, day, weekRule)
+      const resolved = resolveLayout(active.layout, day, weekRule)
       const page = focusedEditor()?.dom.closest<HTMLElement>('[data-page-kind]')?.dataset
       const kind = page?.pageKind
       const key = page?.pageKey
@@ -215,18 +215,13 @@ function Planner({ focus }: { focus: DayKey }) {
         page === undefined
           ? focusTarget(resolved, 'day')
           : (kind === 'day' || kind === 'week') && key !== undefined && isDayKey(key)
-            ? pageInDirection(
-                resolved,
-                { kind, key },
-                direction,
-                active === undefined ? {} : readOpenChildren(active.id),
-              )
+            ? pageInDirection(resolved, { kind, key }, direction, readOpenChildren(active.id))
             : undefined
       if (target === undefined) return
       reveal(resolved, target)
       pageFocus.request(target.kind, target.key, day)
     },
-    [pageFocus, layout, weekRule, currentDay, active, reveal],
+    [pageFocus, weekRule, currentDay, active, reveal],
   )
   /**
    * Opens a closed child from its bar. The bar goes away with its focus, so the cursor goes into
