@@ -1,15 +1,20 @@
 import { activeLayout, type Layout } from '@agendina/core'
-import { screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { Api } from '../api/client.ts'
-import { typeInto } from '../test/editor.ts'
+import { placeCursor, typeInto } from '../test/editor.ts'
 import { renderApp } from '../test/render.tsx'
 import { settingsWithLayout } from '../test/settings.ts'
 import { startTestServer, type TestServer } from '../test/server.ts'
 import { forgetUnsavedOpenChildren } from './openChildren.ts'
 
 const MONDAY = 'Monday, October 26, 2026'
+const TUESDAY = 'Tuesday, October 27, 2026'
 const WEEK = 'Week 44'
+
+// Keys by physical code, as in pageMoves.test.tsx.
+const DOWN = '{Control>}{Shift>}[KeyJ]{/Shift}{/Control}'
+const NEXT_DAY = '{Meta>}{Shift>}[Period]{/Shift}{/Meta}'
 
 const note = (id: string, kind: 'day' | 'week', offset: number): Layout => ({
   type: 'panel',
@@ -27,6 +32,20 @@ const DAY_THEN_WEEK: Layout = {
     { size: 0.5, node: note('week', 'week', 0) },
   ],
 }
+
+/** The week page, and the day page closed under it. */
+const WEEK_THEN_DAY: Layout = {
+  type: 'accordion',
+  id: 'stack',
+  direction: 'column',
+  children: [
+    { size: 0.5, node: note('week', 'week', 0) },
+    { size: 0.5, node: note('day', 'day', 0) },
+  ],
+}
+
+/** Gives a focus change that should not happen the time to happen anyway. */
+const rest = () => new Promise((resolve) => setTimeout(resolve, 50))
 
 describe('accordions', () => {
   let server: TestServer
@@ -59,6 +78,12 @@ describe('accordions', () => {
     expect(bar(WEEK)).toBeInTheDocument()
   }
   const layoutId = async () => activeLayout((await api.settings()).layouts, 'desktop').id
+  const expectFocusIn = async (name: string) => {
+    const found = await screen.findByRole('textbox', { name })
+    await waitFor(() => {
+      expect(found).toHaveFocus()
+    })
+  }
 
   it('shows the first page of an accordion and a bar for each other page', async () => {
     await open()
@@ -136,5 +161,84 @@ describe('accordions', () => {
     const bars = [...(card?.querySelectorAll('.layout-preview-bar') ?? [])]
     expect(bars.map((b) => b.textContent)).toEqual(['Week'])
     expect(card?.querySelector('.layout-preview-page')?.textContent).toBe('Day')
+  })
+
+  it('opens the selected day a shortcut goes to', async () => {
+    await api.saveSettings(settingsWithLayout(WEEK_THEN_DAY))
+    const { user } = await open()
+    expect(bar(MONDAY)).toBeInTheDocument()
+
+    // No editor was written in yet, so the shortcut goes to the day page.
+    await user.keyboard(NEXT_DAY)
+
+    await expectFocusIn(TUESDAY)
+    expect(screen.queryByRole('textbox', { name: WEEK })).not.toBeInTheDocument()
+  })
+
+  it('opens the page a touch navigation goes to, without moving the cursor', async () => {
+    await api.saveSettings(
+      settingsWithLayout({
+        type: 'split',
+        id: 'planner',
+        direction: 'column',
+        children: [
+          { size: 0.1, node: { type: 'panel', id: 'strip', panel: { type: 'weekStrip' } } },
+          { size: 0.9, node: WEEK_THEN_DAY },
+        ],
+      }),
+    )
+    await open()
+    const tuesday = within(screen.getByRole('navigation', { name: 'Week' })).getByRole('link', {
+      name: /^Tue 27/,
+    })
+
+    fireEvent.pointerDown(tuesday, { pointerType: 'touch', pointerId: 1 })
+    fireEvent.pointerUp(tuesday, { pointerType: 'touch', pointerId: 1 })
+    fireEvent.click(tuesday, { detail: 1 })
+
+    expect(await screen.findByRole('textbox', { name: TUESDAY })).toBeInTheDocument()
+    await rest()
+    expect(document.activeElement?.closest('[data-editor]')).toBeNull()
+  })
+
+  it('⌃⇧J moves into a closed page and opens it', async () => {
+    await api.saveSettings(
+      settingsWithLayout({
+        type: 'split',
+        id: 'pages',
+        direction: 'row',
+        children: [
+          { size: 0.5, node: note('today', 'day', 0) },
+          {
+            size: 0.5,
+            node: {
+              type: 'accordion',
+              id: 'stack',
+              direction: 'column',
+              children: [
+                { size: 0.5, node: note('week', 'week', 0) },
+                { size: 0.5, node: note('tomorrow', 'day', 1) },
+              ],
+            },
+          },
+        ],
+      }),
+    )
+    const { user } = await open()
+    placeCursor(await screen.findByRole('textbox', { name: WEEK }), 0)
+
+    await user.keyboard(DOWN)
+
+    await expectFocusIn(TUESDAY)
+    expect(bar(WEEK)).toBeInTheDocument()
+  })
+
+  it('puts the cursor in a day page opened from its bar with a mouse', async () => {
+    await api.saveSettings(settingsWithLayout(WEEK_THEN_DAY))
+    const { user } = await open()
+
+    await user.click(bar(MONDAY))
+
+    await expectFocusIn(MONDAY)
   })
 })
