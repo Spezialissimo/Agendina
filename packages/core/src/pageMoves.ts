@@ -1,3 +1,4 @@
+import { CLOSED_BAR_SHARE, openChildId, type OpenChildren } from './accordions.ts'
 import type { NoteView, ResolvedLayout } from './layout.ts'
 
 export type Direction = 'left' | 'right' | 'up' | 'down'
@@ -21,14 +22,16 @@ const EPSILON = 1e-9
 /**
  * The note page next to page `from` in `direction` on screen, if there is one: the nearest page
  * on that side that is level with it, the one overlapping it most when several are as near.
- * Panels without a page to write in (the calendar) are passed over.
+ * Panels without a page to write in (the calendar) are passed over. A closed accordion child counts
+ * as its bar, so its pages can be reached too.
  */
 export function pageInDirection(
   layout: ResolvedLayout,
   from: Pick<NoteView, 'kind' | 'key'>,
   direction: Direction,
+  open: OpenChildren = {},
 ): NoteView | undefined {
-  const pages = placePages(layout, { left: 0, top: 0, right: 1, bottom: 1 })
+  const pages = placePages(layout, { left: 0, top: 0, right: 1, bottom: 1 }, open)
   const start = pages.find((p) => p.view.kind === from.kind && p.view.key === from.key)
   if (start === undefined) return undefined
 
@@ -71,19 +74,36 @@ function levelOverlap(from: Rect, to: Rect, direction: Direction): number {
 }
 
 /** The note pages of `layout` in reading order, each with its place inside `rect`. */
-function placePages(layout: ResolvedLayout, rect: Rect): PlacedPage[] {
+function placePages(layout: ResolvedLayout, rect: Rect, open: OpenChildren): PlacedPage[] {
   if (layout.type === 'panel')
     return layout.view.type === 'note' ? [{ view: layout.view, rect }] : []
-  const total = layout.children.reduce((sum, child) => sum + child.size, 0)
+  const shares =
+    layout.type === 'split' ? splitShares(layout.children) : accordionShares(layout, open)
   const across = layout.direction === 'row'
   const length = across ? rect.right - rect.left : rect.bottom - rect.top
   let start = across ? rect.left : rect.top
-  return layout.children.flatMap((child) => {
-    const end = start + (length * child.size) / total
+  return layout.children.flatMap((child, i) => {
+    const end = start + length * (shares[i] ?? 0)
     const childRect = across
       ? { ...rect, left: start, right: end }
       : { ...rect, top: start, bottom: end }
     start = end
-    return placePages(child.node, childRect)
+    return placePages(child.node, childRect, open)
   })
+}
+
+function splitShares(children: { size: number }[]): number[] {
+  const total = children.reduce((sum, child) => sum + child.size, 0)
+  return children.map((child) => child.size / total)
+}
+
+/** A bar for each closed child, the rest for the open one. */
+function accordionShares(
+  accordion: Extract<ResolvedLayout, { type: 'accordion' }>,
+  open: OpenChildren,
+): number[] {
+  const { children } = accordion
+  const bar = Math.min(CLOSED_BAR_SHARE, 1 / (2 * children.length))
+  const openId = openChildId(accordion, open)
+  return children.map((child) => (child.node.id === openId ? 1 - bar * (children.length - 1) : bar))
 }
