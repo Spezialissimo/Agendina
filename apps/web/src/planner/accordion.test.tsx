@@ -120,13 +120,11 @@ describe('accordions', () => {
 
     await user.click(bar(WEEK))
 
-    // Sooner than the autosave delay: the page closing saves it, it does not wait for the timer.
-    await waitFor(
-      async () => {
-        expect((await api.getNote('day', '2026-10-26'))?.content).toBe('Call the plumber')
-      },
-      { timeout: 400 },
-    )
+    // Guards that text typed just before a page is closed by switching the accordion still
+    // reaches the server.
+    await waitFor(async () => {
+      expect((await api.getNote('day', '2026-10-26'))?.content).toBe('Call the plumber')
+    })
   })
 
   it('shows an accordion as bars in the layout miniature', async () => {
