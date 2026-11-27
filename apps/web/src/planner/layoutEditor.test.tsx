@@ -179,6 +179,50 @@ describe('layout editor', () => {
       })
     })
 
+    it('turns a group into an accordion', async () => {
+      await api.saveSettings({ ...(await api.settings()), layout: OPEN_PLANNER })
+      const { user } = await editLayout()
+
+      const arrange = screen.getAllByRole('combobox', { name: 'Arrange pages' })
+      await user.selectOptions(arrange[arrange.length - 1] as HTMLElement, 'One at a time, stacked')
+      await save(user)
+
+      // One page is open and the other one is a bar.
+      expect(screen.getAllByRole('textbox')).toHaveLength(1)
+      expect(screen.getAllByRole('button', { expanded: false })).toHaveLength(1)
+      await waitFor(async () => {
+        expect(JSON.stringify(await savedLayout())).toContain('"type":"accordion"')
+      })
+    })
+
+    it('adds and removes pages in an accordion', async () => {
+      await api.saveSettings(
+        settingsWithLayout({
+          type: 'accordion',
+          id: 'pages',
+          direction: 'column',
+          children: [
+            { size: 0.5, node: panelNode('week', 'week', 0) },
+            { size: 0.5, node: panelNode('day', 'day', 0) },
+          ],
+        }),
+      )
+      const { user } = await editLayout()
+
+      await user.click(panel('Selected day').getByRole('button', { name: 'Add page below' }))
+
+      expect(panelNames()).toEqual(['Selected week panel', 'Selected day panel', 'Day after panel'])
+      expect(separators()).toHaveLength(0)
+
+      await user.click(panel('Day after').getByRole('button', { name: 'Delete page' }))
+      await user.click(panel('Selected week').getByRole('button', { name: 'Delete page' }))
+      expect(panelNames()).toEqual(['Selected day panel'])
+      await save(user)
+      await waitFor(async () => {
+        expect(await savedLayout()).toEqual(panelNode('day', 'day', 0))
+      })
+    })
+
     it('shows another page in a panel', async () => {
       const { user } = await editLayout()
 

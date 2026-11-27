@@ -53,6 +53,8 @@ export function LayoutView({ layout, onResize, open, onOpen, parent }: Props) {
 }
 
 interface SplitProps<Node extends { id: string }> extends Pick<Props, 'onResize'> {
+  /** False for an accordion in the layout editor: its pages are shown, but not resized. */
+  resizable?: boolean
   split: { id: string; direction: 'row' | 'column'; children: { node: Node; size: number }[] }
   renderChild: (node: Node) => ReactNode
 }
@@ -61,6 +63,7 @@ interface SplitProps<Node extends { id: string }> extends Pick<Props, 'onResize'
 export function SplitView<Node extends { id: string }>({
   split,
   onResize,
+  resizable = true,
   renderChild,
 }: SplitProps<Node>) {
   const key = split.children.map((c) => c.size).join()
@@ -138,7 +141,7 @@ export function SplitView<Node extends { id: string }>({
     <div ref={container} className={`split split-${split.direction}`}>
       {split.children.map((child, index) => (
         <Fragment key={child.node.id}>
-          {index > 0 && (
+          {index > 0 && resizable && (
             <div
               role="separator"
               aria-label="Resize pages"

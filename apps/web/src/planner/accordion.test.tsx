@@ -1,7 +1,8 @@
 import { activeLayout, type Layout } from '@agendina/core'
-import { screen, within } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { Api } from '../api/client.ts'
+import { typeInto } from '../test/editor.ts'
 import { renderApp } from '../test/render.tsx'
 import { settingsWithLayout } from '../test/settings.ts'
 import { startTestServer, type TestServer } from '../test/server.ts'
@@ -111,6 +112,21 @@ describe('accordions', () => {
     )
     await open()
     expectDayOpen()
+  })
+
+  it('saves what was typed before switching to another page', async () => {
+    const { user } = await open()
+    typeInto(screen.getByRole('textbox', { name: MONDAY }), 'Call the plumber')
+
+    await user.click(bar(WEEK))
+
+    // Sooner than the autosave delay: the page closing saves it, it does not wait for the timer.
+    await waitFor(
+      async () => {
+        expect((await api.getNote('day', '2026-10-26'))?.content).toBe('Call the plumber')
+      },
+      { timeout: 400 },
+    )
   })
 
   it('shows an accordion as bars in the layout miniature', async () => {
