@@ -71,13 +71,6 @@ describe('LayoutSchema', () => {
       'the same read-only page twice',
       row('r', [note('a', 'day', 0), 1], [note('b', 'day', 1), 1], [note('c', 'day', 1), 1]),
     ],
-    [
-      'more pages than fit on a screen',
-      row(
-        'r',
-        ...Array.from({ length: 7 }, (_, i): [Layout, number] => [note(`d${i}`, 'day', i), 1]),
-      ),
-    ],
     ['not an object', 'open-planner'],
   ])('rejects %s', (_, value) => {
     expect(LayoutSchema.safeParse(value).success).toBe(false)

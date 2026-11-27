@@ -27,6 +27,18 @@ describe('UserSettings', () => {
     expect(DEFAULT_SETTINGS.layout).toEqual(OPEN_PLANNER)
   })
 
+  it('accepts preset sizes for a split of more than six pages', () => {
+    const pages = [0.125, 0.125, 0.125, 0.125, 0.125, 0.125, 0.125, 0.125]
+    const layouts = {
+      ...DEFAULT_LAYOUTS,
+      presetSizes: { 'open-planner': { pages } },
+    }
+
+    const settings = UserSettings.parse({ ...DEFAULT_SETTINGS, layouts })
+
+    expect(settings.layouts.presetSizes['open-planner']?.pages).toEqual(pages)
+  })
+
   it('keeps several named layouts and the active one per screen', () => {
     const layouts = withCustom(mornings)
     const settings = UserSettings.parse({ ...DEFAULT_SETTINGS, layout: DAY_ONLY, layouts })

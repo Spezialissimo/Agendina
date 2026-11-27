@@ -58,7 +58,7 @@ shortcut, so no note is open while panels come and go.
   they run, which does not suit a preview that follows the pointer.
 - The operations are pure functions in `packages/core/src/layoutEdit.ts`. A usable layout
   (`layoutProblems`) has a page to write in (offset 0), shows no page twice, so a note never
-  has two editors, and has at most `MAX_PANELS` (6) panels; the editor offers no change that
+  has two editors (there is no limit on the number of panels); the editor offers no change that
   breaks this and `LayoutSchema` rejects such trees on the server.
 
 Refinement (calendar panel, 2026-11): a second panel type, `{ type: 'calendar' }`: the month

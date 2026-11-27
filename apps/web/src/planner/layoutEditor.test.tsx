@@ -1,4 +1,4 @@
-import { MAX_PANELS, OPEN_PLANNER, type Layout } from '@agendina/core'
+import { OPEN_PLANNER, type Layout } from '@agendina/core'
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Api } from '../api/client.ts'
@@ -618,22 +618,23 @@ describe('layout editor', () => {
       expect(within(shows).getByRole('option', { name: 'Selected week' })).toBeEnabled()
     })
 
-    it(`stops adding pages at ${String(MAX_PANELS)}, not counting the week strip`, async () => {
+    it('keeps adding pages past six', async () => {
       const { user } = await editLayout()
       const add = () => panel('Selected day').getByRole('button', { name: 'Add page on the right' })
 
-      for (let pages = 2; pages < MAX_PANELS; pages++) {
-        expect(add()).toBeEnabled()
-        await user.click(add())
-      }
+      for (let pages = 2; pages < 7; pages++) await user.click(add())
 
-      expect(add()).toBeDisabled()
-      for (const name of ['Add page on the left', 'Add page above', 'Add page below']) {
-        expect(panel('Selected day').getByRole('button', { name })).toBeDisabled()
-      }
       expect(
         panels().filter((p) => p.getAttribute('aria-label') !== 'Week strip panel'),
-      ).toHaveLength(MAX_PANELS)
+      ).toHaveLength(7)
+      for (const name of [
+        'Add page on the right',
+        'Add page on the left',
+        'Add page above',
+        'Add page below',
+      ]) {
+        expect(panel('Selected day').getByRole('button', { name })).toBeEnabled()
+      }
     })
 
     it('still shows a page set from elsewhere that the list does not offer', async () => {

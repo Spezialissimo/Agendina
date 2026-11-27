@@ -3,11 +3,9 @@ import { describe, expect, it } from 'vitest'
 import { ISO_WEEK, US_WEEK } from './calendar.ts'
 import { MIN_PANE_SIZE, OPEN_PLANNER, resolveLayout, type Layout } from './layout.ts'
 import {
-  MAX_PANELS,
   addPanel,
   layoutProblems,
   movePanel,
-  pageCount,
   panelsOf,
   removePanel,
   setPanelContent,
@@ -128,41 +126,16 @@ describe('layoutProblems', () => {
     expect(layoutProblems(layout)).toEqual(['duplicate-page'])
   })
 
-  it(`allows at most ${String(MAX_PANELS)} pages`, () => {
-    const days = (count: number) =>
-      split(
-        'r',
-        'row',
-        ...Array.from({ length: count }, (_, i): [Layout, number] => [
-          note(`d${String(i)}`, 'day', i),
-          1,
-        ]),
-      )
-
-    expect(layoutProblems(days(MAX_PANELS))).toEqual([])
-    expect(layoutProblems(days(MAX_PANELS + 1))).toEqual(['too-many-panels'])
-  })
-
-  it(`allows the week strip besides ${String(MAX_PANELS)} pages`, () => {
-    const pagesAndStrip = split(
-      'c',
-      'column',
-      [strip('s'), 0.1],
-      [
-        split(
-          'r',
-          'row',
-          ...Array.from({ length: MAX_PANELS }, (_, i): [Layout, number] => [
-            note(`d${String(i)}`, 'day', i),
-            1,
-          ]),
-        ),
-        0.9,
-      ],
+  it('allows any number of pages', () => {
+    const days = split(
+      'r',
+      'row',
+      ...Array.from({ length: 12 }, (_, i): [Layout, number] => [
+        note(`d${String(i)}`, 'day', i),
+        1,
+      ]),
     )
-
-    expect(layoutProblems(pagesAndStrip)).toEqual([])
-    expect(pageCount(pagesAndStrip)).toBe(MAX_PANELS)
+    expect(layoutProblems(days)).toEqual([])
   })
 })
 

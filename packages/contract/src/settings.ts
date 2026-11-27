@@ -3,7 +3,6 @@ import {
   ISO_WEEK,
   MAX_CUSTOM_LAYOUTS,
   MAX_LAYOUT_NAME,
-  MAX_PANELS,
   OPEN_PLANNER,
   PRESETS,
   activeLayout,
@@ -40,7 +39,7 @@ export const DEFAULT_FOCUS_MODE: FocusModeSettings = { enabled: true, idleMs: 15
 
 const LayoutId = z.string().min(1).max(50)
 
-const Sizes = z.record(LayoutId, z.array(z.number().positive()).min(1).max(MAX_PANELS))
+const Sizes = z.record(LayoutId, z.array(z.number().positive()).min(1))
 
 /** The named layouts and the one each type of screen shows (ADR 0005). */
 export const Layouts: z.ZodType<LayoutsType> = z

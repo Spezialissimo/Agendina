@@ -1,11 +1,9 @@
 import {
   MAX_LAYOUT_NAME,
-  MAX_PANELS,
   addPanel,
   contentKey,
   layoutProblems,
   movePanel,
-  pageCount,
   panelContent,
   panelsOf,
   removePanel,
@@ -383,7 +381,6 @@ function Node({ node, layout, checks, onChange }: NodeProps) {
 function Panel({ node, layout, checks, onChange }: { node: PanelNode } & NodeProps) {
   const current = panelContent(node.panel)
   const label = contentLabel(current)
-  const canAdd = pageCount(layout) < MAX_PANELS
   const { dragging, grab } = useContext(DragContext)
   if (dragging === node.id) {
     // The page is in the air: this is the empty place it would land in.
@@ -469,7 +466,6 @@ function Panel({ node, layout, checks, onChange }: { node: PanelNode } & NodePro
               type="button"
               aria-label={add}
               title={add}
-              disabled={!canAdd}
               onClick={() => {
                 onChange(addPanel(layout, node.id, side))
               }}
