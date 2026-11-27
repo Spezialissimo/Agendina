@@ -176,14 +176,14 @@ function Planner({ focus }: { focus: DayKey }) {
     [active],
   )
   const focusAfterNavigation = useCallback(
-    (day: DayKey, side?: NoteKind) => {
+    (day: DayKey, side?: NoteKind, { moveFocus = true }: { moveFocus?: boolean } = {}) => {
       if (layout === undefined || weekRule === undefined) return
       const resolved = resolveLayout(layout, day, weekRule)
       const target = focusTarget(resolved, side ?? pageFocus.side ?? 'day')
       if (target === undefined) return
       // Opened even by touch, which leaves the cursor where it is.
       reveal(resolved, target)
-      if (pageFocus.mayMoveFocus()) pageFocus.request(target.kind, target.key, day)
+      if (moveFocus && pageFocus.mayMoveFocus()) pageFocus.request(target.kind, target.key, day)
     },
     [pageFocus, layout, weekRule, reveal],
   )

@@ -1,5 +1,5 @@
 import { activeLayout, type Layout } from '@agendina/core'
-import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { Api } from '../api/client.ts'
 import { placeCursor, typeInto } from '../test/editor.ts'
@@ -200,6 +200,39 @@ describe('accordions', () => {
     await rest()
     expect(document.activeElement?.closest('[data-editor]')).toBeNull()
   })
+
+  it.each([
+    ['Next week', '{Enter}', 'Monday, November 2, 2026'],
+    ['Previous week', ' ', 'Monday, October 19, 2026'],
+  ])(
+    'opens the page %s goes to when pressed with the keyboard, keeping focus on it',
+    async (name, key, page) => {
+      await api.saveSettings(
+        settingsWithLayout({
+          type: 'split',
+          id: 'planner',
+          direction: 'column',
+          children: [
+            { size: 0.1, node: { type: 'panel', id: 'strip', panel: { type: 'weekStrip' } } },
+            { size: 0.9, node: WEEK_THEN_DAY },
+          ],
+        }),
+      )
+      const { user } = await open()
+      const button = within(screen.getByRole('navigation', { name: 'Week' })).getByRole('button', {
+        name,
+      })
+      act(() => {
+        button.focus()
+      })
+
+      await user.keyboard(key)
+
+      expect(await screen.findByRole('textbox', { name: page })).toBeInTheDocument()
+      await rest()
+      expect(button).toHaveFocus()
+    },
+  )
 
   it('⌃⇧J moves into a closed page and opens it', async () => {
     await api.saveSettings(

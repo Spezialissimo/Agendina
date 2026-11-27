@@ -125,10 +125,11 @@ export class PageFocus {
 export interface PageFocusApi {
   store: PageFocus
   /**
-   * Asks for focus in the page `day` opens, on `side` (by default the side the user was writing
-   * on, or else the day page). Call it right before navigating.
+   * Opens the accordion children around the page `day` opens, on `side` (by default the side the
+   * user was writing on, or else the day page), and asks for focus in it unless `moveFocus` is
+   * false. Call it right before navigating.
    */
-  focusAfterNavigation: (day: DayKey, side?: NoteKind) => void
+  focusAfterNavigation: (day: DayKey, side?: NoteKind, options?: { moveFocus?: boolean }) => void
 }
 
 export const PageFocusContext = createContext<PageFocusApi | undefined>(undefined)

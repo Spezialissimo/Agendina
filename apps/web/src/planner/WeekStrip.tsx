@@ -42,10 +42,11 @@ export function WeekStrip({ view, orientation }: Props) {
   }
   /**
    * The week arrows and Today keep the side the user was writing on. Pressed with Enter or Space
-   * (a click without a press count), focus stays on the button, to press it again.
+   * (a click without a press count), the page is opened but focus stays on the button, to press
+   * it again.
    */
   const step = (event: { detail: number }, day: DayKey) => {
-    if (event.detail !== 0) focusAfterNavigation(day)
+    focusAfterNavigation(day, undefined, { moveFocus: event.detail !== 0 })
     void navigate(`/day/${day}`)
   }
   const currentDay = useCurrentDay(focus)
