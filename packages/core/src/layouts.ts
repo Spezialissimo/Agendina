@@ -195,7 +195,7 @@ function updateCustom(
 function sizesOf(layout: Layout): Record<string, number[]> {
   if (layout.type === 'panel') return {}
   return Object.assign(
-    { [layout.id]: layout.children.map((c) => c.size) },
+    layout.type === 'split' ? { [layout.id]: layout.children.map((c) => c.size) } : {},
     ...layout.children.map((c) => sizesOf(c.node)),
   ) as Record<string, number[]>
 }
@@ -219,6 +219,7 @@ function sameLayout(a: Layout, b: Layout, compareSizes: boolean): boolean {
     return a.type === 'panel' && b.type === 'panel' && samePanel(a.panel, b.panel)
   }
   return (
+    a.type === b.type &&
     a.direction === b.direction &&
     a.children.length === b.children.length &&
     a.children.every((child, i) => {

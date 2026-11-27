@@ -13,15 +13,17 @@ const PanelSchema = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('weekStrip') }),
 ])
 
+const groupFields = () => ({
+  id: z.string().min(1),
+  direction: z.enum(['row', 'column']),
+  children: z.array(z.object({ node: LayoutNode, size: z.number().positive() })).min(1),
+})
+
 const LayoutNode: z.ZodType<Layout> = z.lazy(() =>
   z.discriminatedUnion('type', [
     z.object({ type: z.literal('panel'), id: z.string().min(1), panel: PanelSchema }),
-    z.object({
-      type: z.literal('split'),
-      id: z.string().min(1),
-      direction: z.enum(['row', 'column']),
-      children: z.array(z.object({ node: LayoutNode, size: z.number().positive() })).min(1),
-    }),
+    z.object({ type: z.literal('split'), ...groupFields() }),
+    z.object({ type: z.literal('accordion'), ...groupFields() }),
   ]),
 )
 

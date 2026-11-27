@@ -18,6 +18,13 @@ const row = (id: string, ...children: [Layout, number][]): Layout => ({
   children: children.map(([node, size]) => ({ node, size })),
 })
 
+const accordion = (id: string, ...children: [Layout, number][]): Layout => ({
+  type: 'accordion',
+  id,
+  direction: 'column',
+  children: children.map(([node, size]) => ({ node, size })),
+})
+
 describe('LayoutSchema', () => {
   it('accepts the default layout', () => {
     expect(LayoutSchema.parse(OPEN_PLANNER)).toEqual(OPEN_PLANNER)
@@ -97,6 +104,28 @@ describe('LayoutSchema', () => {
     const layout = row('r', [strip('s'), 1], [note('d', 'day', 0), 1])
 
     expect(LayoutSchema.parse(layout)).toEqual(layout)
+  })
+
+  it('accepts an accordion', () => {
+    const layout = row(
+      'r',
+      [strip('s'), 1],
+      [accordion('acc', [note('d', 'day', 0), 1], [note('w', 'week', 0), 1]), 3],
+    )
+
+    expect(LayoutSchema.parse(layout)).toEqual(layout)
+  })
+
+  it('rejects duplicate ids across an accordion', () => {
+    const layout = row(
+      'r',
+      [note('a', 'day', 1), 1],
+      [accordion('acc', [note('d', 'day', 0), 1], [note('a', 'week', 0), 1]), 3],
+    )
+
+    expect(LayoutSchema.safeParse(layout).error?.issues.map((issue) => issue.message)).toEqual([
+      'Invalid layout: duplicate id "a"',
+    ])
   })
 
   it('says what is wrong with the pages', () => {

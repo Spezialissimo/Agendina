@@ -30,6 +30,13 @@ const WEEK_AND_DAY = row('pages', [note('week', 'week', 0), 0.45], [note('day', 
 
 const strip = (id: string): Layout => ({ type: 'panel', id, panel: { type: 'weekStrip' } })
 
+const accordion = (id: string, ...children: [Layout, number][]): Layout => ({
+  type: 'accordion',
+  id,
+  direction: 'column',
+  children: children.map(([node, size]) => ({ node, size })),
+})
+
 describe('OPEN_PLANNER', () => {
   it('shows the week strip above the focused week on the left and the focused day on the right, both selected', () => {
     const resolved = resolveLayout(OPEN_PLANNER, '2026-10-24', ISO_WEEK)
@@ -222,6 +229,43 @@ describe('resolveLayout', () => {
         },
       ),
     )
+  })
+})
+
+describe('accordions', () => {
+  const layout = accordion('acc', [note('day', 'day', 0), 0.5], [note('week', 'week', 0), 0.5])
+
+  it('resolves the pages inside an accordion', () => {
+    const resolved = resolveLayout(layout, '2026-10-28', ISO_WEEK)
+
+    expect(resolved).toEqual({
+      type: 'accordion',
+      id: 'acc',
+      direction: 'column',
+      children: [
+        {
+          size: 0.5,
+          node: {
+            type: 'panel',
+            id: 'day',
+            view: { type: 'note', kind: 'day', key: '2026-10-28', selected: true },
+          },
+        },
+        {
+          size: 0.5,
+          node: {
+            type: 'panel',
+            id: 'week',
+            view: { type: 'note', kind: 'week', key: '2026-10-26', selected: true },
+          },
+        },
+      ],
+    })
+    expect(selectedNote(resolved, 'week')).toMatchObject({ kind: 'week', key: '2026-10-26' })
+  })
+
+  it('has no splitter sizes to set in an accordion', () => {
+    expect(() => setSplitSizes(layout, 'acc', [0.5, 0.5])).toThrow('Layout has no split "acc"')
   })
 })
 

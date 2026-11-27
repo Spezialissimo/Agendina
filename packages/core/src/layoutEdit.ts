@@ -1,6 +1,7 @@
 import {
   minimumSize,
   setSplitSizes,
+  type GroupNode,
   type Layout,
   type NotePanel,
   type Panel,
@@ -38,21 +39,22 @@ export function layoutProblems(layout: Layout): LayoutProblem[] {
   return problems
 }
 
-/** Returns a copy of `layout` where the split `splitId` lays its pages out in `direction`. */
-export function setSplitDirection(
-  layout: Layout,
-  splitId: string,
-  direction: SplitNode['direction'],
-): Layout {
-  if (!idsOf(layout, 'split').includes(splitId)) {
-    throw new Error(`Layout has no split "${splitId}"`)
-  }
-  const update = (node: Layout): Layout => {
-    if (node.type === 'panel') return node
-    if (node.id === splitId) return { ...node, direction }
-    return { ...node, children: node.children.map((c) => ({ ...c, node: update(c.node) })) }
-  }
-  return update(layout)
+/** How a group lays out its pages: a split or an accordion, side by side or stacked. */
+export interface Arrangement {
+  type: GroupNode['type']
+  direction: 'row' | 'column'
+}
+
+/**
+ * Returns a copy of `layout` where group `groupId` is laid out as `arrangement`; its id,
+ * children and sizes are kept. Throws when there is no such group.
+ */
+export function arrangeGroup(layout: Layout, groupId: string, arrangement: Arrangement): Layout {
+  const group = groupsIn(layout).find((g) => g.id === groupId)
+  if (group === undefined) throw new Error(`Layout has no group "${groupId}"`)
+  const { type, direction } = arrangement
+  // An accordion, having no splitters, may have kept a size too small for a split.
+  return replaceGroup(layout, groupId, withMinimumSizes({ ...group, type, direction }))
 }
 
 /** Returns a copy of `layout` where the panel `panelId` shows `content`. */
@@ -107,30 +109,30 @@ export function shiftPanel(layout: Layout, panelId: string, side: PanelSide): La
   for (let depth = path.length - 1; depth >= 0; depth--) {
     const level = path[depth]
     if (level === undefined) break
-    const { split, index } = level
-    const neighbour = split.children[index + step]
-    const self = split.children[index]
-    if (split.direction !== axis || neighbour === undefined || self === undefined) continue
+    const { group: around, index } = level
+    const neighbour = around.children[index + step]
+    const self = around.children[index]
+    if (around.direction !== axis || neighbour === undefined || self === undefined) continue
     // The page itself, or groups with nothing else in them (the API allows those).
     if (panelsOf(self.node).length === 1) {
-      const children = [...split.children]
+      const children = [...around.children]
       children[index] = neighbour
       children[index + step] = self
-      return replaceSplit(layout, split.id, { ...split, children })
+      return replaceGroup(layout, around.id, { ...around, children })
     }
     // Its branch holds other pages too, so it stays when the page leaves.
     const rest = removePanel(layout, panelId)
-    const group = splitsIn(rest).find((s) => s.id === split.id)
+    const group = groupsIn(rest).find((g) => g.id === around.id)
     const branch = group?.children[index]
     if (group === undefined || branch === undefined) {
-      throw new Error(`Group "${split.id}" lost its branch when the page left it`)
+      throw new Error(`Group "${around.id}" lost its branch when the page left it`)
     }
-    const halves: SplitNode['children'] = [
+    const halves: GroupNode['children'] = [
       { node: branch.node, size: branch.size / 2 },
       { node: moved, size: branch.size / 2 },
     ]
     if (step < 0) halves.reverse()
-    return replaceSplit(
+    return replaceGroup(
       rest,
       group.id,
       withMinimumSizes({ ...group, children: group.children.toSpliced(index, 1, ...halves) }),
@@ -139,7 +141,7 @@ export function shiftPanel(layout: Layout, panelId: string, side: PanelSide): La
 
   // Nothing on that side. Unless every group on the way runs in that direction, the page is
   // not across the whole edge yet.
-  if (path.every(({ split }) => split.direction === axis || split.children.length < 2)) {
+  if (path.every(({ group }) => group.direction === axis || group.children.length < 2)) {
     throw new Error('Cannot move the page further that way')
   }
   const rest = removePanel(layout, panelId)
@@ -189,14 +191,14 @@ function insertNextTo(
     return pair(freeId(layout, 'split'), direction, ...inOrder(layout))
   }
 
-  const update = (node: SplitNode): SplitNode => {
+  const update = (node: GroupNode): GroupNode => {
     const index = node.children.findIndex((c) => c.node.type === 'panel' && c.node.id === targetId)
     const target = node.children[index]
     if (target === undefined) {
       return {
         ...node,
         children: node.children.map((c) =>
-          c.node.type === 'split' ? { ...c, node: update(c.node) } : c,
+          c.node.type === 'panel' ? c : { ...c, node: update(c.node) },
         ),
       }
     }
@@ -212,7 +214,7 @@ function insertNextTo(
 
 /**
  * Returns a copy of `layout` without the panel `panelId`. Its space goes to its neighbours, and a
- * split left with one page is replaced by that page.
+ * group left with one page is replaced by that page.
  */
 export function removePanel(layout: Layout, panelId: string): Layout {
   requirePanel(layout, panelId)
@@ -238,30 +240,30 @@ export function removePanel(layout: Layout, panelId: string): Layout {
 }
 
 /** The groups from the top of the layout down to the panel, with the branch taken in each. */
-function pathTo(layout: Layout, panelId: string): { split: SplitNode; index: number }[] {
+function pathTo(layout: Layout, panelId: string): { group: GroupNode; index: number }[] {
   if (layout.type === 'panel') return []
   for (const [index, child] of layout.children.entries()) {
     if (panelsOf(child.node).some((p) => p.id === panelId)) {
-      return [{ split: layout, index }, ...pathTo(child.node, panelId)]
+      return [{ group: layout, index }, ...pathTo(child.node, panelId)]
     }
   }
   return []
 }
 
-function splitsIn(layout: Layout): SplitNode[] {
+function groupsIn(layout: Layout): GroupNode[] {
   return layout.type === 'panel'
     ? []
-    : [layout, ...layout.children.flatMap((c) => splitsIn(c.node))]
+    : [layout, ...layout.children.flatMap((c) => groupsIn(c.node))]
 }
 
-function replaceSplit(layout: Layout, splitId: string, replacement: SplitNode): Layout {
+function replaceGroup(layout: Layout, groupId: string, replacement: GroupNode): Layout {
   if (layout.type === 'panel') return layout
-  if (layout.id === splitId) return replacement
+  if (layout.id === groupId) return replacement
   return {
     ...layout,
     children: layout.children.map((c) => ({
       ...c,
-      node: replaceSplit(c.node, splitId, replacement),
+      node: replaceGroup(c.node, groupId, replacement),
     })),
   }
 }
@@ -278,7 +280,7 @@ function replacePanel(
 ): Layout {
   requirePanel(layout, panelId)
   const update = (node: Layout): Layout => {
-    if (node.type === 'split') {
+    if (node.type !== 'panel') {
       return { ...node, children: node.children.map((c) => ({ ...c, node: update(c.node) })) }
     }
     return node.id === panelId ? replace(node) : node
@@ -309,11 +311,15 @@ function pair(
   }
 }
 
-/** Raises the pages of `split` that became too small; sizes that are fine stay as they are. */
-function withMinimumSizes(split: SplitNode): SplitNode {
-  const sizes = split.children.map((c) => c.size)
-  if (split.children.every(({ node, size }) => size >= minimumSize(node))) return split
-  return setSplitSizes(split, split.id, sizes) as SplitNode
+/**
+ * Raises the pages of a split that became too small; sizes that are fine stay as they are. An
+ * accordion has no splitters, so it is returned as it is.
+ */
+function withMinimumSizes(group: GroupNode): GroupNode {
+  if (group.type === 'accordion') return group
+  const sizes = group.children.map((c) => c.size)
+  if (group.children.every(({ node, size }) => size >= minimumSize(node))) return group
+  return setSplitSizes(group, group.id, sizes) as SplitNode
 }
 
 /** The page a new panel shows: never the calendar or the week strip, chosen on purpose. */
@@ -341,8 +347,7 @@ function freeId(layout: Layout, prefix: 'panel' | 'split'): string {
   }
 }
 
-function idsOf(layout: Layout, only?: Layout['type']): string[] {
-  const own = only === undefined || only === layout.type ? [layout.id] : []
-  if (layout.type === 'panel') return own
-  return [...own, ...layout.children.flatMap((c) => idsOf(c.node, only))]
+function idsOf(layout: Layout): string[] {
+  if (layout.type === 'panel') return [layout.id]
+  return [layout.id, ...layout.children.flatMap((c) => idsOf(c.node))]
 }

@@ -1,6 +1,7 @@
 import {
   MAX_LAYOUT_NAME,
   addPanel,
+  arrangeGroup,
   contentKey,
   layoutProblems,
   movePanel,
@@ -8,7 +9,6 @@ import {
   panelsOf,
   removePanel,
   setPanelContent,
-  setSplitDirection,
   setSplitSizes,
   shiftPanel,
   type Layout,
@@ -358,7 +358,7 @@ function Node({ node, layout, checks, onChange }: NodeProps) {
           value={node.direction}
           onChange={(event) => {
             const direction = event.target.value === 'column' ? 'column' : 'row'
-            onChange(setSplitDirection(layout, node.id, direction))
+            onChange(arrangeGroup(layout, node.id, { type: node.type, direction }))
           }}
         >
           <option value="row">Side by side</option>

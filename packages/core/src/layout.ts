@@ -36,8 +36,20 @@ export interface SplitNode {
   children: { node: Layout; size: number }[]
 }
 
-/** The pages area below the top bar: a tree of splits whose leaves are panels. */
-export type Layout = PanelNode | SplitNode
+/** Panels of which one is open at a time; the others show as title bars. Sizes are kept only so
+ * that turning it back into a split restores them. */
+export interface AccordionNode {
+  type: 'accordion'
+  id: string
+  /** 'column': bars one above the other; 'row': bars side by side (vertical). */
+  direction: 'row' | 'column'
+  children: { node: Layout; size: number }[]
+}
+
+export type GroupNode = SplitNode | AccordionNode
+
+/** The pages area below the top bar: a tree of groups whose leaves are panels. */
+export type Layout = PanelNode | GroupNode
 
 export interface NoteView {
   type: 'note'
@@ -66,6 +78,12 @@ export type ResolvedLayout =
   | { type: 'panel'; id: string; view: PanelView }
   | {
       type: 'split'
+      id: string
+      direction: 'row' | 'column'
+      children: { node: ResolvedLayout; size: number }[]
+    }
+  | {
+      type: 'accordion'
       id: string
       direction: 'row' | 'column'
       children: { node: ResolvedLayout; size: number }[]
@@ -117,9 +135,7 @@ export function resolveLayout(layout: Layout, focus: DayKey, rule: WeekRule): Re
     return { type: 'panel', id: layout.id, view }
   }
   return {
-    type: 'split',
-    id: layout.id,
-    direction: layout.direction,
+    ...layout,
     children: layout.children.map(({ node, size }) => ({
       node: resolveLayout(node, focus, rule),
       size,
@@ -207,5 +223,6 @@ function clampFractions(sizes: number[], minimums: number[]): number[] {
 
 function collectSplitIds(layout: Layout): string[] {
   if (layout.type === 'panel') return []
-  return [layout.id, ...layout.children.flatMap((child) => collectSplitIds(child.node))]
+  const own = layout.type === 'split' ? [layout.id] : []
+  return [...own, ...layout.children.flatMap((child) => collectSplitIds(child.node))]
 }
