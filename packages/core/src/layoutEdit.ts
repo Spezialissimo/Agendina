@@ -312,7 +312,9 @@ function pair(
 }
 
 /**
- * Raises the pages of a split that became too small; sizes that are fine stay as they are. An
+ * Raises the pages of a split that became too small to the floor `setSplitSizes` guarantees: the
+ * minimum size, or less when the minimums of all its pages do not fit (7 pages or more); the
+ * others keep their proportions. A split whose pages all have their minimum stays as it is. An
  * accordion has no splitters, so it is returned as it is.
  */
 function withMinimumSizes(group: GroupNode): GroupNode {

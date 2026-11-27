@@ -306,6 +306,80 @@ describe('setSplitSizes', () => {
     )
   })
 
+  it('keeps the requested sizes of a split of more pages than the minimums fit', () => {
+    const seven = row(
+      'r',
+      ...[0, 1, 2, 3, 4, 5, 6].map((i): [Layout, number] => [note(`p${i}`, 'day', i), 1]),
+    )
+    const sizesOf = (layout: Layout) =>
+      layout.type === 'split' ? layout.children.map((c) => c.size) : []
+
+    const resized = sizesOf(setSplitSizes(seven, 'r', [4, 1, 1, 1, 1, 1, 1]))
+    const squeezed = sizesOf(setSplitSizes(seven, 'r', [0.94, 0.01, 0.01, 0.01, 0.01, 0.01, 0.01]))
+
+    const expectClose = (actual: number[], expected: number[]) => {
+      expect(actual).toHaveLength(expected.length)
+      actual.forEach((size, i) => {
+        expect(size).toBeCloseTo(expected[i] as number, 9)
+      })
+    }
+    expectClose(resized, [0.4, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1])
+    // Seven minimums of a page do not fit, so each page may shrink to 1 / 14.
+    expectClose(squeezed, [8 / 14, 1 / 14, 1 / 14, 1 / 14, 1 / 14, 1 / 14, 1 / 14])
+  })
+
+  it('keeps any number of panes at or above their floor and in proportion, adding up to 1', () => {
+    fc.assert(
+      fc.property(
+        fc.array(
+          fc.record({
+            strip: fc.boolean(),
+            size: fc.double({ min: 1e-6, max: 1000, noNaN: true }),
+          }),
+          { minLength: 1, maxLength: 20 },
+        ),
+        (panes) => {
+          const layout = row(
+            'r',
+            ...panes.map(({ strip: isStrip }, i): [Layout, number] => [
+              isStrip ? strip(`s${i}`) : note(`p${i}`, 'day', i),
+              1,
+            ]),
+          )
+
+          const updated = setSplitSizes(
+            layout,
+            'r',
+            panes.map((p) => p.size),
+          )
+          const fractions = updated.type === 'split' ? updated.children.map((c) => c.size) : []
+
+          expect(fractions.reduce((a, b) => a + b, 0)).toBeCloseTo(1, 9)
+          const minimums = panes.map((p) => (p.strip ? MIN_STRIP_SIZE : MIN_PANE_SIZE))
+          const fit = minimums.reduce((a, b) => a + b, 0) < 1
+          const floors = minimums.map((m) => (fit ? m : Math.min(m, 1 / (2 * panes.length))))
+          fractions.forEach((f, i) => {
+            expect(f).toBeGreaterThanOrEqual((floors[i] as number) - 1e-9)
+          })
+          // Panes above their floor keep the proportions asked for.
+          const free = fractions
+            .map((f, i) => ({
+              f,
+              size: (panes[i] as { size: number }).size,
+              floor: floors[i] as number,
+            }))
+            .filter(({ f, floor }) => f > floor + 1e-9)
+          for (const a of free) {
+            for (const b of free) {
+              expect(a.f / a.size / (b.f / b.size)).toBeCloseTo(1, 6)
+            }
+          }
+        },
+      ),
+      { numRuns: 1000 },
+    )
+  })
+
   it('updates nested splits without changing the original layout', () => {
     const original = row('outer', [
       {
