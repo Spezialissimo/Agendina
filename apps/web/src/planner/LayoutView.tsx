@@ -1,4 +1,4 @@
-import type { ResolvedLayout } from '@agendina/core'
+import type { OpenChildren, ResolvedLayout } from '@agendina/core'
 import {
   Fragment,
   useRef,
@@ -7,6 +7,7 @@ import {
   type PointerEvent,
   type ReactNode,
 } from 'react'
+import { AccordionView } from './AccordionView.tsx'
 import { CalendarPage } from './CalendarPage.tsx'
 import { NotePage } from './NotePage.tsx'
 import { WeekStrip } from './WeekStrip.tsx'
@@ -17,11 +18,15 @@ interface Props {
   layout: ResolvedLayout
   /** Called with a split's new relative sizes when the user finishes resizing it. */
   onResize: (splitId: string, sizes: number[]) => void
+  /** Which child of each accordion is open (on this device). */
+  open: OpenChildren
+  /** Called when the user opens a closed child of an accordion. */
+  onOpen: (accordionId: string, childId: string) => void
   /** The direction of the split around this node, if any. */
   parent?: 'row' | 'column'
 }
 
-export function LayoutView({ layout, onResize, parent }: Props) {
+export function LayoutView({ layout, onResize, open, onOpen, parent }: Props) {
   if (layout.type === 'panel') {
     const { view } = layout
     if (view.type === 'calendar') return <CalendarPage view={view} />
@@ -30,15 +35,21 @@ export function LayoutView({ layout, onResize, parent }: Props) {
     }
     return <NotePage view={view} />
   }
-  return (
-    <SplitView
-      split={layout}
+  const renderChild = (child: ResolvedLayout) => (
+    <LayoutView
+      layout={child}
       onResize={onResize}
-      renderChild={(child) => (
-        <LayoutView layout={child} onResize={onResize} parent={layout.direction} />
-      )}
+      open={open}
+      onOpen={onOpen}
+      parent={layout.direction}
     />
   )
+  if (layout.type === 'accordion') {
+    return (
+      <AccordionView accordion={layout} open={open} onOpen={onOpen} renderChild={renderChild} />
+    )
+  }
+  return <SplitView split={layout} onResize={onResize} renderChild={renderChild} />
 }
 
 interface SplitProps<Node extends { id: string }> extends Pick<Props, 'onResize'> {

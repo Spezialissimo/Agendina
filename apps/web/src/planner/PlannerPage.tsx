@@ -38,6 +38,7 @@ import { PageFocus, PageFocusContext, focusTarget, type PageFocusApi } from './p
 import { useCurrentDay } from './useCurrentDay.ts'
 import { useLiveUpdates } from './useLiveUpdates.ts'
 import { useSettings } from './useSettings.ts'
+import { readOpenChildren, useOpenChildren, writeOpenChildren } from './openChildren.ts'
 import { nextTextSize, readTextSize, writeTextSize, type PageKind } from './textSize.ts'
 
 /** The page being typed in (or last typed in), else the day page. Read when a command runs. */
@@ -92,6 +93,7 @@ function Planner({ focus }: { focus: DayKey }) {
     [layouts],
   )
   const layout = active?.layout
+  const openChildren = useOpenChildren(active?.id ?? '')
   const hasWeekStrip =
     layout !== undefined && panelsOf(layout).some(({ panel }) => panel.type === 'weekStrip')
   // The month closes with the strip it pops up from, so that it is not open when a strip is back.
@@ -343,6 +345,13 @@ function Planner({ focus }: { focus: DayKey }) {
               <MonthPopupContext value={monthPopup}>
                 <LayoutView
                   layout={resolveLayout(active.layout, focus, settings.weekRule)}
+                  open={openChildren}
+                  onOpen={(accordionId, childId) => {
+                    writeOpenChildren(active.id, {
+                      ...readOpenChildren(active.id),
+                      [accordionId]: childId,
+                    })
+                  }}
                   onResize={(splitId, sizes) => {
                     update(
                       withLayouts({

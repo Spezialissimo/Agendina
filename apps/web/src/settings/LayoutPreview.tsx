@@ -1,4 +1,4 @@
-import { panelContent, type Layout } from '@agendina/core'
+import { panelContent, type Layout, type Panel } from '@agendina/core'
 import { contentLabel } from '../planner/LayoutEditor.tsx'
 
 /** A miniature of a layout: each page a box, in its place and at its size. Decorative. */
@@ -12,16 +12,28 @@ export function LayoutPreview({ layout }: { layout: Layout }) {
 
 function PreviewNode({ node }: { node: Layout }) {
   if (node.type === 'panel') {
-    const content = panelContent(node.panel)
-    const label =
-      'offset' in content && content.offset === 0
-        ? content.kind === 'day'
-          ? 'Day'
-          : 'Week'
-        : contentLabel(content)
+    const label = previewLabel(node.panel)
     return (
       <div className="layout-preview-page" data-writable={label === 'Day' || label === 'Week'}>
         <span>{label}</span>
+      </div>
+    )
+  }
+  if (node.type === 'accordion') {
+    // As it first shows: the first child open, a bar for each other one.
+    return (
+      <div className="layout-preview-accordion" data-direction={node.direction}>
+        {node.children.map(({ node: child }, index) =>
+          index === 0 ? (
+            <div key={child.id} className="layout-preview-cell">
+              <PreviewNode node={child} />
+            </div>
+          ) : (
+            <div key={child.id} className="layout-preview-bar">
+              {barLabel(child)}
+            </div>
+          ),
+        )}
       </div>
     )
   }
@@ -34,4 +46,15 @@ function PreviewNode({ node }: { node: Layout }) {
       ))}
     </div>
   )
+}
+
+function previewLabel(panel: Panel): string {
+  const content = panelContent(panel)
+  if ('offset' in content && content.offset === 0) return content.kind === 'day' ? 'Day' : 'Week'
+  return contentLabel(content)
+}
+
+function barLabel(node: Layout): string {
+  if (node.type === 'panel') return previewLabel(node.panel)
+  return node.children.map((child) => barLabel(child.node)).join(' · ')
 }

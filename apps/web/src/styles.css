@@ -528,6 +528,52 @@ button.week-grid-row[aria-current] {
   background: var(--rule);
 }
 
+/* An accordion: one child open in its room, the others thin title bars in their places. */
+.accordion {
+  display: flex;
+  flex: 1;
+  gap: 0.25rem;
+  min-width: 0;
+  min-height: 0;
+}
+
+.accordion-column {
+  flex-direction: column;
+}
+
+.accordion-child {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+
+.accordion-bar {
+  flex: none;
+  overflow: hidden;
+  padding: 0.35rem 0.75rem;
+  border: none;
+  border-radius: 4px;
+  background: var(--chip);
+  color: var(--ink-soft);
+  font: inherit;
+  font-size: 0.8125rem;
+  text-align: start;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.accordion-row > .accordion-bar {
+  padding: 0.75rem 0.35rem;
+  writing-mode: vertical-rl;
+}
+
+.accordion-bar:hover,
+.accordion-bar:focus-visible {
+  color: var(--ink);
+}
+
 .topbar-actions[hidden] {
   display: none;
 }
@@ -1217,6 +1263,39 @@ button.week-grid-row[aria-current] {
 
 .layout-preview-split[data-direction='column'] {
   flex-direction: column;
+}
+
+.layout-preview-accordion {
+  display: flex;
+  flex: 1;
+  gap: 2px;
+  min-width: 0;
+  min-height: 0;
+}
+
+.layout-preview-accordion[data-direction='column'] {
+  flex-direction: column;
+}
+
+.layout-preview-accordion > .layout-preview-cell {
+  flex-grow: 1;
+}
+
+.layout-preview-bar {
+  flex: none;
+  overflow: hidden;
+  padding: 1px 3px;
+  border-radius: 2px;
+  background: var(--chip);
+  color: var(--ink-soft);
+  font-size: 0.5rem;
+  line-height: 1.1;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.layout-preview-accordion[data-direction='row'] > .layout-preview-bar {
+  writing-mode: vertical-rl;
 }
 
 .layout-preview-cell {
