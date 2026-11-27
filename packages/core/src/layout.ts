@@ -147,7 +147,7 @@ export function resolveLayout(layout: Layout, focus: DayKey, rule: WeekRule): Re
  * Returns a copy of `layout` where the split `splitId` has the given sizes, as fractions that
  * add up to 1 and are at least `MIN_PANE_SIZE` each (`MIN_STRIP_SIZE` for a week strip). When
  * those minimums do not fit (7 pages or more), each is lowered to at most 1 / (2 × panes). Panes
- * above their minimum keep the proportions asked for.
+ * above that floor keep the proportions asked for.
  */
 export function setSplitSizes(layout: Layout, splitId: string, sizes: number[]): Layout {
   if (!collectSplitIds(layout).includes(splitId)) {
