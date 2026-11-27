@@ -22,7 +22,12 @@ export function AccordionView({ accordion, open, onOpen, renderChild }: Props) {
     <div className={`accordion accordion-${accordion.direction}`}>
       {accordion.children.map(({ node }) =>
         node.id === openId ? (
-          <div key={node.id} className="accordion-child">
+          <div
+            key={node.id}
+            className="accordion-child"
+            data-accordion={accordion.id}
+            data-accordion-child={node.id}
+          >
             {renderChild(node)}
           </div>
         ) : (

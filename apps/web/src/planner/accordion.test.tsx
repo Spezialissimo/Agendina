@@ -288,6 +288,37 @@ describe('accordions', () => {
     expect(await screen.findByRole('dialog', { name: 'October 2026' })).toBeInTheDocument()
   })
 
+  it.each([
+    ['Week strip', { type: 'weekStrip' } as const],
+    ['Calendar', { type: 'calendar' } as const],
+  ])('focuses a %s opened from its bar with the keyboard', async (name, panel) => {
+    await api.saveSettings(
+      settingsWithLayout({
+        type: 'accordion',
+        id: 'stack',
+        direction: 'column',
+        children: [
+          { size: 0.5, node: note('day', 'day', 0) },
+          { size: 0.5, node: { type: 'panel', id: 'other', panel } },
+        ],
+      }),
+    )
+    const { user } = await open()
+    act(() => {
+      bar(name).focus()
+    })
+
+    await user.keyboard('{Enter}')
+
+    expect(screen.queryByRole('textbox', { name: MONDAY })).not.toBeInTheDocument()
+    await waitFor(() => {
+      expect(document.activeElement?.closest('.accordion-child')).not.toBeNull()
+    })
+    if (name === 'Week strip') {
+      expect(screen.getByRole('button', { name: 'Previous week' })).toHaveFocus()
+    }
+  })
+
   it('puts the cursor in a day page opened from its bar with a mouse', async () => {
     await api.saveSettings(settingsWithLayout(WEEK_THEN_DAY))
     const { user } = await open()

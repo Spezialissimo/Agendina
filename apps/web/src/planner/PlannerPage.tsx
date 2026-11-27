@@ -23,6 +23,7 @@ import {
 } from '@agendina/core'
 import { useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useMemo, useState, type ContextType } from 'react'
+import { flushSync } from 'react-dom'
 import { Navigate, useNavigate, useParams } from 'react-router'
 import { useApi, useToday } from '../app/AppProviders.tsx'
 import { SettingsIcon, SignOutIcon } from '../app/icons.tsx'
@@ -64,6 +65,17 @@ function accordionChild(
     if (found !== undefined) return found
   }
   return undefined
+}
+
+const FOCUSABLE =
+  'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+
+/** Focuses the first focusable element of the open child `childId` of accordion `accordionId`. */
+function focusAccordionChild(accordionId: string, childId: string): void {
+  const child = [...document.querySelectorAll<HTMLElement>('[data-accordion-child]')].find(
+    (el) => el.dataset.accordion === accordionId && el.dataset.accordionChild === childId,
+  )
+  child?.querySelector<HTMLElement>(FOCUSABLE)?.focus()
 }
 
 /** The first note page in `layout`, in reading order. */
@@ -218,18 +230,31 @@ function Planner({ focus }: { focus: DayKey }) {
   )
   /**
    * Opens a closed child from its bar. The bar goes away with its focus, so the cursor goes into
-   * the child's selected page, or else its first page, unless by touch or the child has no page.
+   * the child's selected page, or else its first page, unless by touch. A child without a page
+   * (a calendar, a week strip) gets focus on its first control instead.
    */
   const openChild = useCallback(
     (accordionId: string, childId: string) => {
       if (active === undefined) return
-      writeOpenChildren(active.id, { ...readOpenChildren(active.id), [accordionId]: childId })
-      if (layout === undefined || weekRule === undefined || !pageFocus.mayMoveFocus()) return
+      const write = () => {
+        writeOpenChildren(active.id, { ...readOpenChildren(active.id), [accordionId]: childId })
+      }
+      if (layout === undefined || weekRule === undefined || !pageFocus.mayMoveFocus()) {
+        write()
+        return
+      }
       const day = currentDay()
       const child = accordionChild(resolveLayout(layout, day, weekRule), accordionId, childId)
-      if (child === undefined) return
-      const target = focusTarget(child, 'day') ?? firstNotePage(child)
-      if (target !== undefined) pageFocus.request(target.kind, target.key, day)
+      const target =
+        child === undefined ? undefined : (focusTarget(child, 'day') ?? firstNotePage(child))
+      if (target !== undefined) {
+        write()
+        pageFocus.request(target.kind, target.key, day)
+        return
+      }
+      // Rendered right away, to focus a control in it.
+      flushSync(write)
+      focusAccordionChild(accordionId, childId)
     },
     [active, layout, weekRule, pageFocus, currentDay],
   )
