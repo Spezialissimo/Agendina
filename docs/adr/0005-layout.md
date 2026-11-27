@@ -130,7 +130,9 @@ drawers-and-accordions design (`docs/superpowers/specs/2026-11-27-drawers-and-ac
   a group like a split, so the tree code (finding, moving, removing, resizing) handles both and
   `arrangeGroup` replaces `setSplitDirection`: a group is side by side, stacked, or an accordion
   in either direction. Exactly one child is open; each other one shows as a title bar (a
-  button, `aria-expanded="false"`), in the place and size of a bar (`CLOSED_BAR_SHARE`).
+  button, `aria-expanded="false"`) in its place, sized by its content. For page moves only,
+  `pageInDirection` models a closed child as taking a fixed share of the accordion
+  (`CLOSED_BAR_SHARE`), not the bar's measured size.
 - Which child is open is not part of the layout: it is kept per device (localStorage
   `agendina.accordions`, keyed by layout id), as the first child until another is opened.
   A stored id that is no longer a child is ignored.
@@ -140,7 +142,8 @@ drawers-and-accordions design (`docs/superpowers/specs/2026-11-27-drawers-and-ac
   `pageInDirection` places a closed child at its bar, so a page move goes through the bars as
   they are on screen.
 - The limit of six pages is removed (`MAX_PANELS`): with accordions, many pages no longer need
-  room at once.
+  room at once. In a split of 7 or more pages, where the minimum sizes no longer fit, each
+  page's minimum is lowered to at most 1 / (2 × pages), so a resize is still kept as asked.
 - No compatibility with the previous release was kept, by decision: a layout with an accordion
   is not readable by it.
 
