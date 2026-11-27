@@ -233,6 +233,28 @@ describe('accordions', () => {
     expect(bar(WEEK)).toBeInTheDocument()
   })
 
+  it('"Choose a day" opens the closed page of the week strip and its month', async () => {
+    await api.saveSettings(
+      settingsWithLayout({
+        type: 'accordion',
+        id: 'stack',
+        direction: 'column',
+        children: [
+          { size: 0.5, node: note('day', 'day', 0) },
+          { size: 0.5, node: { type: 'panel', id: 'strip', panel: { type: 'weekStrip' } } },
+        ],
+      }),
+    )
+    const { user } = await open()
+    expect(screen.queryByRole('navigation', { name: 'Week' })).not.toBeInTheDocument()
+
+    await user.keyboard('{Meta>}k{/Meta}')
+    await user.keyboard('Choose a day{Enter}')
+
+    expect(await screen.findByRole('navigation', { name: 'Week' })).toBeInTheDocument()
+    expect(await screen.findByRole('dialog', { name: 'October 2026' })).toBeInTheDocument()
+  })
+
   it('puts the cursor in a day page opened from its bar with a mouse', async () => {
     await api.saveSettings(settingsWithLayout(WEEK_THEN_DAY))
     const { user } = await open()

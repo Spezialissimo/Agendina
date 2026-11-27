@@ -12,6 +12,7 @@ import {
   resizeLayout,
   resolveLayout,
   revealPage,
+  revealWeekStrip,
   saveEditedLayout,
   weekStart,
   type DayKey,
@@ -232,6 +233,13 @@ function Planner({ focus }: { focus: DayKey }) {
     },
     [active, layout, weekRule, pageFocus, currentDay],
   )
+  /** Opens the accordion children around the week strip, read and written at call time. */
+  const revealStrip = useCallback(() => {
+    if (active === undefined || weekRule === undefined) return
+    const open = readOpenChildren(active.id)
+    const revealed = revealWeekStrip(resolveLayout(active.layout, currentDay(), weekRule), open)
+    if (revealed !== open) writeOpenChildren(active.id, revealed)
+  }, [active, weekRule, currentDay])
   const pageFocusApi = useMemo<PageFocusApi>(
     () => ({ store: pageFocus, focusAfterNavigation }),
     [pageFocus, focusAfterNavigation],
@@ -277,8 +285,11 @@ function Planner({ focus }: { focus: DayKey }) {
           go(today)
           break
         case 'calendar.open':
-          // The month pops up from the week strip.
-          if (hasWeekStrip) setCalendarOpen(true)
+          // The month pops up from the week strip, which may be in a closed accordion child.
+          if (hasWeekStrip) {
+            revealStrip()
+            setCalendarOpen(true)
+          }
           break
         case 'page.moveLeft':
           moveToPage('left')
@@ -338,6 +349,7 @@ function Planner({ focus }: { focus: DayKey }) {
       canEditLayout,
       startLayoutEdit,
       hasWeekStrip,
+      revealStrip,
     ],
   )
 

@@ -1,4 +1,4 @@
-import type { NoteView, ResolvedLayout } from './layout.ts'
+import type { NoteView, PanelView, ResolvedLayout } from './layout.ts'
 
 /** Accordion id → id of its open child. Ids that no longer exist are ignored. */
 export type OpenChildren = Readonly<Record<string, string>>
@@ -23,7 +23,24 @@ export function revealPage(
   page: Pick<NoteView, 'kind' | 'key'>,
   open: OpenChildren,
 ): OpenChildren {
-  const path = accordionsAround(layout, page)
+  return revealView(
+    layout,
+    (view) => view.type === 'note' && view.kind === page.kind && view.key === page.key,
+    open,
+  )
+}
+
+/** `open` changed so that the first week strip is in an open child, as `revealPage` does. */
+export function revealWeekStrip(layout: ResolvedLayout, open: OpenChildren): OpenChildren {
+  return revealView(layout, (view) => view.type === 'weekStrip', open)
+}
+
+function revealView(
+  layout: ResolvedLayout,
+  matches: (view: PanelView) => boolean,
+  open: OpenChildren,
+): OpenChildren {
+  const path = accordionsAround(layout, matches)
   if (path === undefined) return open
   let revealed = open
   for (const { accordion, child } of path) {
@@ -41,17 +58,17 @@ export const CLOSED_BAR_SHARE = 0.05
 
 type Accordion = Extract<ResolvedLayout, { type: 'accordion' }>
 
-/** The accordions around `page`, outermost first, each with its child holding the page. */
+/**
+ * The accordions around the first panel whose view `matches`, outermost first, each with its
+ * child holding the panel.
+ */
 function accordionsAround(
   layout: ResolvedLayout,
-  page: Pick<NoteView, 'kind' | 'key'>,
+  matches: (view: PanelView) => boolean,
 ): { accordion: Accordion; child: string }[] | undefined {
-  if (layout.type === 'panel') {
-    const { view } = layout
-    return view.type === 'note' && view.kind === page.kind && view.key === page.key ? [] : undefined
-  }
+  if (layout.type === 'panel') return matches(layout.view) ? [] : undefined
   for (const { node } of layout.children) {
-    const inner = accordionsAround(node, page)
+    const inner = accordionsAround(node, matches)
     if (inner === undefined) continue
     return layout.type === 'accordion' ? [{ accordion: layout, child: node.id }, ...inner] : inner
   }

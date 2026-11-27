@@ -1,6 +1,6 @@
 import fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
-import { openChildId, revealPage, type OpenChildren } from './accordions.ts'
+import { openChildId, revealPage, revealWeekStrip, type OpenChildren } from './accordions.ts'
 import { ISO_WEEK } from './calendar.ts'
 import { resolveLayout, type Layout, type NoteView, type ResolvedLayout } from './layout.ts'
 import { anyLayout } from './layoutArbitrary.testing.ts'
@@ -86,6 +86,30 @@ describe('revealPage', () => {
   it('changes nothing for a page the layout does not show', () => {
     const open: OpenChildren = { outer: 'week' }
     expect(revealPage(layout, { kind: 'day', key: '2026-11-30' }, open)).toBe(open)
+  })
+})
+
+describe('revealWeekStrip', () => {
+  const strip = (id: string): Layout => ({ type: 'panel', id, panel: { type: 'weekStrip' } })
+
+  it('opens the child holding the first week strip, in every accordion around it', () => {
+    const layout = resolved(
+      stacked(
+        'outer',
+        note('today', 'day', 0),
+        sideBySide('inner', note('week', 'week', 0), strip('strip'), strip('other')),
+      ),
+    )
+
+    expect(revealWeekStrip(layout, { inner: 'other' })).toEqual({ outer: 'inner', inner: 'strip' })
+  })
+
+  it('changes nothing when the strip is open or the layout has none', () => {
+    const open: OpenChildren = {}
+    expect(revealWeekStrip(resolved(stacked('s', strip('strip'), note('d', 'day', 0))), open)).toBe(
+      open,
+    )
+    expect(revealWeekStrip(resolved(stacked('s', note('d', 'day', 0))), open)).toBe(open)
   })
 
   it('opens every accordion on the way to any page it shows', () => {
