@@ -28,7 +28,7 @@ import {
   type ResolvedNode,
 } from '@agendina/core'
 import { useQueryClient } from '@tanstack/react-query'
-import { useCallback, useEffect, useMemo, useState, type ContextType } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ContextType } from 'react'
 import { Navigate, useNavigate, useParams } from 'react-router'
 import { useApi, useToday } from '../app/AppProviders.tsx'
 import { SettingsIcon, SignOutIcon } from '../app/icons.tsx'
@@ -163,19 +163,32 @@ function Planner({ focus }: { focus: DayKey }) {
   const layout = active?.layout
   const openChildren = useOpenChildren(active?.id ?? '')
   // The drawers on show: in memory only, so every drawer starts closed. Edges without a drawer in
-  // the active layout are ignored.
+  // the active layout are ignored. Also kept in a ref, which handlers read at call time: a key
+  // pressed again before React renders must see the drawer the first press opened.
   const [openEdges, setOpenEdges] = useState<readonly Edge[]>([])
+  const openEdgesNow = useRef<readonly Edge[]>([])
+  const setOpenEdgesNow = useCallback((edges: readonly Edge[]) => {
+    openEdgesNow.current = edges
+    setOpenEdges(edges)
+  }, [])
   const openDrawers = useMemo(
     () => openEdges.filter((edge) => layout?.drawers[edge] !== undefined),
     [openEdges, layout],
   )
-  const openDrawer = useCallback((edge: Edge | undefined) => {
-    if (edge === undefined) return
-    setOpenEdges((open) => (open.includes(edge) ? open : [...open, edge]))
-  }, [])
-  const closeDrawer = useCallback((edge: Edge) => {
-    setOpenEdges((open) => (open.includes(edge) ? open.filter((e) => e !== edge) : open))
-  }, [])
+  const openDrawer = useCallback(
+    (edge: Edge | undefined) => {
+      const open = openEdgesNow.current
+      if (edge !== undefined && !open.includes(edge)) setOpenEdgesNow([...open, edge])
+    },
+    [setOpenEdgesNow],
+  )
+  const closeDrawer = useCallback(
+    (edge: Edge) => {
+      const open = openEdgesNow.current
+      if (open.includes(edge)) setOpenEdgesNow(open.filter((e) => e !== edge))
+    },
+    [setOpenEdgesNow],
+  )
   const hasWeekStrip =
     layout !== undefined && panelsOf(layout).some(({ panel }) => panel.type === 'weekStrip')
   // The month closes with the strip it pops up from, so that it is not open when a strip is back.
@@ -265,14 +278,14 @@ function Planner({ focus }: { focus: DayKey }) {
                 { kind, key },
                 direction,
                 readOpenChildren(active.id),
-                openDrawers,
+                openEdgesNow.current.filter((edge) => resolved.drawers[edge] !== undefined),
               )
             : undefined
       if (target === undefined) return
       reveal(resolved, target)
       pageFocus.request(target.kind, target.key, day)
     },
-    [pageFocus, weekRule, currentDay, active, reveal, openDrawers],
+    [pageFocus, weekRule, currentDay, active, reveal],
   )
   /**
    * Opens a closed child from its bar. The bar goes away with its focus, so the cursor goes into
@@ -314,7 +327,7 @@ function Planner({ focus }: { focus: DayKey }) {
    */
   const toggleDrawer = useCallback(
     (edge: Edge) => {
-      if (openDrawers.includes(edge)) {
+      if (openEdgesNow.current.includes(edge)) {
         slide(() => {
           closeDrawer(edge)
         })
@@ -342,7 +355,7 @@ function Planner({ focus }: { focus: DayKey }) {
         focusDrawer(edge)
       })
     },
-    [openDrawers, layout, weekRule, pageFocus, currentDay, openDrawer, closeDrawer],
+    [layout, weekRule, pageFocus, currentDay, openDrawer, closeDrawer],
   )
   /**
    * Opens the accordion children around the week strip, read and written at call time, and the
@@ -547,9 +560,10 @@ function Planner({ focus }: { focus: DayKey }) {
                       }),
                     )
                   }}
-                  renderNode={(node) => (
+                  renderNode={(node, parent) => (
                     <LayoutView
                       layout={node}
+                      parent={parent}
                       open={openChildren}
                       onOpen={openChild}
                       onResize={(splitId, sizes) => {

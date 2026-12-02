@@ -28,7 +28,8 @@ interface Props {
   onClose: (edge: Edge) => void
   /** Called with a drawer's new size when the user finishes resizing it. */
   onResizeDrawer: (edge: Edge, size: number) => void
-  renderNode: (node: ResolvedNode) => ReactNode
+  /** `parent`: how a drawer lies beside the main area (left and right in a row); none for it. */
+  renderNode: (node: ResolvedNode, parent?: 'row' | 'column') => ReactNode
 }
 
 /** Along a row for the left and right drawers; which way their size grows on screen. */
@@ -122,7 +123,7 @@ export function DrawerFrame({
           >
             {open && (
               <div id={pagesId} className="drawer-pages">
-                {renderNode(drawer.node)}
+                {renderNode(drawer.node, ROW[edge] ? 'row' : 'column')}
               </div>
             )}
             <button

@@ -15,7 +15,7 @@ interface Props {
   /** Called when the user opens a closed child of an accordion. */
   onOpen: (accordionId: string, childId: string) => void
   /** The direction of the split around this node, if any. */
-  parent?: 'row' | 'column'
+  parent?: 'row' | 'column' | undefined
 }
 
 export function LayoutView({ layout, onResize, open, onOpen, parent }: Props) {

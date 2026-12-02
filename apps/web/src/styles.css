@@ -1200,8 +1200,7 @@ button.week-grid-row[aria-current] {
   filter: grayscale(1);
 }
 
-.planner[data-focus-mode] :is(.topbar, .week-strip, .page) button:not(.conflict button),
-.planner[data-focus-mode] .drawer-button {
+.planner[data-focus-mode] :is(.topbar, .week-strip, .page) button:not(.conflict button) {
   opacity: 0;
   pointer-events: none;
 }

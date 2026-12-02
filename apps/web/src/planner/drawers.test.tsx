@@ -189,6 +189,37 @@ describe('drawers', () => {
     expect(closeButton()).toHaveAttribute('aria-expanded', 'true')
   })
 
+  it.each([
+    ['left', 'vertical'],
+    ['right', 'vertical'],
+    ['top', 'horizontal'],
+    ['bottom', 'horizontal'],
+  ] as const)(
+    'stands a week strip alone in a %s drawer %s, as beside or across the pages',
+    async (edge, orientation) => {
+      await api.saveSettings(
+        settingsWithLayout({
+          main: note('today', 'day', 0),
+          drawers: {
+            [edge]: {
+              node: { type: 'panel', id: 'strip', panel: { type: 'weekStrip' } },
+              size: 0.3,
+              closeOnBlur: true,
+            },
+          },
+        }),
+      )
+      const { user } = await open()
+
+      await user.click(screen.getByRole('button', { name: `Open ${edge} drawer` }))
+
+      expect(await screen.findByRole('navigation', { name: 'Week' })).toHaveAttribute(
+        'data-orientation',
+        orientation,
+      )
+    },
+  )
+
   it('saves what was typed in a drawer when it closes', async () => {
     const { user } = await open()
     await user.click(openButton())
