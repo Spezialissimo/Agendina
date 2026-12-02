@@ -29,15 +29,22 @@ function shapes({ accordions }: { accordions: boolean }): fc.Arbitrary<Shape> {
 }
 
 /** Builds trees from shapes, numbering ids and day pages across all of them. */
-function builder() {
+function builder({ valid }: { valid: boolean } = { valid: false }) {
   let nodes = 0
   let pages = 0
+  let leaves = 0
+  let calendars = 0
   const build = (s: Shape): LayoutNode => {
     const id = `n${String(nodes++)}`
-    if ('leaf' in s)
-      return s.leaf === 'note'
+    if ('leaf' in s) {
+      // A valid layout writes in day 0 (its first leaf) and shows a calendar at most once.
+      const note = s.leaf === 'note' || (valid && (leaves === 0 || calendars > 0))
+      leaves++
+      if (!note) calendars++
+      return note
         ? { type: 'panel', id, panel: { type: 'note', kind: 'day', offset: pages++ } }
         : { type: 'panel', id, panel: { type: 'calendar' } }
+    }
     return {
       type: s.group,
       id,
@@ -57,7 +64,8 @@ export function anyLayout({ accordions }: { accordions: boolean }): fc.Arbitrary
 }
 
 /**
- * Random layouts with 0 to 4 drawers: ids unique and each day shown once across every area.
+ * Random valid layouts with 0 to 4 drawers: ids unique, each page shown once across every area
+ * (at most one calendar), and a day 0 to write in.
  */
 export function anyLayoutWithDrawers({
   accordions,
@@ -73,7 +81,7 @@ export function anyLayoutWithDrawers({
       fc.boolean(),
     )
     .map(([main, drawerShapes, size, closeOnBlur]) => {
-      const build = builder()
+      const build = builder({ valid: true })
       const drawers: Drawers = {}
       const layoutMain = build(main)
       for (const { edge, shape: drawerShape } of drawerShapes) {

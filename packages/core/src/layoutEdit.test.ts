@@ -903,6 +903,7 @@ describe('editing a layout with drawers', () => {
         fc.constantFrom('left', 'right', 'top', 'bottom' as const),
         fc.constantFrom('addPanel', 'movePanel', 'removePanel', 'addDrawer', 'shiftPanel'),
         (layout, i, j, side, operation) => {
+          expect(edit.layoutProblems(layout)).toEqual([])
           const ids = edit.panelsOf(layout).map((p) => p.id)
           const pick = (n: number) => ids[n % ids.length] as string
           let result: Layout
@@ -922,10 +923,7 @@ describe('editing a layout with drawers', () => {
           }
           const after = edit.panelsOf(result).map((p) => p.id)
           expect(new Set(after).size).toBe(after.length)
-          // The generator may show a calendar twice; an edit must not add a duplicate.
-          if (!edit.layoutProblems(layout).includes('duplicate-page')) {
-            expect(edit.layoutProblems(result)).not.toContain('duplicate-page')
-          }
+          expect(edit.layoutProblems(result)).not.toContain('duplicate-page')
           const nodeIds = treesOf(result).flatMap(nodeIdsOf)
           expect(new Set(nodeIds).size).toBe(nodeIds.length)
         },
