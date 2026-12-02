@@ -126,7 +126,7 @@ export function DrawerFrame({
               aria-label={`${open ? 'Close' : 'Open'} ${edge} drawer`}
               title={`${open ? 'Close' : 'Open'} ${edge} drawer`}
               aria-expanded={open}
-              aria-controls={pagesId}
+              aria-controls={open ? pagesId : undefined}
               onClick={() => {
                 onToggle(edge)
               }}

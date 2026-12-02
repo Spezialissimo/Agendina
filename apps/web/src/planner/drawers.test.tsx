@@ -98,6 +98,17 @@ describe('drawers', () => {
     expect(screen.queryByRole('button', { name: 'Open left drawer' })).not.toBeInTheDocument()
   })
 
+  it('names the pages a drawer button controls only while they are shown', async () => {
+    const { user } = await open()
+    expect(openButton()).not.toHaveAttribute('aria-controls')
+
+    await user.click(openButton())
+    const pages = await screen.findByRole('textbox', { name: TUESDAY })
+
+    const controlled = closeButton().getAttribute('aria-controls') ?? ''
+    expect(document.getElementById(controlled)).toContainElement(pages)
+  })
+
   it("puts the cursor in the opened drawer's page", async () => {
     const { user } = await open()
 
