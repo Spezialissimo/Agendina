@@ -1,4 +1,4 @@
-import { DEFAULT_FOCUS_MODE, withLayouts, type NoteKind } from '@agendina/contract'
+import { DEFAULT_FOCUS_MODE, type NoteKind } from '@agendina/contract'
 import {
   activeLayout,
   treesOf,
@@ -539,7 +539,7 @@ function Planner({ focus }: { focus: DayKey }) {
                   ...layoutDraft,
                   screen: 'desktop',
                 })
-                if (layouts !== settings.layouts) update(withLayouts({ ...settings, layouts }))
+                if (layouts !== settings.layouts) update({ ...settings, layouts })
                 setLayoutDraft(undefined)
               }}
             />
@@ -553,12 +553,10 @@ function Planner({ focus }: { focus: DayKey }) {
                   onToggle={toggleDrawer}
                   onClose={closeDrawer}
                   onResizeDrawer={(edge, size) => {
-                    update(
-                      withLayouts({
-                        ...settings,
-                        layouts: resizeDrawer(settings.layouts, active.id, edge, size),
-                      }),
-                    )
+                    update({
+                      ...settings,
+                      layouts: resizeDrawer(settings.layouts, active.id, edge, size),
+                    })
                   }}
                   renderNode={(node, parent) => (
                     <LayoutView
@@ -567,12 +565,10 @@ function Planner({ focus }: { focus: DayKey }) {
                       open={openChildren}
                       onOpen={openChild}
                       onResize={(splitId, sizes) => {
-                        update(
-                          withLayouts({
-                            ...settings,
-                            layouts: resizeLayout(settings.layouts, active.id, splitId, sizes),
-                          }),
-                        )
+                        update({
+                          ...settings,
+                          layouts: resizeLayout(settings.layouts, active.id, splitId, sizes),
+                        })
                       }}
                     />
                   )}

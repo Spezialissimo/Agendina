@@ -51,7 +51,11 @@ describe('layout editor', () => {
   /** The controls of one page while the layout is edited, named by what the page shows. */
   const panel = (name: string) => within(screen.getByRole('group', { name: `${name} panel` }))
   const separators = () => screen.queryAllByRole('separator', { name: 'Resize pages' })
-  const savedLayout = async () => (await api.settings()).layout
+  /** The whole layout on show, drawers included. */
+  const savedWholeLayout = async () =>
+    activeLayout((await api.settings()).layouts, 'desktop').layout
+  /** The main area of the layout on show, as saved. */
+  const savedLayout = async () => (await savedWholeLayout()).main
 
   /** The button that edits the layout on show: "Edit …", or "Duplicate and edit …" a preset. */
   const editActiveLayout = (settings: HTMLElement) => {
@@ -72,10 +76,6 @@ describe('layout editor', () => {
 
   const panels = () => screen.queryAllByRole('group', { name: /panel$/ })
   const panelNames = () => panels().map((p) => p.getAttribute('aria-label'))
-
-  /** The whole layout on show, drawers included (`savedLayout` is only its main area). */
-  const savedWholeLayout = async () =>
-    activeLayout((await api.settings()).layouts, 'desktop').layout
 
   /**
    * jsdom lays nothing out: says where pages are on the screen, by their accessible name, each
@@ -217,7 +217,6 @@ describe('layout editor', () => {
     })
 
     it('turns a group into an accordion', async () => {
-      await api.saveSettings({ ...(await api.settings()), layout: OPEN_PLANNER.main })
       const { user } = await editLayout()
 
       const arrange = screen.getAllByRole('combobox', { name: 'Arrange pages' })
@@ -689,6 +688,30 @@ describe('layout editor', () => {
 
       expect(drawerPanels('Left drawer')).toEqual(['Selected day panel'])
       expect(screen.getByRole('button', { name: 'Remove left drawer' })).toBeDisabled()
+    })
+
+    it('saves a layout whose only selected page is in a drawer, and shows it after a reload', async () => {
+      await api.saveSettings(settingsWithLayout(withLeftDrawer()))
+      const { user, unmount } = await editLayout()
+      const shows = (name: string) => panel(name).getByRole('combobox', { name: 'Shows' })
+      await user.selectOptions(shows('Selected day'), 'Day before')
+      await user.selectOptions(shows('Day after'), 'Selected day')
+      await user.selectOptions(shows('Selected week'), 'Week after')
+
+      await user.click(screen.getByRole('button', { name: 'Save layout' }))
+
+      await waitFor(async () => {
+        expect(await savedWholeLayout()).toMatchObject({
+          main: { children: [{ node: { panel: { kind: 'week', offset: 1 } } }, {}] },
+          drawers: { left: { node: { panel: { kind: 'day', offset: 0 } } } },
+        })
+      })
+      unmount()
+
+      const { user: again } = renderApp(server, '/day/2026-10-26')
+      await again.click(await screen.findByRole('button', { name: 'Open left drawer' }))
+      expect(await screen.findByRole('textbox', { name: MONDAY })).toBeInTheDocument()
+      expect(page('Week 45')).toBeInTheDocument()
     })
 
     describe('dragging', () => {

@@ -95,7 +95,8 @@ active layout per type of screen (desktop, phone), so every desktop shows the sa
   arrangement (the active one first), and an arrangement no layout has becomes a new custom
   layout (dropped at the limit); no layout's arrangement is ever replaced. The server validates
   the merged result before storing it. Drop `layout` a release later, once no tab can still run
-  the old code.
+  the old code. Dropped with drawers (2026-12): the server no longer writes or accepts `layout`;
+  it is only read from settings stored before named layouts, taken into the default layouts.
 
 Refinement (editable neighbours, 2026-11): neighbours are no longer read-only. Every note page
 is written in where it is, and clicking one no longer selects its day. Offset 0 is still the

@@ -1,4 +1,4 @@
-import { DEFAULT_SETTINGS, withLayouts } from '@agendina/contract'
+import { DEFAULT_SETTINGS } from '@agendina/contract'
 import {
   DEFAULT_LAYOUTS,
   MAX_CUSTOM_LAYOUTS,
@@ -346,12 +346,10 @@ describe('named layouts', () => {
         name: `Custom layout ${String(i + 1)}`,
         layout: OPEN_PLANNER,
       }))
-      await api.saveSettings(
-        withLayouts({
-          ...DEFAULT_SETTINGS,
-          layouts: { ...DEFAULT_LAYOUTS, custom, active: { ...DEFAULT_LAYOUTS.active } },
-        }),
-      )
+      await api.saveSettings({
+        ...DEFAULT_SETTINGS,
+        layouts: { ...DEFAULT_LAYOUTS, custom, active: { ...DEFAULT_LAYOUTS.active } },
+      })
     })
 
     it('offers no new layout until one is deleted', async () => {

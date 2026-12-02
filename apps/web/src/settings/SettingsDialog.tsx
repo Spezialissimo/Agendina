@@ -1,4 +1,4 @@
-import { withLayouts, type AuthState, type NoteKind, type UserSettings } from '@agendina/contract'
+import { type AuthState, type NoteKind, type UserSettings } from '@agendina/contract'
 import {
   MAX_CUSTOM_LAYOUTS,
   activeLayout,
@@ -221,7 +221,7 @@ function LayoutSettings({
   const activeId = activeLayout(layouts, 'desktop').id
   const canAdd = canAddLayout(layouts)
   const setLayouts = (next: typeof layouts) => {
-    if (next !== layouts) onChange(withLayouts({ ...settings, layouts: next }))
+    if (next !== layouts) onChange({ ...settings, layouts: next })
   }
 
   return (

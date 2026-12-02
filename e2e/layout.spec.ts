@@ -1,3 +1,4 @@
+import { activeLayout, type Layouts } from '@agendina/core'
 import { expect, test } from '@playwright/test'
 import { enterAs, revealButtons, savedOnServer } from './helpers.ts'
 
@@ -93,9 +94,10 @@ test('layout: edited on the pages, kept after a reload', async ({ page }, testIn
     await expect
       .poll(async () => {
         const settings = (await (await page.request.get('/api/settings')).json()) as {
-          settings: { layout: { direction?: string } }
+          settings: { layouts: Layouts }
         }
-        return settings.settings.layout.direction
+        const { main } = activeLayout(settings.settings.layouts, 'desktop').layout
+        return main.type === 'panel' ? undefined : main.direction
       })
       .toBe('column')
     await page.reload()

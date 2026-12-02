@@ -31,7 +31,6 @@ const mornings = { id: 'custom-1', name: 'Mornings', layout: DAY_ONLY }
 describe('UserSettings', () => {
   it('starts with Open planner as the only layout, active everywhere', () => {
     expect(DEFAULT_SETTINGS.layouts).toEqual(DEFAULT_LAYOUTS)
-    expect(DEFAULT_SETTINGS.layout).toEqual(OPEN_PLANNER.main)
   })
 
   it('accepts preset sizes for a split of more than six pages', () => {
@@ -61,19 +60,24 @@ describe('UserSettings', () => {
     expect(settings.layouts.custom[0]?.layout.drawers).toEqual({})
   })
 
-  it('fills the single layout setting with the active desktop main area', () => {
-    const drawers = {
-      left: {
-        node: { ...DAY_NODE, id: 'l', panel: { type: 'calendar' as const } },
-        size: 0.3,
-        closeOnBlur: true,
-      },
+  it('reads named layouts without the single layout, also one whose selected page is in a drawer', () => {
+    const drawers = { left: { node: DAY_NODE, size: 0.3, closeOnBlur: true } }
+    const main: LayoutNode = {
+      type: 'panel',
+      id: 'next',
+      panel: { type: 'note', kind: 'week', offset: 1 },
     }
-    const custom = { id: 'custom-1', name: 'Drawer', layout: layoutOf(DAY_NODE, drawers) }
-
+    const custom = { id: 'custom-1', name: 'Drawer', layout: layoutOf(main, drawers) }
     const settings = UserSettings.parse({ ...DEFAULT_SETTINGS, layouts: withCustom(custom) })
 
-    expect(settings.layout).toEqual(DAY_NODE)
+    expect(activeLayout(settings.layouts, 'desktop').layout).toEqual(layoutOf(main, drawers))
+    expect(settings).not.toHaveProperty('layout')
+  })
+
+  it('starts with the default layouts when settings have neither', () => {
+    const neither = { ...DEFAULT_SETTINGS, layouts: undefined }
+
+    expect(UserSettings.parse(neither).layouts).toEqual(DEFAULT_LAYOUTS)
   })
 
   it('keeps several named layouts and the active one per screen', () => {
@@ -82,17 +86,6 @@ describe('UserSettings', () => {
 
     expect(settings.layouts).toEqual(layouts)
     expect(activeLayout(settings.layouts, 'desktop').name).toBe('Mornings')
-  })
-
-  // The previous release reads only `layout` (ADR 0012).
-  it('fills the single layout with the active desktop layout, whatever it was sent with', () => {
-    const settings = UserSettings.parse({
-      ...DEFAULT_SETTINGS,
-      layout: OPEN_PLANNER.main,
-      layouts: withCustom(mornings),
-    })
-
-    expect(settings.layout).toEqual(DAY_NODE)
   })
 
   it('reads settings saved before named layouts existed', () => {
@@ -105,7 +98,7 @@ describe('UserSettings', () => {
       id: OPEN_PLANNER_ID,
       layout: resized,
     })
-    expect(settings.layout).toEqual(resized.main)
+    expect(settings).not.toHaveProperty('layout')
   })
 
   it.each<[string, Layouts]>([
@@ -143,10 +136,13 @@ describe('UserSettings', () => {
 })
 
 describe('SettingsUpdate', () => {
-  // A tab still running the previous release saves settings without named layouts.
-  it('accepts settings without named layouts, to merge with the stored ones', () => {
-    const before = { ...DEFAULT_SETTINGS, layouts: undefined }
+  // The release before named layouts sent only the single `layout`; it is no longer supported.
+  it('requires the named layouts, and drops a single layout sent with them', () => {
+    const { layouts, ...without } = DEFAULT_SETTINGS
 
-    expect(SettingsUpdate.parse(before).layouts).toBeUndefined()
+    expect(SettingsUpdate.safeParse({ ...without, layout: DAY_NODE }).success).toBe(false)
+    expect(SettingsUpdate.parse({ ...without, layouts, layout: DAY_NODE })).not.toHaveProperty(
+      'layout',
+    )
   })
 })

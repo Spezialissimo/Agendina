@@ -1,6 +1,7 @@
 import { DEFAULT_SETTINGS, UserSettings } from '@agendina/contract'
 import {
   DEFAULT_LAYOUTS,
+  adoptLegacyLayout,
   layoutOf,
   saveEditedLayout,
   type Layout,
@@ -13,21 +14,10 @@ export function settingsWithLayout(
   settings: Partial<UserSettings> = {},
 ) {
   const whole = 'type' in layout ? layoutOf(layout) : layout
-  const { main, drawers } = whole
-  // A tab from before named layouts saves only the main area, which is all a layout without
-  // drawers is.
-  if (Object.keys(drawers).length === 0) {
-    return UserSettings.parse({
-      ...DEFAULT_SETTINGS,
-      ...settings,
-      layout: main,
-      layouts: undefined,
-    })
-  }
-  const layouts = saveEditedLayout(DEFAULT_LAYOUTS, {
-    editing: undefined,
-    layout: whole,
-    screen: 'desktop',
-  })
-  return UserSettings.parse({ ...DEFAULT_SETTINGS, ...settings, layout: main, layouts })
+  // A preset's arrangement keeps the preset, with the sizes of `layout`.
+  const layouts =
+    Object.keys(whole.drawers).length === 0
+      ? adoptLegacyLayout(DEFAULT_LAYOUTS, whole.main)
+      : saveEditedLayout(DEFAULT_LAYOUTS, { editing: undefined, layout: whole, screen: 'desktop' })
+  return UserSettings.parse({ ...DEFAULT_SETTINGS, ...settings, layouts })
 }

@@ -3,12 +3,9 @@ import {
   ISO_WEEK,
   MAX_CUSTOM_LAYOUTS,
   MAX_LAYOUT_NAME,
-  OPEN_PLANNER,
   PRESETS,
-  activeLayout,
   adoptLegacyLayout,
   parseBinding,
-  type LayoutNode,
   type Layouts as LayoutsType,
 } from '@agendina/core'
 import { z } from 'zod'
@@ -72,48 +69,40 @@ export const Layouts: z.ZodType<LayoutsType> = z
   })
 export type Layouts = LayoutsType
 
-/**
- * Settings as a client sends them. `layouts` is missing when a tab still runs the release before
- * named layouts: the server then takes `layout` into the stored layouts (`adoptLegacyLayout`).
- */
+/** Settings as a client sends them. */
 export const SettingsUpdate = z.object({
   weekRule: WeekRule,
   /** Command id → bindings, replacing the command's defaults. An empty list unbinds it. */
   keymap: z
     .record(z.string().max(100), z.array(Binding).max(5))
     .refine((keymap) => Object.keys(keymap).length <= 200, 'Too many commands'),
-  /**
-   * The main area of the active desktop layout, for the previous release (ADR 0012). Always
-   * overwritten from `layouts`. Drop it a release after named layouts.
-   */
-  layout: MainAreaSchema,
-  layouts: Layouts.optional(),
+  layouts: Layouts,
   // A default, so settings stored before focus mode existed stay valid.
   focusMode: FocusModeSettings.default(DEFAULT_FOCUS_MODE),
 })
 export type SettingsUpdate = z.infer<typeof SettingsUpdate>
 
-export const UserSettings = SettingsUpdate.transform((settings) =>
-  withLayouts({
-    ...settings,
-    layouts: settings.layouts ?? adoptLegacyLayout(DEFAULT_LAYOUTS, settings.layout),
-  }),
-)
+/**
+ * Settings as stored and returned. Settings stored before named layouts have no `layouts`, only a
+ * single `layout`: it is taken into the default layouts (`adoptLegacyLayout`). `layout` is no
+ * longer written, and dropped when read.
+ */
+export const UserSettings = SettingsUpdate.extend({
+  layout: MainAreaSchema.optional(),
+  layouts: Layouts.optional(),
+}).transform(({ layout, layouts, ...settings }) => ({
+  ...settings,
+  layouts:
+    layouts ??
+    (layout === undefined ? DEFAULT_LAYOUTS : adoptLegacyLayout(DEFAULT_LAYOUTS, layout)),
+}))
 export type UserSettings = z.infer<typeof UserSettings>
 
 export const DEFAULT_SETTINGS: UserSettings = {
   weekRule: ISO_WEEK,
   keymap: {},
-  layout: OPEN_PLANNER.main,
   layouts: DEFAULT_LAYOUTS,
   focusMode: DEFAULT_FOCUS_MODE,
-}
-
-/** `settings` with the single layout kept in step with `layouts`: the active desktop main area. */
-export function withLayouts<T extends { layouts: LayoutsType }>(
-  settings: T,
-): T & { layout: LayoutNode } {
-  return { ...settings, layout: activeLayout(settings.layouts, 'desktop').layout.main }
 }
 
 export const SettingsResponse = z.object({ settings: UserSettings })

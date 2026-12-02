@@ -1,4 +1,3 @@
-import { withLayouts } from '@agendina/contract'
 import type { LayoutNode } from '@agendina/core'
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -194,15 +193,13 @@ describe('focus follows navigation', () => {
         }),
       )
       const saved = await api.settings()
-      await api.saveSettings(
-        withLayouts({
-          ...saved,
-          layouts: {
-            ...saved.layouts,
-            active: { ...saved.layouts.active, desktop: 'open-planner' },
-          },
-        }),
-      )
+      await api.saveSettings({
+        ...saved,
+        layouts: {
+          ...saved.layouts,
+          active: { ...saved.layouts.active, desktop: 'open-planner' },
+        },
+      })
       const { user } = await open('/day/2026-10-28')
       placeCursor(await editor('Week 44'), 0)
 
