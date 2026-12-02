@@ -335,8 +335,10 @@ function Planner({ focus }: { focus: DayKey }) {
         return
       }
       // Rendered right away, to focus a control in it.
-      slide(write, () => {
-        focusAccordionChild(accordionId, childId)
+      slide(write, {
+        after: () => {
+          focusAccordionChild(accordionId, childId)
+        },
       })
     },
     [active, layout, weekRule, pageFocus, currentDay],
@@ -349,16 +351,19 @@ function Planner({ focus }: { focus: DayKey }) {
   const toggleDrawer = useCallback(
     (edge: Edge) => {
       if (openEdgesOf(openEdgesNow.current).includes(edge)) {
-        slide(() => {
-          closeDrawer(edge)
-        })
+        slide(
+          () => {
+            closeDrawer(edge)
+          },
+          { edge },
+        )
         return
       }
       const open = () => {
         openDrawer(edge)
       }
       if (layout === undefined || weekRule === undefined || !pageFocus.mayMoveFocus()) {
-        slide(open)
+        slide(open, { edge })
         return
       }
       const day = currentDay()
@@ -369,11 +374,14 @@ function Planner({ focus }: { focus: DayKey }) {
           : (focusTarget({ main: drawer.node, drawers: {} }, 'day') ?? firstNotePage(drawer.node))
       if (target !== undefined) {
         pageFocus.request(target.kind, target.key, day)
-        slide(open)
+        slide(open, { edge })
         return
       }
-      slide(open, () => {
-        focusDrawer(edge)
+      slide(open, {
+        edge,
+        after: () => {
+          focusDrawer(edge)
+        },
       })
     },
     [layout, weekRule, pageFocus, currentDay, openDrawer, closeDrawer, openEdgesOf],

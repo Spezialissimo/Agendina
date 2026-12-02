@@ -610,6 +610,25 @@ button.week-grid-row[aria-current] {
   animation-duration: 240ms;
 }
 
+/* While a drawer slides (data-sliding, slide.ts), the main area shows only its new picture, still,
+   pinned to the side away from the drawer: the drawer uncovers or covers it as it moves, rather
+   than its old and new pictures crossing. */
+:root[data-sliding]::view-transition-old(drawer-main) {
+  display: none;
+}
+
+:root[data-sliding]::view-transition-new(drawer-main) {
+  animation: none;
+}
+
+:root[data-sliding='left']::view-transition-new(drawer-main) {
+  object-position: right top;
+}
+
+:root[data-sliding='top']::view-transition-new(drawer-main) {
+  object-position: left bottom;
+}
+
 .accordion-bar:hover,
 .accordion-bar:focus-visible {
   color: var(--ink);
