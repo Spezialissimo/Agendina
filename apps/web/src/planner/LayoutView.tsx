@@ -1,18 +1,10 @@
 import type { OpenChildren, ResolvedNode } from '@agendina/core'
-import {
-  Fragment,
-  useRef,
-  useState,
-  type KeyboardEvent,
-  type PointerEvent,
-  type ReactNode,
-} from 'react'
+import { Fragment, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { AccordionView } from './AccordionView.tsx'
 import { CalendarPage } from './CalendarPage.tsx'
 import { NotePage } from './NotePage.tsx'
+import { arrowStep, KEYBOARD_STEP, useSeparatorDrag } from './separator.ts'
 import { WeekStrip } from './WeekStrip.tsx'
-
-const KEYBOARD_STEP = 0.05
 
 interface Props {
   layout: ResolvedNode
@@ -76,13 +68,6 @@ export function SplitView<Node extends { id: string }>({
     setState({ key, sizes: next })
   }
   const container = useRef<HTMLDivElement>(null)
-  /**
-   * A drag in progress: it moves the sizes on the screen (`from`) by the pointer's distance as a
-   * share of `extent`, measured once when it starts; cancelled, it goes back to `before`.
-   */
-  const drag = useRef<
-    { index: number; start: number; extent: number; from: number[]; before: number[] } | undefined
-  >(undefined)
   const row = split.direction === 'row'
 
   const lengthOf = (element: Element | null | undefined) => {
@@ -115,21 +100,34 @@ export function SplitView<Node extends { id: string }>({
     onResize(split.id, next)
   }
 
-  const cancelDrag = () => {
-    if (drag.current === undefined) return
-    setSizes(drag.current.before)
-    drag.current = undefined
-  }
+  /**
+   * A drag moves the sizes on the screen (`from`) by the pointer's distance as a share of
+   * `extent`, measured once when it starts; cancelled, it goes back to `before`.
+   */
+  const drag = useSeparatorDrag<{
+    index: number
+    extent: number
+    from: number[]
+    before: number[]
+  }>(row, {
+    move: ({ index, extent, from }, distance) => {
+      setSizes(move(index, from, distance / extent))
+    },
+    end: ({ index, extent, from }, distance) => {
+      commit(move(index, from, distance / extent))
+    },
+    cancel: ({ before }) => {
+      setSizes(before)
+    },
+  })
 
   const onKeyDown = (index: number) => (event: KeyboardEvent) => {
-    const grow = row ? 'ArrowRight' : 'ArrowDown'
-    const shrink = row ? 'ArrowLeft' : 'ArrowUp'
-    if (event.key !== grow && event.key !== shrink) return
+    const step = arrowStep(event, row)
+    if (step === 0) return
     event.preventDefault()
-    commit(move(index, onScreen(), event.key === grow ? KEYBOARD_STEP : -KEYBOARD_STEP))
+    commit(move(index, onScreen(), step * KEYBOARD_STEP))
   }
 
-  const position = (event: PointerEvent) => (row ? event.clientX : event.clientY)
   /** The length the panels take, which a fraction is of. */
   const extent = () => {
     const panels = children().reduce((sum, child) => sum + lengthOf(child), 0)
@@ -153,29 +151,14 @@ export function SplitView<Node extends { id: string }>({
               className="separator"
               onKeyDown={onKeyDown(index - 1)}
               onPointerDown={(event) => {
-                event.currentTarget.setPointerCapture(event.pointerId)
-                drag.current = {
+                drag.start(event, {
                   index: index - 1,
-                  start: position(event),
                   extent: extent(),
                   from: onScreen(),
                   before: sizes,
-                }
+                })
               }}
-              onPointerMove={(event) => {
-                if (drag.current === undefined) return
-                const { index: i, start, extent: length, from } = drag.current
-                setSizes(move(i, from, (position(event) - start) / length))
-              }}
-              onPointerUp={(event) => {
-                if (drag.current === undefined) return
-                const { index: i, start, extent: length, from } = drag.current
-                drag.current = undefined
-                commit(move(i, from, (position(event) - start) / length))
-              }}
-              // The browser took the gesture over (e.g. to scroll on touch): no pointerup comes.
-              onPointerCancel={cancelDrag}
-              onLostPointerCapture={cancelDrag}
+              {...drag.handlers}
             />
           )}
           <div className="split-child" style={{ flexGrow: sizes[index] ?? 1, flexBasis: 0 }}>
