@@ -181,7 +181,8 @@ Acceptance criteria (decided 2026-11-11):
 PRs: 1. the week strip panel; 2. accordions; 3. drawers.
 
 Done (branch `feat/week-strip-panel`, ADR 0005): the week strip panel. Done (branch
-`feat/accordions`, ADR 0005): accordions, and the six-page limit removed. Next: drawers.
+`feat/accordions`, ADR 0005): accordions, and the six-page limit removed. Done (branch
+`feat/drawers`, ADR 0005): drawers. Next: Phase 10.
 
 ### Phase 10 — Mobile view and PWA
 Acceptance criteria (to be refined before writing tests):

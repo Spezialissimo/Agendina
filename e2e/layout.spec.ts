@@ -256,3 +256,57 @@ test('layout: the bar of a page in a side-by-side accordion is as tall as the pa
   const accordion = await page.locator('.accordion').boundingBox()
   expect(bar?.height).toBeCloseTo(accordion?.height ?? 0, 0)
 })
+
+test('layout: a drawer slides in, closes when focus leaves it, and is closed after a reload', async ({
+  page,
+}, testInfo) => {
+  await enterAs(
+    page,
+    `drawer-${String(testInfo.retry)}-${String(testInfo.repeatEachIndex)}@example.com`,
+  )
+  // Tuesday 6 April 2027.
+  await page.goto('/day/2027-04-06')
+  const day = page.getByRole('textbox', { name: 'Tuesday, April 6, 2027' })
+  const dayAfter = page.getByRole('textbox', { name: 'Wednesday, April 7, 2027' })
+  const openDrawer = page.getByRole('button', { name: 'Open left drawer' })
+  const closeDrawer = page.getByRole('button', { name: 'Close left drawer' })
+
+  await test.step('a left drawer is added in the editor, showing the day after', async () => {
+    await revealButtons(page)
+    await page.getByRole('button', { name: 'Settings' }).click()
+    await page.getByRole('button', { name: 'Duplicate and edit Open planner' }).click()
+    await expect(page.getByRole('region', { name: 'Layout' })).toBeVisible()
+    await page.getByRole('button', { name: 'Add a drawer on the left' }).click()
+    await expect(page.getByRole('group', { name: 'Left drawer' })).toBeVisible()
+    await page.getByRole('button', { name: 'Save layout' }).click()
+  })
+
+  await test.step('the drawer starts closed: its page is hidden behind a button', async () => {
+    await expect(day).toBeVisible()
+    await expect(openDrawer).toHaveAttribute('aria-expanded', 'false')
+    await expect(dayAfter).toBeHidden()
+  })
+
+  await test.step('opened, the drawer is written in and saved', async () => {
+    await openDrawer.click()
+    await expect(closeDrawer).toHaveAttribute('aria-expanded', 'true')
+    await dayAfter.click()
+    await page.keyboard.type('Pick up the parcel')
+    await savedOnServer(page, 'day/2027-04-07', 'Pick up the parcel')
+  })
+
+  await test.step('clicking into the day page closes the drawer', async () => {
+    await day.click()
+    await expect(openDrawer).toBeVisible()
+    await expect(dayAfter).toBeHidden()
+  })
+
+  await test.step('after a reload the drawer is closed, and keeps what was written', async () => {
+    await page.reload()
+    await expect(day).toBeVisible()
+    await expect(openDrawer).toBeVisible()
+    await expect(dayAfter).toBeHidden()
+    await openDrawer.click()
+    await expect(dayAfter).toContainText('Pick up the parcel')
+  })
+})
