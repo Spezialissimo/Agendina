@@ -1,18 +1,17 @@
 import {
   MAX_LAYOUT_NAME,
-  MAX_PANELS,
   addPanel,
+  arrangeGroup,
   contentKey,
   layoutProblems,
   movePanel,
-  pageCount,
   panelContent,
   panelsOf,
   removePanel,
   setPanelContent,
-  setSplitDirection,
   setSplitSizes,
   shiftPanel,
+  type Arrangement,
   type Layout,
   type PanelContent,
   type PanelNode,
@@ -83,6 +82,22 @@ const SIDES: { side: PanelSide; arrow: string; add: string; move: string }[] = [
   { side: 'right', arrow: '→', add: 'Add page on the right', move: 'Move page right' },
   { side: 'top', arrow: '↑', add: 'Add page above', move: 'Move page up' },
   { side: 'bottom', arrow: '↓', add: 'Add page below', move: 'Move page down' },
+]
+
+/** How a group can be arranged; the select's value is the type and direction. */
+const ARRANGEMENTS: { value: string; label: string; arrangement: Arrangement }[] = [
+  { value: 'split-row', label: 'Side by side', arrangement: { type: 'split', direction: 'row' } },
+  { value: 'split-column', label: 'Stacked', arrangement: { type: 'split', direction: 'column' } },
+  {
+    value: 'accordion-column',
+    label: 'One at a time, stacked',
+    arrangement: { type: 'accordion', direction: 'column' },
+  },
+  {
+    value: 'accordion-row',
+    label: 'One at a time, side by side',
+    arrangement: { type: 'accordion', direction: 'row' },
+  },
 ]
 
 /** For the panels: which one is being dragged, and how to pick one up. */
@@ -357,18 +372,22 @@ function Node({ node, layout, checks, onChange }: NodeProps) {
       <label className="layout-split-bar">
         Arrange pages
         <select
-          value={node.direction}
+          value={`${node.type}-${node.direction}`}
           onChange={(event) => {
-            const direction = event.target.value === 'column' ? 'column' : 'row'
-            onChange(setSplitDirection(layout, node.id, direction))
+            const chosen = ARRANGEMENTS.find(({ value }) => value === event.target.value)
+            if (chosen !== undefined) onChange(arrangeGroup(layout, node.id, chosen.arrangement))
           }}
         >
-          <option value="row">Side by side</option>
-          <option value="column">Stacked</option>
+          {ARRANGEMENTS.map(({ value, label }) => (
+            <option key={value} value={value}>
+              {label}
+            </option>
+          ))}
         </select>
       </label>
       <SplitView
         split={node}
+        resizable={node.type === 'split'}
         onResize={(splitId, sizes) => {
           onChange(setSplitSizes(layout, splitId, sizes))
         }}
@@ -383,7 +402,6 @@ function Node({ node, layout, checks, onChange }: NodeProps) {
 function Panel({ node, layout, checks, onChange }: { node: PanelNode } & NodeProps) {
   const current = panelContent(node.panel)
   const label = contentLabel(current)
-  const canAdd = pageCount(layout) < MAX_PANELS
   const { dragging, grab } = useContext(DragContext)
   if (dragging === node.id) {
     // The page is in the air: this is the empty place it would land in.
@@ -469,7 +487,6 @@ function Panel({ node, layout, checks, onChange }: { node: PanelNode } & NodePro
               type="button"
               aria-label={add}
               title={add}
-              disabled={!canAdd}
               onClick={() => {
                 onChange(addPanel(layout, node.id, side))
               }}

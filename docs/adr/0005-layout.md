@@ -58,7 +58,7 @@ shortcut, so no note is open while panels come and go.
   they run, which does not suit a preview that follows the pointer.
 - The operations are pure functions in `packages/core/src/layoutEdit.ts`. A usable layout
   (`layoutProblems`) has a page to write in (offset 0), shows no page twice, so a note never
-  has two editors, and has at most `MAX_PANELS` (6) panels; the editor offers no change that
+  has two editors (there is no limit on the number of panels); the editor offers no change that
   breaks this and `LayoutSchema` rejects such trees on the server.
 
 Refinement (calendar panel, 2026-11): a second panel type, `{ type: 'calendar' }`: the month
@@ -123,7 +123,32 @@ none, and the "Choose a day" command (the strip's month pop-up) is then not offe
   editor, under Navigation). A previous release cannot read a layout with the strip and falls
   back to its default layout while it still serves during a deploy, as for the calendar.
 
-Still to come: more presets, collapsible panels, one visible panel on mobile.
+Refinement (accordions, 2026-11): a layout group may be an accordion, the first half of the
+drawers-and-accordions design (`docs/superpowers/specs/2026-11-27-drawers-and-accordions-design.md`).
+
+- The node type is `accordion` (`{ type: 'accordion', id, direction, children: { node, size }[] }`),
+  a group like a split, so the tree code (finding, moving, removing, resizing) handles both and
+  `arrangeGroup` replaces `setSplitDirection`: a group is side by side, stacked, or an accordion
+  in either direction. Exactly one child is open; each other one shows as a title bar (a
+  button, `aria-expanded="false"`) in its place, sized by its content. For page moves only,
+  `pageInDirection` models a closed child as taking a fixed share of the accordion
+  (`CLOSED_BAR_SHARE`), not the bar's measured size.
+- Which child is open is not part of the layout: it is kept per device (localStorage
+  `agendina.accordions`, keyed by layout id), as the first child until another is opened.
+  A stored id that is no longer a child is ignored.
+- Navigating reveals: whatever moves the selected page (navigation, the page moves ⌃⇧H/J/K/L) opens
+  the accordion children that hold it (`revealPage`), and clicking a bar puts the cursor in
+  the page it opens. On touch it opens without moving the cursor, so no keyboard appears.
+  `pageInDirection` places a closed child at its bar, so a page move goes through the bars as
+  they are on screen.
+- The limit of six pages is removed (`MAX_PANELS`): with accordions, many pages no longer need
+  room at once. In a split of 7 or more pages, where the minimum sizes no longer fit, each
+  page's minimum is lowered to at most 1 / (2 × pages), so a resize is still kept as asked.
+- No compatibility with the previous release was kept, by decision: a layout with an accordion
+  is not readable by it.
+
+Still to come: drawers (an edge area pushing the other pages, in the design above), more
+presets, and, with the accordions, one visible panel on mobile (Phase 10).
 
 ## Consequences
 

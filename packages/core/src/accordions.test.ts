@@ -1,0 +1,155 @@
+import fc from 'fast-check'
+import { describe, expect, it } from 'vitest'
+import { openChildId, revealPage, revealWeekStrip, type OpenChildren } from './accordions.ts'
+import { ISO_WEEK } from './calendar.ts'
+import { resolveLayout, type Layout, type NoteView, type ResolvedLayout } from './layout.ts'
+import { anyLayout } from './layoutArbitrary.testing.ts'
+
+const FOCUS = '2026-10-28'
+
+const note = (id: string, kind: 'day' | 'week', offset: number): Layout => ({
+  type: 'panel',
+  id,
+  panel: { type: 'note', kind, offset },
+})
+const group =
+  (type: 'split' | 'accordion', direction: 'row' | 'column') =>
+  (id: string, ...children: Layout[]): Layout => ({
+    type,
+    id,
+    direction,
+    children: children.map((node) => ({ node, size: 1 })),
+  })
+const row = group('split', 'row')
+const stacked = group('accordion', 'column')
+const sideBySide = group('accordion', 'row')
+
+const resolved = (layout: Layout): ResolvedLayout => resolveLayout(layout, FOCUS, ISO_WEEK)
+
+const WEEK = { kind: 'week', key: '2026-10-26' } as const
+const TODAY = { kind: 'day', key: '2026-10-28' } as const
+const TOMORROW = { kind: 'day', key: '2026-10-29' } as const
+const IN_TWO_DAYS = { kind: 'day', key: '2026-10-30' } as const
+
+const accordion = {
+  id: 'acc',
+  children: [{ node: { id: 'first' } }, { node: { id: 'second' } }],
+}
+
+describe('openChildId', () => {
+  it('opens the first child when none is stored', () => {
+    expect(openChildId(accordion, {})).toBe('first')
+    expect(openChildId(accordion, { other: 'second' })).toBe('first')
+  })
+
+  it('opens the stored child', () => {
+    expect(openChildId(accordion, { acc: 'second' })).toBe('second')
+  })
+
+  it('opens the first child when the stored one is gone', () => {
+    expect(openChildId(accordion, { acc: 'removed' })).toBe('first')
+  })
+})
+
+describe('revealPage', () => {
+  // An accordion of the week and of a nested accordion of tomorrow and the day after.
+  const layout = resolved(
+    row(
+      'pages',
+      note('today', 'day', 0),
+      stacked(
+        'outer',
+        note('week', 'week', 0),
+        sideBySide('inner', note('tomorrow', 'day', 1), note('later', 'day', 2)),
+      ),
+    ),
+  )
+
+  it('opens the child holding the page, in every accordion around it', () => {
+    expect(revealPage(layout, IN_TWO_DAYS, {})).toEqual({ outer: 'inner', inner: 'later' })
+    expect(revealPage(layout, TOMORROW, { outer: 'week', inner: 'later', gone: 'x' })).toEqual({
+      outer: 'inner',
+      inner: 'tomorrow',
+      gone: 'x',
+    })
+  })
+
+  it('changes nothing when the page is already open', () => {
+    const open: OpenChildren = { outer: 'inner', inner: 'later' }
+    expect(revealPage(layout, IN_TWO_DAYS, open)).toBe(open)
+    // Open by default: the first child of each.
+    const none: OpenChildren = {}
+    expect(revealPage(layout, WEEK, none)).toBe(none)
+    expect(revealPage(layout, TODAY, none)).toBe(none)
+  })
+
+  it('changes nothing for a page the layout does not show', () => {
+    const open: OpenChildren = { outer: 'week' }
+    expect(revealPage(layout, { kind: 'day', key: '2026-11-30' }, open)).toBe(open)
+  })
+})
+
+describe('revealWeekStrip', () => {
+  const strip = (id: string): Layout => ({ type: 'panel', id, panel: { type: 'weekStrip' } })
+
+  it('opens the child holding the first week strip, in every accordion around it', () => {
+    const layout = resolved(
+      stacked(
+        'outer',
+        note('today', 'day', 0),
+        sideBySide('inner', note('week', 'week', 0), strip('strip'), strip('other')),
+      ),
+    )
+
+    expect(revealWeekStrip(layout, { inner: 'other' })).toEqual({ outer: 'inner', inner: 'strip' })
+  })
+
+  it('changes nothing when the strip is open or the layout has none', () => {
+    const open: OpenChildren = {}
+    expect(revealWeekStrip(resolved(stacked('s', strip('strip'), note('d', 'day', 0))), open)).toBe(
+      open,
+    )
+    expect(revealWeekStrip(resolved(stacked('s', note('d', 'day', 0))), open)).toBe(open)
+  })
+
+  it('opens every accordion on the way to any page it shows', () => {
+    fc.assert(
+      fc.property(anyLayout({ accordions: true }), anyOpenChildren, (layout, stored) => {
+        const tree = resolved(layout)
+        for (const { view, path } of pathsToPages(tree)) {
+          const open = revealPage(tree, view, stored)
+          for (const { accordion, child } of path) {
+            expect(openChildId(accordion, open)).toBe(child)
+          }
+        }
+      }),
+    )
+  })
+})
+
+const someIds = Array.from({ length: 10 }, (_, i) => `n${String(i)}`)
+/** Stored open children: ids of the layout's nodes, some of them not children of the accordion. */
+const anyOpenChildren = fc.dictionary(
+  fc.constantFrom(...someIds),
+  fc.constantFrom(...someIds, 'gone'),
+)
+
+type AccordionStep = {
+  accordion: Extract<ResolvedLayout, { type: 'accordion' }>
+  child: string
+}
+
+/** Every note page of `layout`, with the accordions around it and the child of each holding it. */
+function pathsToPages(
+  layout: ResolvedLayout,
+  path: AccordionStep[] = [],
+): { view: NoteView; path: AccordionStep[] }[] {
+  if (layout.type === 'panel')
+    return layout.view.type === 'note' ? [{ view: layout.view, path }] : []
+  return layout.children.flatMap(({ node }) =>
+    pathsToPages(
+      node,
+      layout.type === 'accordion' ? [...path, { accordion: layout, child: node.id }] : path,
+    ),
+  )
+}

@@ -36,8 +36,20 @@ export interface SplitNode {
   children: { node: Layout; size: number }[]
 }
 
-/** The pages area below the top bar: a tree of splits whose leaves are panels. */
-export type Layout = PanelNode | SplitNode
+/** Panels of which one is open at a time; the others show as title bars. Sizes are kept only so
+ * that turning it back into a split restores them. */
+export interface AccordionNode {
+  type: 'accordion'
+  id: string
+  /** 'column': bars one above the other; 'row': bars side by side (vertical). */
+  direction: 'row' | 'column'
+  children: { node: Layout; size: number }[]
+}
+
+export type GroupNode = SplitNode | AccordionNode
+
+/** The pages area below the top bar: a tree of groups whose leaves are panels. */
+export type Layout = PanelNode | GroupNode
 
 export interface NoteView {
   type: 'note'
@@ -66,6 +78,12 @@ export type ResolvedLayout =
   | { type: 'panel'; id: string; view: PanelView }
   | {
       type: 'split'
+      id: string
+      direction: 'row' | 'column'
+      children: { node: ResolvedLayout; size: number }[]
+    }
+  | {
+      type: 'accordion'
       id: string
       direction: 'row' | 'column'
       children: { node: ResolvedLayout; size: number }[]
@@ -117,9 +135,7 @@ export function resolveLayout(layout: Layout, focus: DayKey, rule: WeekRule): Re
     return { type: 'panel', id: layout.id, view }
   }
   return {
-    type: 'split',
-    id: layout.id,
-    direction: layout.direction,
+    ...layout,
     children: layout.children.map(({ node, size }) => ({
       node: resolveLayout(node, focus, rule),
       size,
@@ -129,7 +145,9 @@ export function resolveLayout(layout: Layout, focus: DayKey, rule: WeekRule): Re
 
 /**
  * Returns a copy of `layout` where the split `splitId` has the given sizes, as fractions that
- * add up to 1 and are at least `MIN_PANE_SIZE` each (`MIN_STRIP_SIZE` for a week strip).
+ * add up to 1 and are at least `MIN_PANE_SIZE` each (`MIN_STRIP_SIZE` for a week strip). When
+ * those minimums do not fit (7 pages or more), each is lowered to at most 1 / (2 × panes). Panes
+ * above that floor keep the proportions asked for.
  */
 export function setSplitSizes(layout: Layout, splitId: string, sizes: number[]): Layout {
   if (!collectSplitIds(layout).includes(splitId)) {
@@ -183,10 +201,22 @@ export function minimumSize(node: Layout): number {
   return node.type === 'panel' && node.panel.type === 'weekStrip' ? MIN_STRIP_SIZE : MIN_PANE_SIZE
 }
 
-/** Normalizes sizes to fractions of 1, raising any pane below its minimum to that minimum. */
+/**
+ * The least share each child of a split gets: its minimum size, or, when the minimums of all
+ * children add up to 1 or more, at most 1 / (2 × children), so they always fit.
+ */
+function splitFloors(minimums: number[]): number[] {
+  if (minimums.reduce((a, b) => a + b, 0) < 1) return minimums
+  return minimums.map((minimum) => Math.min(minimum, 1 / (2 * minimums.length)))
+}
+
+/**
+ * Normalizes sizes to fractions of 1, raising any pane below its floor (see `splitFloors`) to
+ * that floor; the others keep the proportions asked for.
+ */
 function clampFractions(sizes: number[], minimums: number[]): number[] {
-  const least = (i: number) => minimums[i] ?? MIN_PANE_SIZE
-  if (minimums.reduce((a, b) => a + b, 0) >= 1) return sizes.map(() => 1 / sizes.length)
+  const floors = splitFloors(minimums)
+  const least = (i: number) => floors[i] ?? MIN_PANE_SIZE
 
   const clamped = new Set<number>()
   for (;;) {
@@ -207,5 +237,6 @@ function clampFractions(sizes: number[], minimums: number[]): number[] {
 
 function collectSplitIds(layout: Layout): string[] {
   if (layout.type === 'panel') return []
-  return [layout.id, ...layout.children.flatMap((child) => collectSplitIds(child.node))]
+  const own = layout.type === 'split' ? [layout.id] : []
+  return [...own, ...layout.children.flatMap((child) => collectSplitIds(child.node))]
 }

@@ -1,4 +1,4 @@
-import { MAX_PANELS, OPEN_PLANNER, type Layout } from '@agendina/core'
+import { OPEN_PLANNER, type Layout } from '@agendina/core'
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Api } from '../api/client.ts'
@@ -176,6 +176,50 @@ describe('layout editor', () => {
       await save(user)
       await waitFor(async () => {
         expect(await savedLayout()).toEqual({ ...WEEK_AND_DAY, direction: 'column' })
+      })
+    })
+
+    it('turns a group into an accordion', async () => {
+      await api.saveSettings({ ...(await api.settings()), layout: OPEN_PLANNER })
+      const { user } = await editLayout()
+
+      const arrange = screen.getAllByRole('combobox', { name: 'Arrange pages' })
+      await user.selectOptions(arrange[arrange.length - 1] as HTMLElement, 'One at a time, stacked')
+      await save(user)
+
+      // One page is open and the other one is a bar.
+      expect(screen.getAllByRole('textbox')).toHaveLength(1)
+      expect(screen.getAllByRole('button', { expanded: false })).toHaveLength(1)
+      await waitFor(async () => {
+        expect(JSON.stringify(await savedLayout())).toContain('"type":"accordion"')
+      })
+    })
+
+    it('adds and removes pages in an accordion', async () => {
+      await api.saveSettings(
+        settingsWithLayout({
+          type: 'accordion',
+          id: 'pages',
+          direction: 'column',
+          children: [
+            { size: 0.5, node: panelNode('week', 'week', 0) },
+            { size: 0.5, node: panelNode('day', 'day', 0) },
+          ],
+        }),
+      )
+      const { user } = await editLayout()
+
+      await user.click(panel('Selected day').getByRole('button', { name: 'Add page below' }))
+
+      expect(panelNames()).toEqual(['Selected week panel', 'Selected day panel', 'Day after panel'])
+      expect(separators()).toHaveLength(0)
+
+      await user.click(panel('Day after').getByRole('button', { name: 'Delete page' }))
+      await user.click(panel('Selected week').getByRole('button', { name: 'Delete page' }))
+      expect(panelNames()).toEqual(['Selected day panel'])
+      await save(user)
+      await waitFor(async () => {
+        expect(await savedLayout()).toEqual(panelNode('day', 'day', 0))
       })
     })
 
@@ -618,22 +662,23 @@ describe('layout editor', () => {
       expect(within(shows).getByRole('option', { name: 'Selected week' })).toBeEnabled()
     })
 
-    it(`stops adding pages at ${String(MAX_PANELS)}, not counting the week strip`, async () => {
+    it('keeps adding pages past six', async () => {
       const { user } = await editLayout()
       const add = () => panel('Selected day').getByRole('button', { name: 'Add page on the right' })
 
-      for (let pages = 2; pages < MAX_PANELS; pages++) {
-        expect(add()).toBeEnabled()
-        await user.click(add())
-      }
+      for (let pages = 2; pages < 7; pages++) await user.click(add())
 
-      expect(add()).toBeDisabled()
-      for (const name of ['Add page on the left', 'Add page above', 'Add page below']) {
-        expect(panel('Selected day').getByRole('button', { name })).toBeDisabled()
-      }
       expect(
         panels().filter((p) => p.getAttribute('aria-label') !== 'Week strip panel'),
-      ).toHaveLength(MAX_PANELS)
+      ).toHaveLength(7)
+      for (const name of [
+        'Add page on the right',
+        'Add page on the left',
+        'Add page above',
+        'Add page below',
+      ]) {
+        expect(panel('Selected day').getByRole('button', { name })).toBeEnabled()
+      }
     })
 
     it('still shows a page set from elsewhere that the list does not offer', async () => {

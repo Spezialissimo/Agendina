@@ -1,17 +1,21 @@
 import fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
 import { ISO_WEEK, US_WEEK } from './calendar.ts'
-import { MIN_PANE_SIZE, OPEN_PLANNER, resolveLayout, type Layout } from './layout.ts'
 import {
-  MAX_PANELS,
+  MIN_PANE_SIZE,
+  OPEN_PLANNER,
+  resolveLayout,
+  type GroupNode,
+  type Layout,
+} from './layout.ts'
+import {
   addPanel,
+  arrangeGroup,
   layoutProblems,
   movePanel,
-  pageCount,
   panelsOf,
   removePanel,
   setPanelContent,
-  setSplitDirection,
   shiftPanel,
 } from './layoutEdit.ts'
 
@@ -27,6 +31,17 @@ const split = (
   ...children: [Layout, number][]
 ): Layout => ({
   type: 'split',
+  id,
+  direction,
+  children: children.map(([node, size]) => ({ node, size })),
+})
+
+const accordion = (
+  id: string,
+  direction: 'row' | 'column',
+  ...children: [Layout, number][]
+): Layout => ({
+  type: 'accordion',
   id,
   direction,
   children: children.map(([node, size]) => ({ node, size })),
@@ -54,8 +69,8 @@ const idsOf = (layout: Layout): string[] =>
     ? [layout.id]
     : [layout.id, ...layout.children.flatMap((c) => idsOf(c.node))]
 
-const splitsOf = (layout: Layout): Extract<Layout, { type: 'split' }>[] =>
-  layout.type === 'panel' ? [] : [layout, ...layout.children.flatMap((c) => splitsOf(c.node))]
+const groupsOf = (layout: Layout): GroupNode[] =>
+  layout.type === 'panel' ? [] : [layout, ...layout.children.flatMap((c) => groupsOf(c.node))]
 
 describe('layoutProblems', () => {
   it('finds nothing wrong with the default layout', () => {
@@ -128,47 +143,22 @@ describe('layoutProblems', () => {
     expect(layoutProblems(layout)).toEqual(['duplicate-page'])
   })
 
-  it(`allows at most ${String(MAX_PANELS)} pages`, () => {
-    const days = (count: number) =>
-      split(
-        'r',
-        'row',
-        ...Array.from({ length: count }, (_, i): [Layout, number] => [
-          note(`d${String(i)}`, 'day', i),
-          1,
-        ]),
-      )
-
-    expect(layoutProblems(days(MAX_PANELS))).toEqual([])
-    expect(layoutProblems(days(MAX_PANELS + 1))).toEqual(['too-many-panels'])
-  })
-
-  it(`allows the week strip besides ${String(MAX_PANELS)} pages`, () => {
-    const pagesAndStrip = split(
-      'c',
-      'column',
-      [strip('s'), 0.1],
-      [
-        split(
-          'r',
-          'row',
-          ...Array.from({ length: MAX_PANELS }, (_, i): [Layout, number] => [
-            note(`d${String(i)}`, 'day', i),
-            1,
-          ]),
-        ),
-        0.9,
-      ],
+  it('allows any number of pages', () => {
+    const days = split(
+      'r',
+      'row',
+      ...Array.from({ length: 12 }, (_, i): [Layout, number] => [
+        note(`d${String(i)}`, 'day', i),
+        1,
+      ]),
     )
-
-    expect(layoutProblems(pagesAndStrip)).toEqual([])
-    expect(pageCount(pagesAndStrip)).toBe(MAX_PANELS)
+    expect(layoutProblems(days)).toEqual([])
   })
 })
 
-describe('setSplitDirection', () => {
+describe('arrangeGroup', () => {
   it('stacks pages that were side by side, keeping their sizes', () => {
-    const stacked = setSplitDirection(WEEK_AND_DAY, 'pages', 'column')
+    const stacked = arrangeGroup(WEEK_AND_DAY, 'pages', { type: 'split', direction: 'column' })
 
     expect(stacked).toEqual({ ...WEEK_AND_DAY, direction: 'column' })
   })
@@ -181,16 +171,117 @@ describe('setSplitDirection', () => {
       [split('inner', 'column', [note('d', 'day', 0), 1], [note('n', 'day', 1), 1]), 1],
     )
 
-    const changed = setSplitDirection(layout, 'inner', 'row')
+    const changed = arrangeGroup(layout, 'inner', { type: 'split', direction: 'row' })
 
-    expect(splitsOf(changed).map((s) => [s.id, s.direction])).toEqual([
+    expect(groupsOf(changed).map((s) => [s.id, s.direction])).toEqual([
       ['outer', 'row'],
       ['inner', 'row'],
     ])
   })
 
-  it('refuses a split that does not exist', () => {
-    expect(() => setSplitDirection(WEEK_AND_DAY, 'nope', 'column')).toThrow(/no split "nope"/)
+  it('refuses a group that does not exist', () => {
+    expect(() =>
+      arrangeGroup(WEEK_AND_DAY, 'nope', { type: 'split', direction: 'column' }),
+    ).toThrow(/no group "nope"/)
+  })
+})
+
+describe('accordions', () => {
+  /** A column accordion of the day and the week, beside a calendar. */
+  const folded = () =>
+    split(
+      'outer',
+      'row',
+      [calendar('cal'), 0.3],
+      [
+        accordion('acc', 'column', [note('day', 'day', 0), 0.6], [note('week', 'week', 0), 0.4]),
+        0.7,
+      ],
+    )
+
+  it('finds the pages inside accordions', () => {
+    expect(pages(folded())).toEqual(['calendar', 'day 0', 'week 0'])
+    expect(layoutProblems(folded())).toEqual([])
+
+    const twice = split(
+      'outer',
+      'row',
+      [note('again', 'day', 0), 0.3],
+      [
+        accordion('acc', 'column', [note('day', 'day', 0), 0.6], [note('week', 'week', 0), 0.4]),
+        0.7,
+      ],
+    )
+    expect(layoutProblems(twice)).toEqual(['duplicate-page'])
+  })
+
+  it('turns a split into an accordion and back, keeping its sizes', () => {
+    const accordionLayout = arrangeGroup(OPEN_PLANNER, 'pages', {
+      type: 'accordion',
+      direction: 'column',
+    })
+
+    const group = groupsOf(accordionLayout).find((g) => g.id === 'pages')
+    expect(group).toMatchObject({ type: 'accordion', direction: 'column' })
+    expect(group?.children.map((c) => c.size)).toEqual([0.45, 0.55])
+    expect(arrangeGroup(accordionLayout, 'pages', { type: 'split', direction: 'row' })).toEqual(
+      OPEN_PLANNER,
+    )
+  })
+
+  it('gives every page of an accordion turned into a split at least the least size', () => {
+    const layout = accordion(
+      'acc',
+      'column',
+      [note('day', 'day', 0), 0.05],
+      [note('week', 'week', 0), 0.95],
+    )
+
+    const unfolded = arrangeGroup(layout, 'acc', { type: 'split', direction: 'column' })
+
+    expect(groupsOf(unfolded)[0]?.children.map((c) => c.size)).toEqual([
+      MIN_PANE_SIZE,
+      1 - MIN_PANE_SIZE,
+    ])
+  })
+
+  it('replaces an accordion left with one page by that page', () => {
+    expect(removePanel(folded(), 'week')).toEqual(
+      split('outer', 'row', [calendar('cal'), 0.3], [note('day', 'day', 0), 0.7]),
+    )
+  })
+
+  it('adds a page to an accordion along its direction', () => {
+    const below = addPanel(folded(), 'day', 'bottom')
+
+    expect(groupsOf(below)[1]).toMatchObject({ type: 'accordion', id: 'acc' })
+    expect(groupsOf(below)[1]?.children).toHaveLength(3)
+    expect(pages(below)).toEqual(['calendar', 'day 0', 'day 1', 'week 0'])
+
+    const beside = addPanel(folded(), 'day', 'right')
+
+    expect(groupsOf(beside)[1]).toMatchObject({
+      type: 'accordion',
+      id: 'acc',
+      children: [
+        { size: 0.6, node: { type: 'split', direction: 'row' } },
+        { size: 0.4, node: { id: 'week' } },
+      ],
+    })
+    expect(pages(beside)).toEqual(['calendar', 'day 0', 'day 1', 'week 0'])
+  })
+
+  it('moves a page out of an accordion', () => {
+    const shifted = shiftPanel(folded(), 'day', 'left')
+
+    expect(pages(shifted)).toEqual(['calendar', 'day 0', 'week 0'])
+    expect(groupsOf(shifted).map((g) => g.type)).toEqual(['split'])
+    expect(layoutProblems(shifted)).toEqual([])
+
+    const moved = movePanel(folded(), 'day', 'cal', 'bottom')
+
+    expect(groupsOf(moved).map((g) => g.type)).toEqual(['split', 'split'])
+    expect(layoutProblems(moved)).toEqual([])
   })
 })
 
@@ -305,7 +396,7 @@ describe('addPanel', () => {
 
     const added = addPanel(layout, 'w', 'right')
 
-    expect(splitsOf(added)[0]?.children.map((c) => c.size)).toEqual([
+    expect(groupsOf(added)[0]?.children.map((c) => c.size)).toEqual([
       MIN_PANE_SIZE,
       MIN_PANE_SIZE,
       1 - 2 * MIN_PANE_SIZE,
@@ -330,7 +421,7 @@ describe('removePanel', () => {
     const removed = removePanel(layout, 'w')
 
     expect(pages(removed)).toEqual(['day 0', 'day 1'])
-    expect(splitsOf(removed)[0]?.children.map((c) => c.size)).toEqual([0.6, 0.4])
+    expect(groupsOf(removed)[0]?.children.map((c) => c.size)).toEqual([0.6, 0.4])
   })
 
   it('leaves the last page alone on the screen, without a split around it', () => {
@@ -406,9 +497,9 @@ describe('movePanel', () => {
     const moved = movePanel(layout, 'n', 'w', side)
 
     expect(panelsOf(moved).map((p) => p.id)).toEqual(order)
-    expect(splitsOf(moved)).toHaveLength(1)
+    expect(groupsOf(moved)).toHaveLength(1)
     const sizes = Object.fromEntries(
-      splitsOf(moved)[0]?.children.map((c) => [c.node.id, c.size]) ?? [],
+      groupsOf(moved)[0]?.children.map((c) => [c.node.id, c.size]) ?? [],
     )
     // The week kept 4/7 of the row when the day after left, and shares that with it now.
     expect(sizes.w).toBeCloseTo(2 / 7)
@@ -547,8 +638,8 @@ describe('shiftPanel', () => {
     // Right from inside the last column: a column of its own at the right edge.
     const moved = shiftPanel(nested(), 'd', 'right')
     expect(order(moved)).toEqual(['w', 'n', 'd'])
-    expect(splitsOf(moved)).toHaveLength(1)
-    const sizes = splitsOf(moved)[0]?.children.map((c) => c.size) ?? []
+    expect(groupsOf(moved)).toHaveLength(1)
+    const sizes = groupsOf(moved)[0]?.children.map((c) => c.size) ?? []
     expect(sizes[2]).toBeCloseTo(1 / 3)
     expect((sizes[0] ?? 0) / (sizes[1] ?? 1)).toBeCloseTo(0.4 / 0.6)
   })
@@ -568,7 +659,7 @@ describe('editing a layout', () => {
     | { op: 'remove'; panel: number }
     | { op: 'content'; panel: number; kind: 'day' | 'week'; offset: number }
     | { op: 'calendar'; panel: number }
-    | { op: 'direction'; split: number; direction: 'row' | 'column' }
+    | { op: 'arrange'; group: number; type: GroupNode['type']; direction: 'row' | 'column' }
     | { op: 'move'; panel: number; target: number; side: 'left' | 'right' | 'top' | 'bottom' }
 
   const direction = fc.constantFrom('row' as const, 'column' as const)
@@ -583,7 +674,12 @@ describe('editing a layout', () => {
       kind: fc.constantFrom('day' as const, 'week' as const),
       offset: fc.integer({ min: -3, max: 3 }),
     }),
-    fc.record({ op: fc.constant('direction' as const), split: fc.nat(), direction }),
+    fc.record({
+      op: fc.constant('arrange' as const),
+      group: fc.nat(),
+      type: fc.constantFrom('split' as const, 'accordion' as const),
+      direction,
+    }),
     fc.record({ op: fc.constant('calendar' as const), panel: fc.nat() }),
     fc.record({
       op: fc.constant('move' as const),
@@ -618,10 +714,10 @@ describe('editing a layout', () => {
         expect(pages(next).sort()).toEqual(pages(layout).sort())
       }
     }
-    if (s.op === 'direction') {
-      const splits = splitsOf(layout)
-      const target = splits[s.split % Math.max(splits.length, 1)]
-      if (target !== undefined) next = setSplitDirection(layout, target.id, s.direction)
+    if (s.op === 'arrange') {
+      const groups = groupsOf(layout)
+      const target = groups[s.group % Math.max(groups.length, 1)]
+      if (target !== undefined) next = arrangeGroup(layout, target.id, s)
     }
     return layoutProblems(next).length === 0 ? next : layout
   }
@@ -638,11 +734,13 @@ describe('editing a layout', () => {
           expect(layoutProblems(layout)).toEqual([])
           const ids = idsOf(layout)
           expect(new Set(ids).size).toBe(ids.length)
-          for (const s of splitsOf(layout)) {
-            // No split is left with a single page after an edit.
+          for (const s of groupsOf(layout)) {
+            // No group is left with a single page after an edit.
             expect(s.children.length).toBeGreaterThan(1)
             const sizes = s.children.map((c) => c.size)
             expect(sizes.reduce((a, b) => a + b, 0)).toBeCloseTo(1, 6)
+            // An accordion has no splitters: its sizes only wait for it to become a split again.
+            if (s.type === 'accordion') continue
             for (const size of sizes) expect(size).toBeGreaterThanOrEqual(MIN_PANE_SIZE - 1e-9)
           }
           const day = date.toISOString().slice(0, 10)

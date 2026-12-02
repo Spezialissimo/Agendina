@@ -11,11 +11,15 @@ import {
   resolveKeymap,
   resizeLayout,
   resolveLayout,
+  revealPage,
+  revealWeekStrip,
   saveEditedLayout,
   weekStart,
   type DayKey,
   type Direction,
   type Layout,
+  type NoteView,
+  type ResolvedLayout,
 } from '@agendina/core'
 import { useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useMemo, useState, type ContextType } from 'react'
@@ -38,12 +42,50 @@ import { PageFocus, PageFocusContext, focusTarget, type PageFocusApi } from './p
 import { useCurrentDay } from './useCurrentDay.ts'
 import { useLiveUpdates } from './useLiveUpdates.ts'
 import { useSettings } from './useSettings.ts'
+import { readOpenChildren, useOpenChildren, writeOpenChildren } from './openChildren.ts'
+import { slide } from './slide.ts'
 import { nextTextSize, readTextSize, writeTextSize, type PageKind } from './textSize.ts'
 
 /** The page being typed in (or last typed in), else the day page. Read when a command runs. */
 function targetPageKind(): PageKind {
   const kind = focusedEditor()?.dom.closest('[data-page-kind]')?.getAttribute('data-page-kind')
   return kind === 'week' ? 'week' : 'day'
+}
+
+/** The child `childId` of accordion `accordionId` in `layout`, if there is one. */
+function accordionChild(
+  layout: ResolvedLayout,
+  accordionId: string,
+  childId: string,
+): ResolvedLayout | undefined {
+  if (layout.type === 'panel') return undefined
+  for (const { node } of layout.children) {
+    if (layout.type === 'accordion' && layout.id === accordionId && node.id === childId) return node
+    const found = accordionChild(node, accordionId, childId)
+    if (found !== undefined) return found
+  }
+  return undefined
+}
+
+const FOCUSABLE =
+  'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+
+/** Focuses the first focusable element of the open child `childId` of accordion `accordionId`. */
+function focusAccordionChild(accordionId: string, childId: string): void {
+  const child = [...document.querySelectorAll<HTMLElement>('[data-accordion-child]')].find(
+    (el) => el.dataset.accordion === accordionId && el.dataset.accordionChild === childId,
+  )
+  child?.querySelector<HTMLElement>(FOCUSABLE)?.focus()
+}
+
+/** The first note page in `layout`, in reading order. */
+function firstNotePage(layout: ResolvedLayout): NoteView | undefined {
+  if (layout.type === 'panel') return layout.view.type === 'note' ? layout.view : undefined
+  for (const { node } of layout.children) {
+    const found = firstNotePage(node)
+    if (found !== undefined) return found
+  }
+  return undefined
 }
 
 export function PlannerPage() {
@@ -92,6 +134,7 @@ function Planner({ focus }: { focus: DayKey }) {
     [layouts],
   )
   const layout = active?.layout
+  const openChildren = useOpenChildren(active?.id ?? '')
   const hasWeekStrip =
     layout !== undefined && panelsOf(layout).some(({ panel }) => panel.type === 'weekStrip')
   // The month closes with the strip it pops up from, so that it is not open when a strip is back.
@@ -134,16 +177,27 @@ function Planner({ focus }: { focus: DayKey }) {
     const request = pageFocus.get()
     if (request !== undefined && request.day !== currentDay()) pageFocus.cancel(request.id)
   }, [pageFocus, focus, currentDay])
-  const focusAfterNavigation = useCallback(
-    (day: DayKey, side?: NoteKind) => {
-      if (layout === undefined || weekRule === undefined || !pageFocus.mayMoveFocus()) return
-      const target = focusTarget(
-        resolveLayout(layout, day, weekRule),
-        side ?? pageFocus.side ?? 'day',
-      )
-      if (target !== undefined) pageFocus.request(target.kind, target.key, day)
+  /** Opens the accordion children around `page`, read and written at call time. */
+  const reveal = useCallback(
+    (resolved: ResolvedLayout, page: Pick<NoteView, 'kind' | 'key'>) => {
+      if (active === undefined) return
+      const open = readOpenChildren(active.id)
+      const revealed = revealPage(resolved, page, open)
+      if (revealed !== open) writeOpenChildren(active.id, revealed)
     },
-    [pageFocus, layout, weekRule],
+    [active],
+  )
+  const focusAfterNavigation = useCallback(
+    (day: DayKey, side?: NoteKind, { moveFocus = true }: { moveFocus?: boolean } = {}) => {
+      if (layout === undefined || weekRule === undefined) return
+      const resolved = resolveLayout(layout, day, weekRule)
+      const target = focusTarget(resolved, side ?? pageFocus.side ?? 'day')
+      if (target === undefined) return
+      // Opened even by touch, which leaves the cursor where it is.
+      reveal(resolved, target)
+      if (moveFocus && pageFocus.mayMoveFocus()) pageFocus.request(target.kind, target.key, day)
+    },
+    [pageFocus, layout, weekRule, reveal],
   )
   /**
    * Puts the cursor in the page on that side of the one being written in, or, before any page
@@ -151,9 +205,9 @@ function Planner({ focus }: { focus: DayKey }) {
    */
   const moveToPage = useCallback(
     (direction: Direction) => {
-      if (layout === undefined || weekRule === undefined) return
+      if (active === undefined || weekRule === undefined) return
       const day = currentDay()
-      const resolved = resolveLayout(layout, day, weekRule)
+      const resolved = resolveLayout(active.layout, day, weekRule)
       const page = focusedEditor()?.dom.closest<HTMLElement>('[data-page-kind]')?.dataset
       const kind = page?.pageKind
       const key = page?.pageKey
@@ -161,12 +215,52 @@ function Planner({ focus }: { focus: DayKey }) {
         page === undefined
           ? focusTarget(resolved, 'day')
           : (kind === 'day' || kind === 'week') && key !== undefined && isDayKey(key)
-            ? pageInDirection(resolved, { kind, key }, direction)
+            ? pageInDirection(resolved, { kind, key }, direction, readOpenChildren(active.id))
             : undefined
-      if (target !== undefined) pageFocus.request(target.kind, target.key, day)
+      if (target === undefined) return
+      reveal(resolved, target)
+      pageFocus.request(target.kind, target.key, day)
     },
-    [pageFocus, layout, weekRule, currentDay],
+    [pageFocus, weekRule, currentDay, active, reveal],
   )
+  /**
+   * Opens a closed child from its bar. The bar goes away with its focus, so the cursor goes into
+   * the child's selected page, or else its first page, unless by touch. A child without a page
+   * (a calendar, a week strip) gets focus on its first control instead.
+   */
+  const openChild = useCallback(
+    (accordionId: string, childId: string) => {
+      if (active === undefined) return
+      const write = () => {
+        writeOpenChildren(active.id, { ...readOpenChildren(active.id), [accordionId]: childId })
+      }
+      if (layout === undefined || weekRule === undefined || !pageFocus.mayMoveFocus()) {
+        slide(write)
+        return
+      }
+      const day = currentDay()
+      const child = accordionChild(resolveLayout(layout, day, weekRule), accordionId, childId)
+      const target =
+        child === undefined ? undefined : (focusTarget(child, 'day') ?? firstNotePage(child))
+      if (target !== undefined) {
+        pageFocus.request(target.kind, target.key, day)
+        slide(write)
+        return
+      }
+      // Rendered right away, to focus a control in it.
+      slide(write, () => {
+        focusAccordionChild(accordionId, childId)
+      })
+    },
+    [active, layout, weekRule, pageFocus, currentDay],
+  )
+  /** Opens the accordion children around the week strip, read and written at call time. */
+  const revealStrip = useCallback(() => {
+    if (active === undefined || weekRule === undefined) return
+    const open = readOpenChildren(active.id)
+    const revealed = revealWeekStrip(resolveLayout(active.layout, currentDay(), weekRule), open)
+    if (revealed !== open) writeOpenChildren(active.id, revealed)
+  }, [active, weekRule, currentDay])
   const pageFocusApi = useMemo<PageFocusApi>(
     () => ({ store: pageFocus, focusAfterNavigation }),
     [pageFocus, focusAfterNavigation],
@@ -212,8 +306,11 @@ function Planner({ focus }: { focus: DayKey }) {
           go(today)
           break
         case 'calendar.open':
-          // The month pops up from the week strip.
-          if (hasWeekStrip) setCalendarOpen(true)
+          // The month pops up from the week strip, which may be in a closed accordion child.
+          if (hasWeekStrip) {
+            revealStrip()
+            setCalendarOpen(true)
+          }
           break
         case 'page.moveLeft':
           moveToPage('left')
@@ -273,6 +370,7 @@ function Planner({ focus }: { focus: DayKey }) {
       canEditLayout,
       startLayoutEdit,
       hasWeekStrip,
+      revealStrip,
     ],
   )
 
@@ -343,6 +441,8 @@ function Planner({ focus }: { focus: DayKey }) {
               <MonthPopupContext value={monthPopup}>
                 <LayoutView
                   layout={resolveLayout(active.layout, focus, settings.weekRule)}
+                  open={openChildren}
+                  onOpen={openChild}
                   onResize={(splitId, sizes) => {
                     update(
                       withLayouts({

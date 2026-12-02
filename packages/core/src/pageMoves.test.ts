@@ -2,6 +2,7 @@ import fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
 import { ISO_WEEK, addDays } from './calendar.ts'
 import { OPEN_PLANNER, resolveLayout, type Layout, type ResolvedLayout } from './layout.ts'
+import { anyLayout } from './layoutArbitrary.testing.ts'
 import { pageInDirection, type Direction } from './pageMoves.ts'
 
 const FOCUS = '2026-10-28'
@@ -22,6 +23,14 @@ const split =
   })
 const row = split('row')
 const column = split('column')
+const accordion =
+  (direction: 'row' | 'column') =>
+  (id: string, ...children: Layout[]): Layout => ({
+    type: 'accordion',
+    id,
+    direction,
+    children: children.map((node) => ({ node, size: 1 })),
+  })
 
 const resolved = (layout: Layout): ResolvedLayout => resolveLayout(layout, FOCUS, ISO_WEEK)
 
@@ -31,8 +40,13 @@ const YESTERDAY = { kind: 'day', key: '2026-10-27' } as const
 const TOMORROW = { kind: 'day', key: '2026-10-29' } as const
 
 /** The page reached from `from`, as kind and key. */
-const move = (layout: Layout, from: { kind: 'day' | 'week'; key: string }, to: Direction) => {
-  const found = pageInDirection(resolved(layout), from, to)
+const move = (
+  layout: Layout,
+  from: { kind: 'day' | 'week'; key: string },
+  to: Direction,
+  open: Record<string, string> = {},
+) => {
+  const found = pageInDirection(resolved(layout), from, to, open)
   return found === undefined ? undefined : { kind: found.kind, key: found.key }
 }
 
@@ -109,6 +123,53 @@ describe('pageInDirection', () => {
 
   it('finds nothing for a page the layout does not show', () => {
     expect(move(OPEN_PLANNER, TOMORROW, 'left')).toBeUndefined()
+  })
+
+  it('reaches a page in a closed child of an accordion', () => {
+    const layout = row(
+      'pages',
+      [note('day', 'day', 0), 1],
+      [accordion('column')('side', note('week', 'week', 0), note('tomorrow', 'day', 1)), 1],
+    )
+    const open = { side: 'week' }
+    expect(move(layout, TODAY, 'right', open)).toEqual(WEEK)
+    expect(move(layout, WEEK, 'down', open)).toEqual(TOMORROW)
+    expect(move(layout, TOMORROW, 'up', open)).toEqual(WEEK)
+  })
+
+  it('moves between children of a side-by-side accordion', () => {
+    const layout = accordion('row')('pages', note('today', 'day', 0), note('tomorrow', 'day', 1))
+    expect(move(layout, TODAY, 'right', { pages: 'today' })).toEqual(TOMORROW)
+    expect(move(layout, TOMORROW, 'left', { pages: 'today' })).toEqual(TODAY)
+  })
+
+  it('gives the open child of an accordion most of its length', () => {
+    // The open tomorrow is level with nearly all of the week; the closed day only with its bar.
+    const layout = row(
+      'pages',
+      [note('week', 'week', 0), 1],
+      [accordion('column')('days', note('today', 'day', 0), note('tomorrow', 'day', 1)), 1],
+    )
+    expect(move(layout, WEEK, 'right')).toEqual(TODAY)
+    expect(move(layout, WEEK, 'right', { days: 'tomorrow' })).toEqual(TOMORROW)
+  })
+
+  it('moves the same whatever is stored as open, in layouts without accordions', () => {
+    const someIds = Array.from({ length: 10 }, (_, i) => `n${String(i)}`)
+    fc.assert(
+      fc.property(
+        anyLayout({ accordions: false }),
+        fc.dictionary(fc.constantFrom(...someIds), fc.constantFrom(...someIds)),
+        (layout, open) => {
+          // Day n is the nth page of the layout: from each page it shows, in every direction.
+          for (let day = 0; day < 20; day++) {
+            const from = { kind: 'day' as const, key: addDays(FOCUS, day) }
+            for (const direction of ['left', 'right', 'up', 'down'] as const)
+              expect(move(layout, from, direction, open)).toEqual(move(layout, from, direction))
+          }
+        },
+      ),
+    )
   })
 
   it('walks a row of pages there and back', () => {

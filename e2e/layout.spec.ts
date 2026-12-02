@@ -166,3 +166,87 @@ test('layout: edited on the pages, kept after a reload', async ({ page }, testIn
     await expect(calendar).toBeVisible()
   })
 })
+
+test('layout: pages in an accordion, the open one kept after a reload', async ({
+  page,
+}, testInfo) => {
+  await enterAs(
+    page,
+    `accordion-${String(testInfo.retry)}-${String(testInfo.repeatEachIndex)}@example.com`,
+  )
+  // Tuesday 6 April 2027.
+  await page.goto('/day/2027-04-06')
+  const day = page.getByRole('textbox', { name: 'Tuesday, April 6, 2027' })
+  const week = page.getByRole('textbox', { name: /^Week \d+$/ })
+  const dayBar = page.getByRole('button', { name: 'Tuesday, April 6, 2027', expanded: false })
+  const weekBar = page.getByRole('button', { name: /^Week \d+$/, expanded: false })
+
+  await test.step('the pages become an accordion: one is open, the other is a bar', async () => {
+    await revealButtons(page)
+    await page.getByRole('button', { name: 'Settings' }).click()
+    await page.getByRole('button', { name: 'Duplicate and edit Open planner' }).click()
+    await expect(page.getByRole('region', { name: 'Layout' })).toBeVisible()
+    // The last group is the pages split, inside the one with the week strip.
+    await page
+      .getByRole('combobox', { name: 'Arrange pages' })
+      .last()
+      .selectOption('One at a time, stacked')
+    await page.getByRole('button', { name: 'Save layout' }).click()
+
+    // The first page is open until another bar is clicked.
+    await expect(week).toBeVisible()
+    await expect(day).toBeHidden()
+    await expect(dayBar).toBeVisible()
+  })
+
+  await test.step('the day is written in, then the week is opened from its bar', async () => {
+    await dayBar.click()
+    await expect(day).toBeFocused()
+    await page.keyboard.type('Call the plumber')
+    await savedOnServer(page, 'day/2027-04-06', 'Call the plumber')
+
+    await weekBar.click()
+    await expect(week).toBeVisible()
+    await expect(day).toBeHidden()
+    // The cursor is in the page that opened.
+    await expect(week).toBeFocused()
+    await page.keyboard.type('Plan the move')
+    await savedOnServer(page, 'week/2027-04-05', /Plan the move/)
+  })
+
+  await test.step('after a reload the week is still the open page', async () => {
+    await page.reload()
+
+    await expect(week).toBeVisible()
+    await expect(week).toContainText('Plan the move')
+    await expect(day).toBeHidden()
+    await expect(
+      page.getByRole('button', { name: 'Tuesday, April 6, 2027', expanded: false }),
+    ).toBeVisible()
+  })
+})
+
+test('layout: the bar of a page in a side-by-side accordion is as tall as the pages', async ({
+  page,
+}, testInfo) => {
+  await enterAs(
+    page,
+    `accordion-row-${String(testInfo.retry)}-${String(testInfo.repeatEachIndex)}@example.com`,
+  )
+  await page.goto('/day/2027-04-06')
+  await revealButtons(page)
+  await page.getByRole('button', { name: 'Settings' }).click()
+  await page.getByRole('button', { name: 'Duplicate and edit Open planner' }).click()
+  await page
+    .getByRole('combobox', { name: 'Arrange pages' })
+    .last()
+    .selectOption('One at a time, side by side')
+  await page.getByRole('button', { name: 'Save layout' }).click()
+
+  const week = page.getByRole('textbox', { name: /^Week \d+$/ })
+  const dayBar = page.getByRole('button', { name: 'Tuesday, April 6, 2027', expanded: false })
+  await expect(week).toBeVisible()
+  const bar = await dayBar.boundingBox()
+  const accordion = await page.locator('.accordion').boundingBox()
+  expect(bar?.height).toBeCloseTo(accordion?.height ?? 0, 0)
+})

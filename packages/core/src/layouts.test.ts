@@ -1,6 +1,7 @@
 import fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
 import { OPEN_PLANNER, setSplitSizes, type Layout } from './layout.ts'
+import { arrangeGroup } from './layoutEdit.ts'
 import {
   DEFAULT_LAYOUTS,
   MAX_CUSTOM_LAYOUTS,
@@ -257,6 +258,15 @@ describe('a single layout saved by the previous release', () => {
     expect(names(layouts)).toEqual(['Open planner', 'Custom layout 1'])
     expect(activeLayout(layouts, 'desktop').layout).toEqual(DAY_ONLY)
     expect(activeLayout(layouts, 'phone').id).toBe(OPEN_PLANNER_ID)
+  })
+
+  it('tells a split from an accordion with the same pages', () => {
+    const folded = arrangeGroup(OPEN_PLANNER, 'pages', { type: 'accordion', direction: 'row' })
+
+    const layouts = adoptLegacyLayout(DEFAULT_LAYOUTS, folded)
+
+    expect(names(layouts)).toEqual(['Open planner', 'Custom layout 1'])
+    expect(activeLayout(layouts, 'desktop').layout).toEqual(folded)
   })
 
   // A tab still running the previous release saves the whole settings with one layout.
