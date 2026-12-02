@@ -1,4 +1,4 @@
-import { OPEN_PLANNER, type LayoutNode } from '@agendina/core'
+import { OPEN_PLANNER, activeLayout, type Layout, type LayoutNode } from '@agendina/core'
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Api } from '../api/client.ts'
@@ -72,6 +72,43 @@ describe('layout editor', () => {
 
   const panels = () => screen.queryAllByRole('group', { name: /panel$/ })
   const panelNames = () => panels().map((p) => p.getAttribute('aria-label'))
+
+  /** The whole layout on show, drawers included (`savedLayout` is only its main area). */
+  const savedWholeLayout = async () =>
+    activeLayout((await api.settings()).layouts, 'desktop').layout
+
+  /**
+   * jsdom lays nothing out: says where pages are on the screen, by their accessible name, each
+   * 600 high from the top.
+   */
+  const placePages = (places: Record<string, { left: number; width: number }>) => {
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: Element,
+    ) {
+      const place = places[this.getAttribute('aria-label') ?? '']
+      const { left, width } = place ?? { left: 0, width: 0 }
+      const height = place === undefined ? 0 : 600
+      return {
+        x: left,
+        y: 0,
+        left,
+        top: 0,
+        width,
+        height,
+        right: left + width,
+        bottom: height,
+        toJSON: () => ({}),
+      }
+    })
+  }
+  const at = (clientX: number, clientY: number) => ({ clientX, clientY, button: 0 })
+  /** Presses on the week page (not on a control) and carries it to a point of the screen. */
+  const carryWeekTo = (x: number, y: number) => {
+    fireEvent.pointerDown(panel('Selected week').getByText('The week you select.'), at(50, 50))
+    fireEvent.pointerMove(window, at(60, 60))
+    fireEvent.pointerMove(window, at(x, y))
+  }
+  const drop = (x: number, y: number) => fireEvent.pointerUp(window, at(x, y))
 
   /** Saves and waits for the pages to be back. */
   const save = async (user: ReturnType<typeof renderApp>['user']) => {
@@ -440,30 +477,11 @@ describe('layout editor', () => {
       await api.saveSettings(settingsWithLayout(WEEK_AND_DAY))
     })
 
-    // jsdom lays nothing out: say where the two pages are on the screen,
-    // the week on the left (0 to 400) and the day on the right (400 to 1000), both 600 high.
-    const PLACES: Record<string, { left: number; width: number }> = {
-      'Selected week panel': { left: 0, width: 400 },
-      'Selected day panel': { left: 400, width: 600 },
-    }
+    // The week on the left (0 to 400) and the day on the right (400 to 1000).
     beforeEach(() => {
-      vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
-        this: Element,
-      ) {
-        const place = PLACES[this.getAttribute('aria-label') ?? '']
-        const { left, width } = place ?? { left: 0, width: 0 }
-        const height = place === undefined ? 0 : 600
-        return {
-          x: left,
-          y: 0,
-          left,
-          top: 0,
-          width,
-          height,
-          right: left + width,
-          bottom: height,
-          toJSON: () => ({}),
-        }
+      placePages({
+        'Selected week panel': { left: 0, width: 400 },
+        'Selected day panel': { left: 400, width: 600 },
       })
     })
     afterEach(() => {
@@ -471,14 +489,6 @@ describe('layout editor', () => {
     })
 
     const pageOf = (name: string) => screen.getByRole('group', { name: `${name} panel` })
-    const at = (clientX: number, clientY: number) => ({ clientX, clientY, button: 0 })
-    /** Presses on the week page (not on a control) and carries it to a point of the screen. */
-    const carryWeekTo = (x: number, y: number) => {
-      fireEvent.pointerDown(panel('Selected week').getByText('The week you select.'), at(50, 50))
-      fireEvent.pointerMove(window, at(60, 60))
-      fireEvent.pointerMove(window, at(x, y))
-    }
-    const drop = (x: number, y: number) => fireEvent.pointerUp(window, at(x, y))
     /** A page in the air leaves an empty place behind: no controls in it. */
     const isEmptyPlace = (name: string) =>
       within(pageOf(name)).queryByRole('combobox', { name: 'Shows' }) === null
@@ -575,6 +585,167 @@ describe('layout editor', () => {
 
       expect(isEmptyPlace('Selected week')).toBe(false)
       expect(panelNames()).toEqual(['Selected week panel', 'Selected day panel'])
+    })
+  })
+
+  describe('drawers', () => {
+    /** The week page and the selected day; the day after in a drawer on the left. */
+    const withLeftDrawer = (drawer: LayoutNode = panelNode('tomorrow', 'day', 1)): Layout => ({
+      main: WEEK_AND_DAY,
+      drawers: { left: { node: drawer, size: 0.3, closeOnBlur: true } },
+    })
+    const drawer = (name: string) => screen.queryByRole('group', { name })
+    const drawerPanels = (name: string) =>
+      within(screen.getByRole('group', { name }))
+        .queryAllByRole('group', { name: /panel$/ })
+        .map((p) => p.getAttribute('aria-label'))
+
+    it('adds a drawer on an edge, with a page in it', async () => {
+      await api.saveSettings(settingsWithLayout(WEEK_AND_DAY))
+      const { user } = await editLayout()
+      expect(drawer('Left drawer')).not.toBeInTheDocument()
+
+      await user.click(screen.getByRole('button', { name: 'Add a drawer on the left' }))
+
+      expect(drawerPanels('Left drawer')).toEqual(['Day after panel'])
+      expect(
+        screen.queryByRole('button', { name: 'Add a drawer on the left' }),
+      ).not.toBeInTheDocument()
+      for (const name of [
+        'Add a drawer on the right',
+        'Add a drawer at the top',
+        'Add a drawer at the bottom',
+      ]) {
+        expect(screen.getByRole('button', { name })).toBeEnabled()
+      }
+      await save(user)
+      await waitFor(async () => {
+        expect((await savedWholeLayout()).drawers).toMatchObject({
+          left: { node: { panel: { kind: 'day', offset: 1 } }, closeOnBlur: true },
+        })
+      })
+    })
+
+    it('sets a drawer to stay open', async () => {
+      await api.saveSettings(settingsWithLayout(withLeftDrawer()))
+      const { user } = await editLayout()
+      const closes = within(screen.getByRole('group', { name: 'Left drawer' })).getByRole(
+        'checkbox',
+        { name: 'Close when focus leaves it' },
+      )
+      expect(closes).toBeChecked()
+
+      await user.click(closes)
+
+      expect(closes).not.toBeChecked()
+      await save(user)
+      await waitFor(async () => {
+        expect((await savedWholeLayout()).drawers.left?.closeOnBlur).toBe(false)
+      })
+    })
+
+    it('resizes a drawer', async () => {
+      await api.saveSettings(settingsWithLayout(withLeftDrawer()))
+      const { user } = await editLayout()
+      const separator = screen.getByRole('separator', { name: 'Resize left drawer' })
+      expect(separator).toHaveAttribute('aria-valuenow', '30')
+
+      separator.focus()
+      await user.keyboard('{ArrowRight}')
+
+      expect(separator).toHaveAttribute('aria-valuenow', '35')
+      await save(user)
+      await waitFor(async () => {
+        expect((await savedWholeLayout()).drawers.left?.size).toBe(0.35)
+      })
+    })
+
+    it('removes a drawer and its pages', async () => {
+      await api.saveSettings(settingsWithLayout(withLeftDrawer()))
+      const { user } = await editLayout()
+      expect(panelNames()).toContain('Day after panel')
+
+      await user.click(screen.getByRole('button', { name: 'Remove left drawer' }))
+
+      expect(drawer('Left drawer')).not.toBeInTheDocument()
+      expect(panelNames()).toEqual(['Selected week panel', 'Selected day panel'])
+      expect(screen.getByRole('button', { name: 'Add a drawer on the left' })).toBeEnabled()
+      await save(user)
+      await waitFor(async () => {
+        expect((await savedWholeLayout()).drawers).toEqual({})
+      })
+    })
+
+    it('cannot remove a drawer holding the only selected page', async () => {
+      await api.saveSettings(settingsWithLayout(withLeftDrawer()))
+      const { user } = await editLayout()
+      const shows = (name: string) => panel(name).getByRole('combobox', { name: 'Shows' })
+      expect(screen.getByRole('button', { name: 'Remove left drawer' })).toBeEnabled()
+
+      // The selected day goes into the drawer, and the main area keeps no selected page.
+      await user.selectOptions(shows('Selected day'), 'Day before')
+      await user.selectOptions(shows('Day after'), 'Selected day')
+      await user.selectOptions(shows('Selected week'), 'Week after')
+
+      expect(drawerPanels('Left drawer')).toEqual(['Selected day panel'])
+      expect(screen.getByRole('button', { name: 'Remove left drawer' })).toBeDisabled()
+    })
+
+    describe('dragging', () => {
+      // The drawer's day after on the left (0 to 200), then the week (200 to 500) and the day.
+      beforeEach(() => {
+        placePages({
+          'Day after panel': { left: 0, width: 200 },
+          'Selected week panel': { left: 200, width: 300 },
+          'Selected day panel': { left: 500, width: 500 },
+        })
+      })
+      afterEach(() => {
+        vi.restoreAllMocks()
+      })
+
+      it('moves a page into a drawer by dragging it', async () => {
+        await api.saveSettings(settingsWithLayout(withLeftDrawer()))
+        const { user } = await editLayout()
+
+        // Near the bottom of the drawer's page: below it.
+        carryWeekTo(100, 580)
+        drop(100, 580)
+
+        expect(drawerPanels('Left drawer')).toEqual(['Day after panel', 'Selected week panel'])
+        await save(user)
+        await waitFor(async () => {
+          expect(await savedWholeLayout()).toMatchObject({
+            main: { id: 'day' },
+            drawers: {
+              left: {
+                node: {
+                  direction: 'column',
+                  children: [{ node: { id: 'tomorrow' } }, { node: { id: 'week' } }],
+                },
+              },
+            },
+          })
+        })
+      })
+
+      it('does not move the only page of the main area into a drawer', async () => {
+        await api.saveSettings(
+          settingsWithLayout({
+            main: panelNode('week', 'week', 0),
+            drawers: {
+              left: { node: panelNode('tomorrow', 'day', 1), size: 0.3, closeOnBlur: true },
+            },
+          }),
+        )
+        await editLayout()
+
+        carryWeekTo(100, 580)
+        drop(100, 580)
+
+        expect(drawerPanels('Left drawer')).toEqual(['Day after panel'])
+        expect(panelNames()).toEqual(['Selected week panel', 'Day after panel'])
+      })
     })
   })
 

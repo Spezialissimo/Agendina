@@ -89,16 +89,10 @@ export function DrawerFrame({
     return length > 0 ? length : 1
   }
 
-  // An open drawer's share of the room; the main area has what is left. Closed strips take only
-  // what they need.
-  const track = (edge: Edge) => (isOpen(edge) ? `minmax(0, ${sizeOf(edge)}fr)` : 'auto')
-  const rest = (a: Edge, b: Edge) =>
-    `minmax(0, ${1 - (isOpen(a) ? sizeOf(a) : 0) - (isOpen(b) ? sizeOf(b) : 0)}fr)`
   const hasDrawers = DRAWER_EDGES.some((edge) => layout.drawers[edge] !== undefined)
-  const style: CSSProperties = {
-    gridTemplateColumns: `${track('left')} ${rest('left', 'right')} ${track('right')}`,
-    gridTemplateRows: `${track('top')} ${rest('top', 'bottom')} ${track('bottom')}`,
-  }
+  const style = drawerTracks(
+    Object.fromEntries(DRAWER_EDGES.filter(isOpen).map((edge) => [edge, sizeOf(edge)])),
+  )
 
   return (
     <div ref={frame} className="drawer-frame" style={style}>
@@ -162,7 +156,24 @@ export function DrawerFrame({
   )
 }
 
-function DrawerSeparator({
+/**
+ * The tracks of a `.drawer-frame` grid: each drawer in `open` takes its share of the room, the main
+ * area what is left; the other edges take only what they need (a closed strip, or nothing).
+ */
+export function drawerTracks(open: Partial<Record<Edge, number>>): CSSProperties {
+  const track = (edge: Edge) => {
+    const size = open[edge]
+    return size === undefined ? 'auto' : `minmax(0, ${String(size)}fr)`
+  }
+  const rest = (a: Edge, b: Edge) => `minmax(0, ${String(1 - (open[a] ?? 0) - (open[b] ?? 0))}fr)`
+  return {
+    gridTemplateColumns: `${track('left')} ${rest('left', 'right')} ${track('right')}`,
+    gridTemplateRows: `${track('top')} ${rest('top', 'bottom')} ${track('bottom')}`,
+  }
+}
+
+/** The separator on an open drawer's inner side, resizing it within its bounds. */
+export function DrawerSeparator({
   edge,
   size,
   extent,

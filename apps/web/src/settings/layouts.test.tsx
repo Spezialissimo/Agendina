@@ -10,6 +10,7 @@ import { screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { Api } from '../api/client.ts'
 import { renderApp } from '../test/render.tsx'
+import { settingsWithLayout } from '../test/settings.ts'
 import { startTestServer, type TestServer } from '../test/server.ts'
 
 // Monday 26 October 2026 starts ISO week 44.
@@ -308,6 +309,34 @@ describe('named layouts', () => {
       await start()
       expect(weekPage()).not.toBeInTheDocument()
     })
+  })
+
+  it('draws the drawers on the layout card', async () => {
+    await api.saveSettings(
+      settingsWithLayout({
+        main: OPEN_PLANNER.main,
+        drawers: {
+          left: {
+            node: {
+              type: 'panel',
+              id: 'tomorrow',
+              panel: { type: 'note', kind: 'day', offset: 1 },
+            },
+            size: 0.3,
+            closeOnBlur: true,
+          },
+        },
+      }),
+    )
+    const { user } = await start()
+    await openSettings(user)
+
+    const card = (name: string) => list().getByRole('radio', { name }).closest('.layout-card')
+    expect(card('Custom layout 1')?.querySelectorAll('[data-drawer]')).toHaveLength(1)
+    expect(card('Custom layout 1')?.querySelector('[data-drawer="left"]')).toHaveTextContent(
+      'Day after',
+    )
+    expect(card('Open planner')?.querySelector('[data-drawer]')).toBeNull()
   })
 
   describe(`with ${String(MAX_CUSTOM_LAYOUTS)} custom layouts`, () => {

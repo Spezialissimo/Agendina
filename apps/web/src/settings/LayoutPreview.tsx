@@ -1,11 +1,40 @@
-import { panelContent, type Layout, type LayoutNode, type Panel } from '@agendina/core'
+import {
+  DRAWER_EDGES,
+  panelContent,
+  type Layout,
+  type LayoutNode,
+  type Panel,
+} from '@agendina/core'
+import { drawerTracks } from '../planner/DrawerFrame.tsx'
 import { contentLabel } from '../planner/LayoutEditor.tsx'
 
-/** A miniature of a layout: each page a box, in its place and at its size. Decorative. */
+/**
+ * A miniature of a layout: each page a box, in its place and at its size, and each drawer a band
+ * on its edge, drawn open as on the planner (DrawerFrame.tsx). Decorative.
+ */
 export function LayoutPreview({ layout }: { layout: Layout }) {
+  const edges = DRAWER_EDGES.filter((edge) => layout.drawers[edge] !== undefined)
   return (
-    <div className="layout-preview" aria-hidden="true">
-      <PreviewNode node={layout.main} />
+    <div
+      className="layout-preview"
+      aria-hidden="true"
+      style={drawerTracks(
+        Object.fromEntries(edges.map((edge) => [edge, layout.drawers[edge]?.size])),
+      )}
+    >
+      <div className="layout-preview-main">
+        <PreviewNode node={layout.main} />
+      </div>
+      {edges.map((edge) => {
+        const drawer = layout.drawers[edge]
+        return (
+          drawer !== undefined && (
+            <div key={edge} className="layout-preview-drawer" data-drawer={edge}>
+              <PreviewNode node={drawer.node} />
+            </div>
+          )
+        )
+      })}
     </div>
   )
 }

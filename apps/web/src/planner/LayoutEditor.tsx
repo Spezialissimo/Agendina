@@ -1,5 +1,7 @@
 import {
+  DRAWER_EDGES,
   MAX_LAYOUT_NAME,
+  addDrawer,
   addPanel,
   arrangeGroup,
   contentKey,
@@ -7,11 +9,15 @@ import {
   movePanel,
   panelContent,
   panelsOf,
+  removeDrawer,
   removePanel,
+  setDrawerCloseOnBlur,
+  setDrawerSize,
   setPanelContent,
   setSplitSizes,
   shiftPanel,
   type Arrangement,
+  type Edge,
   type Layout,
   type LayoutNode,
   type PanelContent,
@@ -19,6 +25,7 @@ import {
   type PanelSide,
 } from '@agendina/core'
 import { createContext, useContext, useEffect, useId, useMemo, useRef, useState } from 'react'
+import { DrawerSeparator, drawerTracks } from './DrawerFrame.tsx'
 import { SplitView } from './LayoutView.tsx'
 import { dropTarget, measurePanels, useGlidingPanels, type PanelRect } from './layoutDrag.ts'
 
@@ -41,6 +48,17 @@ const OFFSETS = {
 
 /** How far the pointer travels with the button down before a page is picked up. */
 const DRAG_THRESHOLD_PX = 6
+
+/** How each edge is named: "Left drawer", "Add a drawer on the left". */
+const EDGE_NAMES: Record<Edge, { title: string; where: string }> = {
+  top: { title: 'Top drawer', where: 'at the top' },
+  left: { title: 'Left drawer', where: 'on the left' },
+  right: { title: 'Right drawer', where: 'on the right' },
+  bottom: { title: 'Bottom drawer', where: 'at the bottom' },
+}
+
+/** Along a row for the left and right drawers: their size is a share of the width. */
+const ROW: Record<Edge, boolean> = { top: false, left: true, right: true, bottom: false }
 
 /** A page being carried to another place. */
 interface Drag {
@@ -253,7 +271,7 @@ export function LayoutEditor({ layout, name, onRename, onChange, onCancel, onSav
         preview =
           hit.id === current.panelId
             ? current.base
-            : movePanel(current.base, current.panelId, hit.id, hit.side)
+            : moved(current.base, current.panelId, hit.id, hit.side)
       }
       update({ ...current, preview, over, x, y })
     }
@@ -335,7 +353,7 @@ export function LayoutEditor({ layout, name, onRename, onChange, onCancel, onSav
             },
           }}
         >
-          <Node node={shown.main} layout={shown} checks={checks} onChange={onChange} />
+          <EditorFrame layout={shown} checks={checks} onChange={onChange} />
         </DragContext>
       </div>
       {drag !== undefined && (
@@ -356,6 +374,129 @@ export function LayoutEditor({ layout, name, onRename, onChange, onCancel, onSav
         </div>
       )}
     </section>
+  )
+}
+
+/**
+ * `base` with the page `panelId` moved next to `targetId`, or `base` itself when that move would
+ * not work (e.g. it would leave the main area without a page).
+ */
+function moved(base: Layout, panelId: string, targetId: string, side: PanelSide): Layout {
+  const next = (() => {
+    try {
+      return movePanel(base, panelId, targetId, side)
+    } catch {
+      return undefined
+    }
+  })()
+  return next !== undefined && layoutProblems(next).length === 0 ? next : base
+}
+
+/**
+ * The main area with the drawers around it, as on the planner (DrawerFrame.tsx) but each always
+ * open at its size, with its own controls; an edge without a drawer offers to add one.
+ */
+function EditorFrame({ layout, checks, onChange }: Omit<NodeProps, 'node'>) {
+  const frame = useRef<HTMLDivElement>(null)
+  // The size shown while a drawer's separator is dragged; the layout changes when it is let go.
+  const [resizing, setResizing] = useState<{ edge: Edge; size: number } | undefined>()
+  const sizeOf = (edge: Edge) =>
+    resizing?.edge === edge ? resizing.size : (layout.drawers[edge]?.size ?? 0)
+  const style = drawerTracks(
+    Object.fromEntries(
+      DRAWER_EDGES.filter((edge) => layout.drawers[edge] !== undefined).map((edge) => [
+        edge,
+        sizeOf(edge),
+      ]),
+    ),
+  )
+  /** The length of the pages area along the drawer's axis, which its size is a share of. */
+  const extent = (edge: Edge) => {
+    const rect = frame.current?.getBoundingClientRect()
+    const length = (ROW[edge] ? rect?.width : rect?.height) ?? 0
+    return length > 0 ? length : 1
+  }
+
+  return (
+    <div ref={frame} className="drawer-frame layout-editor-frame" style={style}>
+      <div className="drawer-main">
+        <Node node={layout.main} layout={layout} checks={checks} onChange={onChange} />
+      </div>
+      {DRAWER_EDGES.map((edge) => {
+        const drawer = layout.drawers[edge]
+        const { title, where } = EDGE_NAMES[edge]
+        if (drawer === undefined) {
+          const add = `Add a drawer ${where}`
+          return (
+            <div key={edge} className="drawer" data-drawer={edge}>
+              <button
+                type="button"
+                className="drawer-button"
+                aria-label={add}
+                title={add}
+                onClick={() => {
+                  onChange(addDrawer(layout, edge))
+                }}
+              >
+                <span aria-hidden="true">+</span>
+              </button>
+            </div>
+          )
+        }
+        return (
+          <div
+            key={edge}
+            className="drawer"
+            data-drawer={edge}
+            data-open
+            role="group"
+            aria-label={title}
+          >
+            <div className="layout-drawer">
+              <div className="layout-split-bar layout-drawer-bar">
+                <span className="layout-drawer-title">{title}</span>
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={drawer.closeOnBlur}
+                    onChange={(event) => {
+                      onChange(setDrawerCloseOnBlur(layout, edge, event.target.checked))
+                    }}
+                  />
+                  Close when focus leaves it
+                </label>
+                <button
+                  type="button"
+                  className="link"
+                  // Like deleting a page: what is written in the drawer's pages is kept.
+                  disabled={!allowed(() => removeDrawer(layout, edge))}
+                  onClick={() => {
+                    onChange(removeDrawer(layout, edge))
+                  }}
+                >
+                  Remove {edge} drawer
+                </button>
+              </div>
+              <div className="drawer-pages">
+                <Node node={drawer.node} layout={layout} checks={checks} onChange={onChange} />
+              </div>
+            </div>
+            <DrawerSeparator
+              edge={edge}
+              size={sizeOf(edge)}
+              extent={() => extent(edge)}
+              onDrag={(size) => {
+                setResizing(size === undefined ? undefined : { edge, size })
+              }}
+              onCommit={(size) => {
+                setResizing(undefined)
+                onChange(setDrawerSize(layout, edge, size))
+              }}
+            />
+          </div>
+        )
+      })}
+    </div>
   )
 }
 

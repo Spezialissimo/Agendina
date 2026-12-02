@@ -802,6 +802,51 @@ button.week-grid-row[aria-current] {
   color: var(--ink-soft);
 }
 
+/* In the layout editor, an edge without a drawer keeps only a narrow strip for its button. */
+.layout-editor-frame > .drawer[data-drawer='top']:not([data-open]) {
+  margin-bottom: 0.5rem;
+}
+
+.layout-editor-frame > .drawer[data-drawer='left']:not([data-open]) {
+  margin-right: 0.5rem;
+}
+
+.layout-editor-frame > .drawer[data-drawer='right']:not([data-open]) {
+  margin-left: 0.5rem;
+}
+
+.layout-editor-frame > .drawer[data-drawer='bottom']:not([data-open]) {
+  margin-top: 0.5rem;
+}
+
+/* A drawer in the layout editor: always open, its controls above its pages. */
+.layout-drawer {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  min-width: 0;
+  min-height: 0;
+  padding: 0.5rem;
+  border: 1px dashed var(--ink-soft);
+  border-radius: var(--radius);
+}
+
+.layout-drawer-bar {
+  flex-wrap: wrap;
+}
+
+.layout-drawer-bar label {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.layout-drawer-title {
+  color: var(--ink);
+  font-weight: 600;
+}
+
 .layout-panel {
   flex: 1;
   display: flex;
@@ -1423,8 +1468,57 @@ button.week-grid-row[aria-current] {
 }
 
 .layout-preview {
-  display: flex;
+  /* The main area and the drawers around it, as on the planner (.drawer-frame). */
+  display: grid;
+  grid-template-areas:
+    'top top top'
+    'left main right'
+    'bottom bottom bottom';
   aspect-ratio: 16 / 10;
+}
+
+.layout-preview-main,
+.layout-preview-drawer {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+}
+
+.layout-preview-main {
+  grid-area: main;
+}
+
+/* A drawer is drawn open, set apart from the main area by a dashed line on its inner side. */
+.layout-preview-drawer {
+  border: 0 dashed var(--ink-soft);
+}
+
+.layout-preview-drawer[data-drawer='top'] {
+  grid-area: top;
+  margin-bottom: 3px;
+  padding-bottom: 2px;
+  border-bottom-width: 1px;
+}
+
+.layout-preview-drawer[data-drawer='left'] {
+  grid-area: left;
+  margin-right: 3px;
+  padding-right: 2px;
+  border-right-width: 1px;
+}
+
+.layout-preview-drawer[data-drawer='right'] {
+  grid-area: right;
+  margin-left: 3px;
+  padding-left: 2px;
+  border-left-width: 1px;
+}
+
+.layout-preview-drawer[data-drawer='bottom'] {
+  grid-area: bottom;
+  margin-top: 3px;
+  padding-top: 2px;
+  border-top-width: 1px;
 }
 
 .layout-preview-split {

@@ -70,11 +70,15 @@ test('layout: edited on the pages, kept after a reload', async ({ page }, testIn
     // Picked up by an empty corner: the whole page is the handle, not only its name.
     await panel('Day after').hover({ position: { x: 8, y: 8 } })
     await page.mouse.down()
-    // In steps, like a hand.
-    await page.mouse.move(target.x + target.width / 2, target.y + 40, { steps: 5 })
+    // In steps, like a hand, to near the top of the day (nearer its top than its sides).
+    await page.mouse.move(target.x + target.width / 2, target.y + target.height * 0.2, {
+      steps: 5,
+    })
     // The day after is in the air: its empty place is above the day already.
     await expect(panel('Day after').getByRole('combobox')).toHaveCount(0)
-    await page.mouse.move(target.x + target.width / 2, target.y + 30, { steps: 3 })
+    await page.mouse.move(target.x + target.width / 2, target.y + target.height * 0.15, {
+      steps: 3,
+    })
     await page.mouse.up()
     await expect(panel('Day after').getByRole('combobox')).toHaveCount(1)
     await page.getByRole('button', { name: 'Save layout' }).click()
