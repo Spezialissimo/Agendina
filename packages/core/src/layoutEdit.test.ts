@@ -7,9 +7,13 @@ import {
   layoutOf,
   resolveNode,
   type GroupNode,
+  treesOf,
+  type Layout,
   type LayoutNode,
 } from './layout.ts'
+import { addDrawer, areaOf } from './drawers.ts'
 import * as edit from './layoutEdit.ts'
+import { anyLayoutWithDrawers } from './layoutArbitrary.testing.ts'
 
 // These tests describe the editing of one tree of pages (the main area), so the operations are
 // used here on trees: each wraps the tree in a layout without drawers and unwraps the result.
@@ -822,9 +826,113 @@ describe('a layout with drawers', () => {
     expect(added.main).toEqual(layout.main)
     expect(edit.panelsOf({ ...added, drawers: {} })).toHaveLength(2)
     expect(edit.panelsOf(added)).toHaveLength(5)
+    expect(edit.layoutProblems(added)).toEqual([])
+    const ids = edit.panelsOf(added).map((p) => p.id)
+    expect(new Set(ids).size).toBe(ids.length)
+  })
+
+  it('moves a page from the main area into a drawer, and back', () => {
+    const inDrawer = edit.movePanel(layout, 'a', 'c', 'bottom')
+
+    expect(areaOf(inDrawer, 'a')).toBe('left')
+    expect(inDrawer.main).toMatchObject({ type: 'panel', id: 'b' })
+    expect(edit.layoutProblems(inDrawer)).toEqual([])
+    const ids = (l: Layout) => [...new Set(edit.panelsOf(l).map((p) => p.id))].sort()
+    expect(ids(inDrawer)).toEqual(['a', 'b', 'c', 'd'])
+
+    const back = edit.movePanel(inDrawer, 'a', 'b', 'right')
+    expect(areaOf(back, 'a')).toBe('main')
+    expect(back.drawers.left?.node.type).toBe('split')
+    expect(edit.panelsOf(back)).toHaveLength(4)
+  })
+
+  it('takes the drawer with its last page', () => {
+    const one = layoutOf(note('a', 'day', 0), {
+      left: { node: note('c', 'day', 1), size: 0.3, closeOnBlur: true },
+      top: { node: note('d', 'day', 2), size: 0.3, closeOnBlur: true },
+    })
+
+    const removed = edit.removePanel(one, 'c')
+
+    expect(removed.drawers.left).toBeUndefined()
+    expect(removed.drawers.top).toBeDefined()
+    const moved = edit.movePanel(one, 'c', 'a', 'right')
+    expect(moved.drawers.left).toBeUndefined()
+    expect(moved.main).toMatchObject({ type: 'split' })
+  })
+
+  it('still refuses to remove the only page of the main area', () => {
+    expect(() => edit.removePanel(layoutOf(note('a', 'day', 0)), 'a')).toThrow()
+  })
+
+  it('never moves a page out of its drawer with the side arrows', () => {
+    expect(() => edit.shiftPanel(layout, 'c', 'top')).toThrow()
+    expect(areaOf(edit.shiftPanel(layout, 'c', 'left'), 'c')).toBe('left')
+    expect(areaOf(edit.shiftPanel(layout, 'a', 'right'), 'a')).toBe('main')
+  })
+
+  it('chooses the ids of new splits over the whole layout', () => {
+    const crowded = layoutOf(note('a', 'day', 0), {
+      left: {
+        node: split('split-1', 'column', [note('c', 'day', 1), 1], [note('d', 'day', 2), 1]),
+        size: 0.3,
+        closeOnBlur: true,
+      },
+    })
+
+    const added = edit.addPanel(crowded, 'a', 'right')
+
+    const ids = edit.panelsOf(added).map((p) => p.id)
+    expect(new Set(ids).size).toBe(ids.length)
+    expect(added.main.type).toBe('split')
+    expect(added.main.id).not.toBe('split-1')
   })
 
   it('throws for a panel no area holds', () => {
     expect(() => edit.removePanel(layout, 'nope')).toThrow('Layout has no panel "nope"')
   })
 })
+
+describe('editing a layout with drawers', () => {
+  it('keeps ids and pages unique across areas under any edit', () => {
+    fc.assert(
+      fc.property(
+        anyLayoutWithDrawers({ accordions: true }),
+        fc.nat(),
+        fc.nat(),
+        fc.constantFrom('left', 'right', 'top', 'bottom' as const),
+        fc.constantFrom('addPanel', 'movePanel', 'removePanel', 'addDrawer', 'shiftPanel'),
+        (layout, i, j, side, operation) => {
+          const ids = edit.panelsOf(layout).map((p) => p.id)
+          const pick = (n: number) => ids[n % ids.length] as string
+          let result: Layout
+          try {
+            result =
+              operation === 'addPanel'
+                ? edit.addPanel(layout, pick(i), side)
+                : operation === 'movePanel'
+                  ? edit.movePanel(layout, pick(i), pick(j), side)
+                  : operation === 'removePanel'
+                    ? edit.removePanel(layout, pick(i))
+                    : operation === 'shiftPanel'
+                      ? edit.shiftPanel(layout, pick(i), side)
+                      : addDrawer(layout, side)
+          } catch {
+            return
+          }
+          const after = edit.panelsOf(result).map((p) => p.id)
+          expect(new Set(after).size).toBe(after.length)
+          // The generator may show a calendar twice; an edit must not add a duplicate.
+          if (!edit.layoutProblems(layout).includes('duplicate-page')) {
+            expect(edit.layoutProblems(result)).not.toContain('duplicate-page')
+          }
+          const nodeIds = treesOf(result).flatMap(nodeIdsOf)
+          expect(new Set(nodeIds).size).toBe(nodeIds.length)
+        },
+      ),
+    )
+  })
+})
+
+const nodeIdsOf = (node: LayoutNode): string[] =>
+  node.type === 'panel' ? [node.id] : [node.id, ...node.children.flatMap((c) => nodeIdsOf(c.node))]

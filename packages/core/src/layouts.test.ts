@@ -1,6 +1,7 @@
 import fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
 import { OPEN_PLANNER, layoutOf, setSplitSizes, type Layout, type LayoutNode } from './layout.ts'
+import { addDrawer } from './drawers.ts'
 import { arrangeGroup } from './layoutEdit.ts'
 import {
   DEFAULT_LAYOUTS,
@@ -14,6 +15,7 @@ import {
   deleteLayout,
   nextLayoutName,
   renameLayout,
+  resizeDrawer,
   resizeLayout,
   saveEditedLayout,
   selectLayout,
@@ -467,5 +469,23 @@ describe('layouts with drawers', () => {
     const adopted = adoptLegacyLayout(layouts, note('m', 'day', 0))
 
     expect(names(adopted)).toEqual(['Open planner', 'Custom layout 1', 'Custom layout 2'])
+  })
+})
+
+describe('resizing a drawer', () => {
+  const withDrawer: Layouts = {
+    ...DEFAULT_LAYOUTS,
+    custom: [{ id: 'custom-1', name: 'Mine', layout: addDrawer(OPEN_PLANNER, 'left') }],
+  }
+
+  it('saves the drawer size of a custom layout', () => {
+    const resized = resizeDrawer(withDrawer, 'custom-1', 'left', 0.2)
+
+    expect(resized.custom[0]?.layout.drawers.left?.size).toBe(0.2)
+  })
+
+  it('never changes a preset, or a drawer that does not exist', () => {
+    expect(resizeDrawer(withDrawer, OPEN_PLANNER_ID, 'left', 0.2)).toBe(withDrawer)
+    expect(resizeDrawer(withDrawer, 'custom-1', 'top', 0.2)).toBe(withDrawer)
   })
 })

@@ -4,10 +4,12 @@ import {
   layoutOf,
   setSplitSizes,
   treesOf,
+  type Edge,
   type Layout,
   type LayoutNode,
   type Panel,
 } from './layout.ts'
+import { setDrawerSize } from './drawers.ts'
 
 /**
  * The layouts a user keeps (ADR 0005): the presets, which never change, and their own custom
@@ -94,6 +96,16 @@ export function resizeLayout(
     ...c,
     layout: setSplitSizes(c.layout, splitId, sizes),
   }))
+}
+
+/**
+ * Sets the size of the drawer on `edge` of custom layout `id`. Presets have no drawers, so a
+ * preset, or a layout without that drawer, is returned as it is.
+ */
+export function resizeDrawer(layouts: Layouts, id: string, edge: Edge, size: number): Layouts {
+  const custom = layouts.custom.find((c) => c.id === id)
+  if (custom?.layout.drawers[edge] === undefined) return layouts
+  return updateCustom(layouts, id, (c) => ({ ...c, layout: setDrawerSize(c.layout, edge, size) }))
 }
 
 /**

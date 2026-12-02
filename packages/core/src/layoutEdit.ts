@@ -3,6 +3,7 @@ import {
   minimumSize,
   setNodeSplitSizes,
   treesOf,
+  type Edge,
   type GroupNode,
   type Layout,
   type LayoutNode,
@@ -84,14 +85,19 @@ const placeOf = (side: PanelSide) => (side === 'left' || side === 'top' ? 'befor
  * space the panel had. The new page shows the day or week to write in if the layout has none,
  * else the nearest day not shown yet.
  */
-function addPanelIn(layout: LayoutNode, panelId: string, side: PanelSide): LayoutNode {
+function addPanelIn(
+  layout: LayoutNode,
+  panelId: string,
+  side: PanelSide,
+  others: LayoutNode[],
+): LayoutNode {
   requirePanel(layout, panelId)
   const added: PanelNode = {
     type: 'panel',
-    id: freeId(layout, 'panel'),
-    panel: { type: 'note', ...freeContent(layout) },
+    id: freeId([layout, ...others], 'panel'),
+    panel: { type: 'note', ...freeContent([layout, ...others]) },
   }
-  return insertNextTo(layout, panelId, added, axisOf(side), placeOf(side))
+  return insertNextTo(layout, panelId, added, axisOf(side), placeOf(side), others)
 }
 
 /**
@@ -101,7 +107,12 @@ function addPanelIn(layout: LayoutNode, panelId: string, side: PanelSide): Layou
  * - or, with nothing on that side, across the whole edge of the screen.
  * Throws when the page is at that edge already.
  */
-function shiftPanelIn(layout: LayoutNode, panelId: string, side: PanelSide): LayoutNode {
+function shiftPanelIn(
+  layout: LayoutNode,
+  panelId: string,
+  side: PanelSide,
+  others: LayoutNode[],
+): LayoutNode {
   const moved = panelsIn(layout).find((p) => p.id === panelId)
   if (moved === undefined) throw new Error(`Layout has no panel "${panelId}"`)
   const axis = axisOf(side)
@@ -155,31 +166,14 @@ function shiftPanelIn(layout: LayoutNode, panelId: string, side: PanelSide): Lay
     return withMinimumSizes({ ...rest, children: step > 0 ? [...others, edge] : [edge, ...others] })
   }
   return step > 0
-    ? pair(freeId(rest, 'split'), axis, rest, moved)
-    : pair(freeId(rest, 'split'), axis, moved, rest)
-}
-
-/**
- * Returns a copy of `layout` where the panel `panelId` sits on `side` of the panel `targetId`.
- * It leaves its old place as in `removePanelIn` and shares the target's space as in `addPanelIn`.
- */
-function movePanelIn(
-  layout: LayoutNode,
-  panelId: string,
-  targetId: string,
-  side: PanelSide,
-): LayoutNode {
-  const moved = panelsIn(layout).find((p) => p.id === panelId)
-  if (moved === undefined) throw new Error(`Layout has no panel "${panelId}"`)
-  requirePanel(layout, targetId)
-  if (panelId === targetId) throw new Error('Cannot move a page next to itself')
-  return insertNextTo(removePanelIn(layout, panelId), targetId, moved, axisOf(side), placeOf(side))
+    ? pair(freeId([rest, ...others], 'split'), axis, rest, moved)
+    : pair(freeId([rest, ...others], 'split'), axis, moved, rest)
 }
 
 /**
  * Puts `added` before or after the panel `targetId`: as its neighbour in a split of the same
  * direction, else in a new split that takes the target's place. Either way the two share the
- * space the target had.
+ * space the target had. `others` are the other areas, whose ids the new split must not take.
  */
 function insertNextTo(
   layout: LayoutNode,
@@ -187,11 +181,12 @@ function insertNextTo(
   added: PanelNode,
   direction: SplitNode['direction'],
   place: 'before' | 'after',
+  others: LayoutNode[],
 ): LayoutNode {
   const inOrder = (target: LayoutNode): [LayoutNode, LayoutNode] =>
     place === 'before' ? [added, target] : [target, added]
   if (layout.type === 'panel') {
-    return pair(freeId(layout, 'split'), direction, ...inOrder(layout))
+    return pair(freeId([layout, ...others], 'split'), direction, ...inOrder(layout))
   }
 
   const update = (node: GroupNode): GroupNode => {
@@ -206,7 +201,7 @@ function insertNextTo(
       }
     }
     if (node.direction !== direction) {
-      const inner = pair(freeId(layout, 'split'), direction, ...inOrder(target.node))
+      const inner = pair(freeId([layout, ...others], 'split'), direction, ...inOrder(target.node))
       return { ...node, children: node.children.with(index, { ...target, node: inner }) }
     }
     const halves = inOrder(target.node).map((child) => ({ node: child, size: target.size / 2 }))
@@ -328,8 +323,8 @@ function withMinimumSizes(group: GroupNode): GroupNode {
 }
 
 /** The page a new panel shows: never the calendar or the week strip, chosen on purpose. */
-function freeContent(layout: LayoutNode): Pick<NotePanel, 'kind' | 'offset'> {
-  const shown = new Set(panelsIn(layout).map(({ panel }) => contentKey(panelContent(panel))))
+function freeContent(trees: LayoutNode[]): Pick<NotePanel, 'kind' | 'offset'> {
+  const shown = new Set(trees.flatMap(panelsIn).map(({ panel }) => contentKey(panelContent(panel))))
   const free = (content: PanelContent) => !shown.has(contentKey(content))
   const editable: Pick<NotePanel, 'kind' | 'offset'>[] = [
     { kind: 'day', offset: 0 },
@@ -344,8 +339,8 @@ function freeContent(layout: LayoutNode): Pick<NotePanel, 'kind' | 'offset'> {
   }
 }
 
-function freeId(layout: LayoutNode, prefix: 'panel' | 'split'): string {
-  const used = new Set(idsOf(layout))
+function freeId(trees: LayoutNode[], prefix: 'panel' | 'split'): string {
+  const used = new Set(trees.flatMap(idsOf))
   for (let n = 1; ; n++) {
     const id = `${prefix}-${String(n)}`
     if (!used.has(id)) return id
@@ -406,27 +401,81 @@ export function setPanelContent(layout: Layout, panelId: string, content: PanelC
   return inAreaOfPanel(layout, panelId, (tree) => setPanelContentIn(tree, panelId, content))
 }
 
+const otherTrees = (layout: Layout, tree: LayoutNode) => treesOf(layout).filter((t) => t !== tree)
+
 /** Returns a copy of `layout` with a new page on `side` of the panel `panelId`. */
 export function addPanel(layout: Layout, panelId: string, side: PanelSide): Layout {
-  return inAreaOfPanel(layout, panelId, (tree) => addPanelIn(tree, panelId, side))
+  return inAreaOfPanel(layout, panelId, (tree) =>
+    addPanelIn(tree, panelId, side, otherTrees(layout, tree)),
+  )
 }
 
-/** Returns a copy of `layout` where the panel `panelId` is one step further towards `side`. */
+/**
+ * Returns a copy of `layout` where the panel `panelId` is one step further towards `side`, inside
+ * its own area: at the edge of a drawer's tree it throws.
+ */
 export function shiftPanel(layout: Layout, panelId: string, side: PanelSide): Layout {
-  return inAreaOfPanel(layout, panelId, (tree) => shiftPanelIn(tree, panelId, side))
+  return inAreaOfPanel(layout, panelId, (tree) =>
+    shiftPanelIn(tree, panelId, side, otherTrees(layout, tree)),
+  )
 }
 
-/** Returns a copy of `layout` where the panel `panelId` sits on `side` of the panel `targetId`. */
+/**
+ * Returns a copy of `layout` where the panel `panelId` sits on `side` of the panel `targetId`,
+ * which may be in another area. It leaves its old place as in `removePanel` and shares the
+ * target's space.
+ */
 export function movePanel(
   layout: Layout,
   panelId: string,
   targetId: string,
   side: PanelSide,
 ): Layout {
-  return inAreaOfPanel(layout, panelId, (tree) => movePanelIn(tree, panelId, targetId, side))
+  const moved = panelsOf(layout).find((p) => p.id === panelId)
+  if (moved === undefined) throw new Error(`Layout has no panel "${panelId}"`)
+  if (!panelsOf(layout).some((p) => p.id === targetId)) {
+    throw new Error(`Layout has no panel "${targetId}"`)
+  }
+  if (panelId === targetId) throw new Error('Cannot move a page next to itself')
+  const rest = removePanel(layout, panelId)
+  return inAreaOfPanel(rest, targetId, (tree) =>
+    insertNextTo(tree, targetId, moved, axisOf(side), placeOf(side), otherTrees(rest, tree)),
+  )
 }
 
-/** Returns a copy of `layout` without the panel `panelId`; see the tree operation it applies. */
+/**
+ * Returns a copy of `layout` without the panel `panelId`: its space goes to its neighbours, and a
+ * group left with one page is replaced by that page. The last page of a drawer takes the drawer
+ * with it; the last page of the main area cannot be removed.
+ */
 export function removePanel(layout: Layout, panelId: string): Layout {
+  for (const edge of DRAWER_EDGES) {
+    const drawer = layout.drawers[edge]
+    if (
+      drawer !== undefined &&
+      holdsPanel(panelId)(drawer.node) &&
+      panelsIn(drawer.node).length === 1
+    ) {
+      return withoutDrawer(layout, edge)
+    }
+  }
   return inAreaOfPanel(layout, panelId, (tree) => removePanelIn(tree, panelId))
+}
+
+/** `layout` without the drawer on `edge`. */
+export function withoutDrawer(layout: Layout, edge: Edge): Layout {
+  return {
+    ...layout,
+    drawers: Object.fromEntries(Object.entries(layout.drawers).filter(([e]) => e !== edge)),
+  }
+}
+
+/** The id and the page a drawer opens with: free over the whole layout. */
+export function newPanelFor(layout: Layout): PanelNode {
+  const trees = treesOf(layout)
+  return {
+    type: 'panel',
+    id: freeId(trees, 'panel'),
+    panel: { type: 'note', ...freeContent(trees) },
+  }
 }
