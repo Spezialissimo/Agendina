@@ -4,14 +4,21 @@ import {
   OPEN_PLANNER,
   OPEN_PLANNER_ID,
   activeLayout,
+  layoutOf,
   setSplitSizes,
   type Layout,
+  type LayoutNode,
   type Layouts,
 } from '@agendina/core'
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_SETTINGS, SettingsUpdate, UserSettings } from './settings.ts'
 
-const DAY_ONLY: Layout = { type: 'panel', id: 'd', panel: { type: 'note', kind: 'day', offset: 0 } }
+const DAY_NODE: LayoutNode = {
+  type: 'panel',
+  id: 'd',
+  panel: { type: 'note', kind: 'day', offset: 0 },
+}
+const DAY_ONLY: Layout = layoutOf(DAY_NODE)
 
 const withCustom = (...custom: Layouts['custom']): Layouts => ({
   ...DEFAULT_LAYOUTS,
@@ -24,7 +31,7 @@ const mornings = { id: 'custom-1', name: 'Mornings', layout: DAY_ONLY }
 describe('UserSettings', () => {
   it('starts with Open planner as the only layout, active everywhere', () => {
     expect(DEFAULT_SETTINGS.layouts).toEqual(DEFAULT_LAYOUTS)
-    expect(DEFAULT_SETTINGS.layout).toEqual(OPEN_PLANNER)
+    expect(DEFAULT_SETTINGS.layout).toEqual(OPEN_PLANNER.main)
   })
 
   it('accepts preset sizes for a split of more than six pages', () => {
@@ -39,9 +46,39 @@ describe('UserSettings', () => {
     expect(settings.layouts.presetSizes['open-planner']?.pages).toEqual(pages)
   })
 
+  it('keeps custom layouts saved before drawers', () => {
+    const before = {
+      ...DEFAULT_SETTINGS,
+      layouts: {
+        ...DEFAULT_LAYOUTS,
+        custom: [{ id: 'custom-1', name: 'Mornings', layout: DAY_NODE }],
+      },
+    }
+
+    const settings = UserSettings.parse(before)
+
+    expect(settings.layouts.custom[0]?.layout.main).toEqual(DAY_NODE)
+    expect(settings.layouts.custom[0]?.layout.drawers).toEqual({})
+  })
+
+  it('fills the single layout setting with the active desktop main area', () => {
+    const drawers = {
+      left: {
+        node: { ...DAY_NODE, id: 'l', panel: { type: 'calendar' as const } },
+        size: 0.3,
+        closeOnBlur: true,
+      },
+    }
+    const custom = { id: 'custom-1', name: 'Drawer', layout: layoutOf(DAY_NODE, drawers) }
+
+    const settings = UserSettings.parse({ ...DEFAULT_SETTINGS, layouts: withCustom(custom) })
+
+    expect(settings.layout).toEqual(DAY_NODE)
+  })
+
   it('keeps several named layouts and the active one per screen', () => {
     const layouts = withCustom(mornings)
-    const settings = UserSettings.parse({ ...DEFAULT_SETTINGS, layout: DAY_ONLY, layouts })
+    const settings = UserSettings.parse({ ...DEFAULT_SETTINGS, layout: DAY_NODE, layouts })
 
     expect(settings.layouts).toEqual(layouts)
     expect(activeLayout(settings.layouts, 'desktop').name).toBe('Mornings')
@@ -51,16 +88,16 @@ describe('UserSettings', () => {
   it('fills the single layout with the active desktop layout, whatever it was sent with', () => {
     const settings = UserSettings.parse({
       ...DEFAULT_SETTINGS,
-      layout: OPEN_PLANNER,
+      layout: OPEN_PLANNER.main,
       layouts: withCustom(mornings),
     })
 
-    expect(settings.layout).toEqual(DAY_ONLY)
+    expect(settings.layout).toEqual(DAY_NODE)
   })
 
   it('reads settings saved before named layouts existed', () => {
     const resized = setSplitSizes(OPEN_PLANNER, 'pages', [0.3, 0.7])
-    const before = { ...DEFAULT_SETTINGS, layout: resized, layouts: undefined }
+    const before = { ...DEFAULT_SETTINGS, layout: resized.main, layouts: undefined }
 
     const settings = UserSettings.parse(before)
 
@@ -68,7 +105,7 @@ describe('UserSettings', () => {
       id: OPEN_PLANNER_ID,
       layout: resized,
     })
-    expect(settings.layout).toEqual(resized)
+    expect(settings.layout).toEqual(resized.main)
   })
 
   it.each<[string, Layouts]>([
@@ -93,7 +130,11 @@ describe('UserSettings', () => {
       'a custom layout without a page to write in',
       withCustom({
         ...mornings,
-        layout: { type: 'panel', id: 'd', panel: { type: 'note', kind: 'day', offset: 1 } },
+        layout: layoutOf({
+          type: 'panel',
+          id: 'd',
+          panel: { type: 'note', kind: 'day', offset: 1 },
+        }),
       }),
     ],
   ])('rejects %s', (_, layouts) => {

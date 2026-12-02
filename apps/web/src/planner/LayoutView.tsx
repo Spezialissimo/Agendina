@@ -1,4 +1,4 @@
-import type { OpenChildren, ResolvedLayout } from '@agendina/core'
+import type { OpenChildren, ResolvedNode } from '@agendina/core'
 import {
   Fragment,
   useRef,
@@ -15,7 +15,7 @@ import { WeekStrip } from './WeekStrip.tsx'
 const KEYBOARD_STEP = 0.05
 
 interface Props {
-  layout: ResolvedLayout
+  layout: ResolvedNode
   /** Called with a split's new relative sizes when the user finishes resizing it. */
   onResize: (splitId: string, sizes: number[]) => void
   /** Which child of each accordion is open (on this device). */
@@ -35,7 +35,7 @@ export function LayoutView({ layout, onResize, open, onOpen, parent }: Props) {
     }
     return <NotePage view={view} />
   }
-  const renderChild = (child: ResolvedLayout) => (
+  const renderChild = (child: ResolvedNode) => (
     <LayoutView
       layout={child}
       onResize={onResize}

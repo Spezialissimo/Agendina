@@ -1,4 +1,4 @@
-import type { NoteView, PanelView, ResolvedLayout } from './layout.ts'
+import type { NoteView, PanelView, ResolvedLayout, ResolvedNode } from './layout.ts'
 
 /** Accordion id → id of its open child. Ids that no longer exist are ignored. */
 export type OpenChildren = Readonly<Record<string, string>>
@@ -24,7 +24,7 @@ export function revealPage(
   open: OpenChildren,
 ): OpenChildren {
   return revealView(
-    layout,
+    layout.main,
     (view) => view.type === 'note' && view.kind === page.kind && view.key === page.key,
     open,
   )
@@ -32,11 +32,11 @@ export function revealPage(
 
 /** `open` changed so that the first week strip is in an open child, as `revealPage` does. */
 export function revealWeekStrip(layout: ResolvedLayout, open: OpenChildren): OpenChildren {
-  return revealView(layout, (view) => view.type === 'weekStrip', open)
+  return revealView(layout.main, (view) => view.type === 'weekStrip', open)
 }
 
 function revealView(
-  layout: ResolvedLayout,
+  layout: ResolvedNode,
   matches: (view: PanelView) => boolean,
   open: OpenChildren,
 ): OpenChildren {
@@ -56,14 +56,14 @@ function revealView(
  */
 export const CLOSED_BAR_SHARE = 0.05
 
-type Accordion = Extract<ResolvedLayout, { type: 'accordion' }>
+type Accordion = Extract<ResolvedNode, { type: 'accordion' }>
 
 /**
  * The accordions around the first panel whose view `matches`, outermost first, each with its
  * child holding the panel.
  */
 function accordionsAround(
-  layout: ResolvedLayout,
+  layout: ResolvedNode,
   matches: (view: PanelView) => boolean,
 ): { accordion: Accordion; child: string }[] | undefined {
   if (layout.type === 'panel') return matches(layout.view) ? [] : undefined

@@ -1,4 +1,13 @@
-import { OPEN_PLANNER, setSplitSizes, type Layout, type Panel } from './layout.ts'
+import {
+  DRAWER_EDGES,
+  OPEN_PLANNER,
+  layoutOf,
+  setSplitSizes,
+  treesOf,
+  type Layout,
+  type LayoutNode,
+  type Panel,
+} from './layout.ts'
 
 /**
  * The layouts a user keeps (ADR 0005): the presets, which never change, and their own custom
@@ -154,7 +163,8 @@ export function deleteLayout(layouts: Layouts, id: string): Layouts {
  * gets its sizes, the active one first; an arrangement no layout has becomes a new custom layout,
  * shown on the desktop (dropped when there is no room). No layout's arrangement is replaced.
  */
-export function adoptLegacyLayout(layouts: Layouts, layout: Layout): Layouts {
+export function adoptLegacyLayout(layouts: Layouts, tree: LayoutNode): Layouts {
+  const layout = layoutOf(tree)
   const active = activeLayout(layouts, 'desktop')
   const all = allLayouts(layouts)
   const match = [active, ...all].find((l) => sameLayout(l.layout, layout, false))
@@ -193,10 +203,14 @@ function updateCustom(
 }
 
 function sizesOf(layout: Layout): Record<string, number[]> {
-  if (layout.type === 'panel') return {}
+  return Object.assign({}, ...treesOf(layout).map(sizesInNode)) as Record<string, number[]>
+}
+
+function sizesInNode(node: LayoutNode): Record<string, number[]> {
+  if (node.type === 'panel') return {}
   return Object.assign(
-    layout.type === 'split' ? { [layout.id]: layout.children.map((c) => c.size) } : {},
-    ...layout.children.map((c) => sizesOf(c.node)),
+    node.type === 'split' ? { [node.id]: node.children.map((c) => c.size) } : {},
+    ...node.children.map((c) => sizesInNode(c.node)),
   ) as Record<string, number[]>
 }
 
@@ -214,6 +228,22 @@ function withSizes(layout: Layout, sizes: Record<string, number[]>): Layout {
 
 /** Whether two layouts show the same pages in the same arrangement, and optionally sizes. */
 function sameLayout(a: Layout, b: Layout, compareSizes: boolean): boolean {
+  return (
+    sameNode(a.main, b.main, compareSizes) &&
+    DRAWER_EDGES.every((edge) => {
+      const x = a.drawers[edge]
+      const y = b.drawers[edge]
+      if (x === undefined || y === undefined) return x === y
+      return (
+        x.closeOnBlur === y.closeOnBlur &&
+        (!compareSizes || x.size === y.size) &&
+        sameNode(x.node, y.node, compareSizes)
+      )
+    })
+  )
+}
+
+function sameNode(a: LayoutNode, b: LayoutNode, compareSizes: boolean): boolean {
   if (a.id !== b.id) return false
   if (a.type === 'panel' || b.type === 'panel') {
     return a.type === 'panel' && b.type === 'panel' && samePanel(a.panel, b.panel)
@@ -227,7 +257,7 @@ function sameLayout(a: Layout, b: Layout, compareSizes: boolean): boolean {
       return (
         other !== undefined &&
         (!compareSizes || child.size === other.size) &&
-        sameLayout(child.node, other.node, compareSizes)
+        sameNode(child.node, other.node, compareSizes)
       )
     })
   )

@@ -2,19 +2,26 @@ import fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
 import { openChildId, revealPage, revealWeekStrip, type OpenChildren } from './accordions.ts'
 import { ISO_WEEK } from './calendar.ts'
-import { resolveLayout, type Layout, type NoteView, type ResolvedLayout } from './layout.ts'
+import {
+  layoutOf,
+  resolveLayout,
+  type LayoutNode,
+  type NoteView,
+  type ResolvedLayout,
+  type ResolvedNode,
+} from './layout.ts'
 import { anyLayout } from './layoutArbitrary.testing.ts'
 
 const FOCUS = '2026-10-28'
 
-const note = (id: string, kind: 'day' | 'week', offset: number): Layout => ({
+const note = (id: string, kind: 'day' | 'week', offset: number): LayoutNode => ({
   type: 'panel',
   id,
   panel: { type: 'note', kind, offset },
 })
 const group =
   (type: 'split' | 'accordion', direction: 'row' | 'column') =>
-  (id: string, ...children: Layout[]): Layout => ({
+  (id: string, ...children: LayoutNode[]): LayoutNode => ({
     type,
     id,
     direction,
@@ -24,7 +31,8 @@ const row = group('split', 'row')
 const stacked = group('accordion', 'column')
 const sideBySide = group('accordion', 'row')
 
-const resolved = (layout: Layout): ResolvedLayout => resolveLayout(layout, FOCUS, ISO_WEEK)
+const resolved = (layout: LayoutNode): ResolvedLayout =>
+  resolveLayout(layoutOf(layout), FOCUS, ISO_WEEK)
 
 const WEEK = { kind: 'week', key: '2026-10-26' } as const
 const TODAY = { kind: 'day', key: '2026-10-28' } as const
@@ -90,7 +98,7 @@ describe('revealPage', () => {
 })
 
 describe('revealWeekStrip', () => {
-  const strip = (id: string): Layout => ({ type: 'panel', id, panel: { type: 'weekStrip' } })
+  const strip = (id: string): LayoutNode => ({ type: 'panel', id, panel: { type: 'weekStrip' } })
 
   it('opens the child holding the first week strip, in every accordion around it', () => {
     const layout = resolved(
@@ -116,7 +124,7 @@ describe('revealWeekStrip', () => {
     fc.assert(
       fc.property(anyLayout({ accordions: true }), anyOpenChildren, (layout, stored) => {
         const tree = resolved(layout)
-        for (const { view, path } of pathsToPages(tree)) {
+        for (const { view, path } of pathsToPages(tree.main)) {
           const open = revealPage(tree, view, stored)
           for (const { accordion, child } of path) {
             expect(openChildId(accordion, open)).toBe(child)
@@ -135,13 +143,13 @@ const anyOpenChildren = fc.dictionary(
 )
 
 type AccordionStep = {
-  accordion: Extract<ResolvedLayout, { type: 'accordion' }>
+  accordion: Extract<ResolvedNode, { type: 'accordion' }>
   child: string
 }
 
 /** Every note page of `layout`, with the accordions around it and the child of each holding it. */
 function pathsToPages(
-  layout: ResolvedLayout,
+  layout: ResolvedNode,
   path: AccordionStep[] = [],
 ): { view: NoteView; path: AccordionStep[] }[] {
   if (layout.type === 'panel')

@@ -1,5 +1,5 @@
 import { CLOSED_BAR_SHARE, openChildId, type OpenChildren } from './accordions.ts'
-import type { NoteView, ResolvedLayout } from './layout.ts'
+import type { NoteView, ResolvedLayout, ResolvedNode } from './layout.ts'
 
 export type Direction = 'left' | 'right' | 'up' | 'down'
 
@@ -31,7 +31,7 @@ export function pageInDirection(
   direction: Direction,
   open: OpenChildren = {},
 ): NoteView | undefined {
-  const pages = placePages(layout, { left: 0, top: 0, right: 1, bottom: 1 }, open)
+  const pages = placePages(layout.main, { left: 0, top: 0, right: 1, bottom: 1 }, open)
   const start = pages.find((p) => p.view.kind === from.kind && p.view.key === from.key)
   if (start === undefined) return undefined
 
@@ -74,7 +74,7 @@ function levelOverlap(from: Rect, to: Rect, direction: Direction): number {
 }
 
 /** The note pages of `layout` in reading order, each with its place inside `rect`. */
-function placePages(layout: ResolvedLayout, rect: Rect, open: OpenChildren): PlacedPage[] {
+function placePages(layout: ResolvedNode, rect: Rect, open: OpenChildren): PlacedPage[] {
   if (layout.type === 'panel')
     return layout.view.type === 'note' ? [{ view: layout.view, rect }] : []
   const shares =
@@ -99,7 +99,7 @@ function splitShares(children: { size: number }[]): number[] {
 
 /** A bar for each closed child, the rest for the open one. */
 function accordionShares(
-  accordion: Extract<ResolvedLayout, { type: 'accordion' }>,
+  accordion: Extract<ResolvedNode, { type: 'accordion' }>,
   open: OpenChildren,
 ): number[] {
   const { children } = accordion

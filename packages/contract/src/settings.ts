@@ -8,11 +8,11 @@ import {
   activeLayout,
   adoptLegacyLayout,
   parseBinding,
-  type Layout,
+  type LayoutNode,
   type Layouts as LayoutsType,
 } from '@agendina/core'
 import { z } from 'zod'
-import { LayoutSchema } from './layout.ts'
+import { LayoutSchema, MainAreaSchema } from './layout.ts'
 
 const OneToSeven = z.literal([1, 2, 3, 4, 5, 6, 7])
 
@@ -83,10 +83,10 @@ export const SettingsUpdate = z.object({
     .record(z.string().max(100), z.array(Binding).max(5))
     .refine((keymap) => Object.keys(keymap).length <= 200, 'Too many commands'),
   /**
-   * The active desktop layout, for the previous release (ADR 0012). Always overwritten from
-   * `layouts`. Drop it a release after named layouts.
+   * The main area of the active desktop layout, for the previous release (ADR 0012). Always
+   * overwritten from `layouts`. Drop it a release after named layouts.
    */
-  layout: LayoutSchema,
+  layout: MainAreaSchema,
   layouts: Layouts.optional(),
   // A default, so settings stored before focus mode existed stay valid.
   focusMode: FocusModeSettings.default(DEFAULT_FOCUS_MODE),
@@ -104,16 +104,16 @@ export type UserSettings = z.infer<typeof UserSettings>
 export const DEFAULT_SETTINGS: UserSettings = {
   weekRule: ISO_WEEK,
   keymap: {},
-  layout: OPEN_PLANNER,
+  layout: OPEN_PLANNER.main,
   layouts: DEFAULT_LAYOUTS,
   focusMode: DEFAULT_FOCUS_MODE,
 }
 
-/** `settings` with the single layout kept in step with `layouts`: the active desktop one. */
+/** `settings` with the single layout kept in step with `layouts`: the active desktop main area. */
 export function withLayouts<T extends { layouts: LayoutsType }>(
   settings: T,
-): T & { layout: Layout } {
-  return { ...settings, layout: activeLayout(settings.layouts, 'desktop').layout }
+): T & { layout: LayoutNode } {
+  return { ...settings, layout: activeLayout(settings.layouts, 'desktop').layout.main }
 }
 
 export const SettingsResponse = z.object({ settings: UserSettings })

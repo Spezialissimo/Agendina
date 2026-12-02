@@ -13,6 +13,7 @@ import {
   shiftPanel,
   type Arrangement,
   type Layout,
+  type LayoutNode,
   type PanelContent,
   type PanelNode,
   type PanelSide,
@@ -334,7 +335,7 @@ export function LayoutEditor({ layout, name, onRename, onChange, onCancel, onSav
             },
           }}
         >
-          <Node node={shown} layout={shown} checks={checks} onChange={onChange} />
+          <Node node={shown.main} layout={shown} checks={checks} onChange={onChange} />
         </DragContext>
       </div>
       {drag !== undefined && (
@@ -359,7 +360,7 @@ export function LayoutEditor({ layout, name, onRename, onChange, onCancel, onSav
 }
 
 interface NodeProps extends Pick<Props, 'layout' | 'onChange'> {
-  node: Layout
+  node: LayoutNode
   checks: Map<string, PanelChecks>
 }
 

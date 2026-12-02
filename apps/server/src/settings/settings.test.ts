@@ -9,7 +9,8 @@ import {
   adoptLegacyLayout,
   allLayouts,
   setSplitSizes,
-  type Layout,
+  layoutOf,
+  type LayoutNode,
   type Layouts,
 } from '@agendina/core'
 import { testDatabases } from '@agendina/db/testing'
@@ -17,7 +18,7 @@ import { describe, expect, it } from 'vitest'
 import { FEATURES } from '../entitlements.ts'
 import { PASSWORD, sessionCookie, useSignedInServer } from '../testing.ts'
 
-const layout: Layout = {
+const layout: LayoutNode = {
   type: 'split',
   id: 'pages',
   direction: 'row',
@@ -46,7 +47,7 @@ describe.each(testDatabases())('settings on $kind', ({ create }) => {
 
   it('returns the defaults until the user saves something', async () => {
     expect(await getSettings()).toEqual(DEFAULT_SETTINGS)
-    expect(DEFAULT_SETTINGS.layout).toEqual(OPEN_PLANNER)
+    expect(DEFAULT_SETTINGS.layout).toEqual(OPEN_PLANNER.main)
   })
 
   it('saves settings, normalizing key bindings', async () => {
@@ -189,15 +190,15 @@ describe.each(testDatabases())('settings on $kind', ({ create }) => {
   })
 
   describe('named layouts', () => {
-    const dayOnly: Layout = {
+    const dayOnly: LayoutNode = {
       type: 'panel',
       id: 'd',
       panel: { type: 'note', kind: 'day', offset: 0 },
     }
     const layouts: Layouts = {
       custom: [
-        { id: 'custom-1', name: 'Mornings', layout: dayOnly },
-        { id: 'custom-2', name: 'Custom layout 2', layout },
+        { id: 'custom-1', name: 'Mornings', layout: layoutOf(dayOnly) },
+        { id: 'custom-2', name: 'Custom layout 2', layout: layoutOf(layout) },
       ],
       presetSizes: { [OPEN_PLANNER_ID]: { pages: [0.6, 0.4] } },
       active: { desktop: 'custom-2', phone: 'custom-1' },
@@ -237,17 +238,17 @@ describe.each(testDatabases())('settings on $kind', ({ create }) => {
 
       const saved = await getSettings()
       expect(names(saved.layouts)).toEqual(['Open planner', 'Custom layout 1'])
-      expect(activeLayout(saved.layouts, 'desktop').layout).toEqual(dayOnly)
+      expect(activeLayout(saved.layouts, 'desktop').layout).toEqual(layoutOf(dayOnly))
       expect(saved.layout).toEqual(dayOnly)
     })
 
     // A tab opened before the deploy keeps running the previous release and saving its settings.
     describe('saved by the previous release, without named layouts', () => {
-      const legacy = (single: Layout) => {
+      const legacy = (single: LayoutNode) => {
         // As JSON drops it: the previous release sends no `layouts`.
         return { ...DEFAULT_SETTINGS, layout: single, layouts: undefined }
       }
-      const twoDays: Layout = {
+      const twoDays: LayoutNode = {
         type: 'split',
         id: 'days',
         direction: 'column',
@@ -262,9 +263,9 @@ describe.each(testDatabases())('settings on $kind', ({ create }) => {
 
       it('keeps the named layouts and resizes the active one', async () => {
         await putSettings({ ...DEFAULT_SETTINGS, layouts })
-        const resized = setSplitSizes(layout, 'pages', [0.5, 0.5])
+        const resized = setSplitSizes(layoutOf(layout), 'pages', [0.5, 0.5])
 
-        expect((await putSettings(legacy(resized))).status).toBe(200)
+        expect((await putSettings(legacy(resized.main))).status).toBe(200)
 
         const saved = await getSettings()
         expect(names(saved.layouts)).toEqual(names(layouts))
@@ -295,21 +296,21 @@ describe.each(testDatabases())('settings on $kind', ({ create }) => {
           layouts: {
             ...DEFAULT_LAYOUTS,
             custom: [
-              { id: 'custom-1', name: 'Mornings', layout: dayOnly },
-              { id: 'custom-2', name: 'Evenings', layout: twoDays },
+              { id: 'custom-1', name: 'Mornings', layout: layoutOf(dayOnly) },
+              { id: 'custom-2', name: 'Evenings', layout: layoutOf(twoDays) },
             ],
             active: { desktop: 'custom-1', phone: 'custom-1' },
           },
         })
-        const resized = setSplitSizes(twoDays, 'days', [0.7, 0.3])
+        const resized = setSplitSizes(layoutOf(twoDays), 'days', [0.7, 0.3])
 
-        await putSettings({ ...legacy(resized), weekRule: US_WEEK })
+        await putSettings({ ...legacy(resized.main), weekRule: US_WEEK })
 
         const saved = await getSettings()
         expect(saved.weekRule).toEqual(US_WEEK)
         expect(allLayouts(saved.layouts).map((l) => [l.name, l.layout])).toEqual([
           ['Open planner', OPEN_PLANNER],
-          ['Mornings', dayOnly],
+          ['Mornings', layoutOf(dayOnly)],
           ['Evenings', resized],
         ])
         expect(activeLayout(saved.layouts, 'desktop').name).toBe('Mornings')
@@ -321,7 +322,7 @@ describe.each(testDatabases())('settings on $kind', ({ create }) => {
           custom: Array.from({ length: MAX_CUSTOM_LAYOUTS }, (_, i) => ({
             id: `custom-${String(i + 1)}`,
             name: `Custom layout ${String(i + 1)}`,
-            layout: dayOnly,
+            layout: layoutOf(dayOnly),
           })),
           active: { desktop: 'custom-1', phone: OPEN_PLANNER_ID },
         }
@@ -336,7 +337,7 @@ describe.each(testDatabases())('settings on $kind', ({ create }) => {
       })
 
       it('starts from the defaults when nothing was stored', async () => {
-        await putSettings(legacy(setSplitSizes(OPEN_PLANNER, 'pages', [0.3, 0.7])))
+        await putSettings(legacy(setSplitSizes(OPEN_PLANNER, 'pages', [0.3, 0.7]).main))
 
         expect((await getSettings()).layouts).toEqual({
           ...DEFAULT_LAYOUTS,
@@ -351,7 +352,10 @@ describe.each(testDatabases())('settings on $kind', ({ create }) => {
         'an active layout that does not exist',
         { ...layouts, active: { desktop: 'custom-9', phone: 'custom-1' } },
       ],
-      ['a blank name', { ...layouts, custom: [{ id: 'custom-1', name: '', layout: dayOnly }] }],
+      [
+        'a blank name',
+        { ...layouts, custom: [{ id: 'custom-1', name: '', layout: layoutOf(dayOnly) }] },
+      ],
     ])('rejects %s and keeps the previous layouts', async (_, invalid) => {
       await putSettings({ ...DEFAULT_SETTINGS, layouts })
 

@@ -1,16 +1,16 @@
-import { panelContent, type Layout, type Panel } from '@agendina/core'
+import { panelContent, type Layout, type LayoutNode, type Panel } from '@agendina/core'
 import { contentLabel } from '../planner/LayoutEditor.tsx'
 
 /** A miniature of a layout: each page a box, in its place and at its size. Decorative. */
 export function LayoutPreview({ layout }: { layout: Layout }) {
   return (
     <div className="layout-preview" aria-hidden="true">
-      <PreviewNode node={layout} />
+      <PreviewNode node={layout.main} />
     </div>
   )
 }
 
-function PreviewNode({ node }: { node: Layout }) {
+function PreviewNode({ node }: { node: LayoutNode }) {
   if (node.type === 'panel') {
     const label = previewLabel(node.panel)
     return (
@@ -54,7 +54,7 @@ function previewLabel(panel: Panel): string {
   return contentLabel(content)
 }
 
-function barLabel(node: Layout): string {
+function barLabel(node: LayoutNode): string {
   if (node.type === 'panel') return previewLabel(node.panel)
   return node.children.map((child) => barLabel(child.node)).join(' · ')
 }

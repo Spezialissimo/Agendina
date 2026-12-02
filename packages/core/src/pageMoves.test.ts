@@ -1,21 +1,27 @@
 import fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
 import { ISO_WEEK, addDays } from './calendar.ts'
-import { OPEN_PLANNER, resolveLayout, type Layout, type ResolvedLayout } from './layout.ts'
+import {
+  OPEN_PLANNER,
+  layoutOf,
+  resolveLayout,
+  type LayoutNode,
+  type ResolvedLayout,
+} from './layout.ts'
 import { anyLayout } from './layoutArbitrary.testing.ts'
 import { pageInDirection, type Direction } from './pageMoves.ts'
 
 const FOCUS = '2026-10-28'
 
-const note = (id: string, kind: 'day' | 'week', offset: number): Layout => ({
+const note = (id: string, kind: 'day' | 'week', offset: number): LayoutNode => ({
   type: 'panel',
   id,
   panel: { type: 'note', kind, offset },
 })
-const calendar = (id: string): Layout => ({ type: 'panel', id, panel: { type: 'calendar' } })
+const calendar = (id: string): LayoutNode => ({ type: 'panel', id, panel: { type: 'calendar' } })
 const split =
   (direction: 'row' | 'column') =>
-  (id: string, ...children: [Layout, number][]): Layout => ({
+  (id: string, ...children: [LayoutNode, number][]): LayoutNode => ({
     type: 'split',
     id,
     direction,
@@ -25,14 +31,15 @@ const row = split('row')
 const column = split('column')
 const accordion =
   (direction: 'row' | 'column') =>
-  (id: string, ...children: Layout[]): Layout => ({
+  (id: string, ...children: LayoutNode[]): LayoutNode => ({
     type: 'accordion',
     id,
     direction,
     children: children.map((node) => ({ node, size: 1 })),
   })
 
-const resolved = (layout: Layout): ResolvedLayout => resolveLayout(layout, FOCUS, ISO_WEEK)
+const resolved = (layout: LayoutNode): ResolvedLayout =>
+  resolveLayout(layoutOf(layout), FOCUS, ISO_WEEK)
 
 const WEEK = { kind: 'week', key: '2026-10-26' } as const
 const TODAY = { kind: 'day', key: '2026-10-28' } as const
@@ -41,7 +48,7 @@ const TOMORROW = { kind: 'day', key: '2026-10-29' } as const
 
 /** The page reached from `from`, as kind and key. */
 const move = (
-  layout: Layout,
+  layout: LayoutNode,
   from: { kind: 'day' | 'week'; key: string },
   to: Direction,
   open: Record<string, string> = {},
@@ -52,15 +59,15 @@ const move = (
 
 describe('pageInDirection', () => {
   it('moves between the week and the day of Open planner', () => {
-    expect(move(OPEN_PLANNER, WEEK, 'right')).toEqual(TODAY)
-    expect(move(OPEN_PLANNER, TODAY, 'left')).toEqual(WEEK)
+    expect(move(OPEN_PLANNER.main, WEEK, 'right')).toEqual(TODAY)
+    expect(move(OPEN_PLANNER.main, TODAY, 'left')).toEqual(WEEK)
   })
 
   it('finds nothing past the edge of the layout', () => {
-    expect(move(OPEN_PLANNER, WEEK, 'left')).toBeUndefined()
-    expect(move(OPEN_PLANNER, TODAY, 'right')).toBeUndefined()
-    expect(move(OPEN_PLANNER, TODAY, 'up')).toBeUndefined()
-    expect(move(OPEN_PLANNER, TODAY, 'down')).toBeUndefined()
+    expect(move(OPEN_PLANNER.main, WEEK, 'left')).toBeUndefined()
+    expect(move(OPEN_PLANNER.main, TODAY, 'right')).toBeUndefined()
+    expect(move(OPEN_PLANNER.main, TODAY, 'up')).toBeUndefined()
+    expect(move(OPEN_PLANNER.main, TODAY, 'down')).toBeUndefined()
   })
 
   it('moves up and down in a column', () => {
@@ -122,7 +129,7 @@ describe('pageInDirection', () => {
   })
 
   it('finds nothing for a page the layout does not show', () => {
-    expect(move(OPEN_PLANNER, TOMORROW, 'left')).toBeUndefined()
+    expect(move(OPEN_PLANNER.main, TOMORROW, 'left')).toBeUndefined()
   })
 
   it('reaches a page in a closed child of an accordion', () => {
@@ -179,7 +186,10 @@ describe('pageInDirection', () => {
         (sizes) => {
           const layout = row(
             'pages',
-            ...sizes.map((size, i): [Layout, number] => [note(`p${String(i)}`, 'day', i), size]),
+            ...sizes.map((size, i): [LayoutNode, number] => [
+              note(`p${String(i)}`, 'day', i),
+              size,
+            ]),
           )
           const day = (i: number) => ({ kind: 'day' as const, key: addDays(FOCUS, i) })
           for (let i = 0; i < sizes.length; i++) {

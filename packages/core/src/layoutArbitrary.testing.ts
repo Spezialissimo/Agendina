@@ -1,5 +1,5 @@
 import fc from 'fast-check'
-import type { Layout } from './layout.ts'
+import type { LayoutNode } from './layout.ts'
 
 type Shape =
   | { leaf: 'note' | 'calendar' }
@@ -13,7 +13,7 @@ type Shape =
  * Random layouts for property tests: splits (and accordions, when asked) of day pages and
  * calendars, with unique ids and each day shown once (day `n` is the `n`th page, in order).
  */
-export function anyLayout({ accordions }: { accordions: boolean }): fc.Arbitrary<Layout> {
+export function anyLayout({ accordions }: { accordions: boolean }): fc.Arbitrary<LayoutNode> {
   const { shape } = fc.letrec<{ shape: Shape }>((tie) => ({
     shape: fc.oneof(
       { depthSize: 'small', withCrossShrink: true },
@@ -33,7 +33,7 @@ export function anyLayout({ accordions }: { accordions: boolean }): fc.Arbitrary
   return shape.map((root) => {
     let nodes = 0
     let pages = 0
-    const build = (s: Shape): Layout => {
+    const build = (s: Shape): LayoutNode => {
       const id = `n${String(nodes++)}`
       if ('leaf' in s)
         return s.leaf === 'note'

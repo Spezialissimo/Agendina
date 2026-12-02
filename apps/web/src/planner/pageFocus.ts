@@ -1,5 +1,11 @@
 import type { NoteKind } from '@agendina/contract'
-import type { DayKey, NoteView, ResolvedLayout } from '@agendina/core'
+import {
+  DRAWER_EDGES,
+  type DayKey,
+  type NoteView,
+  type ResolvedLayout,
+  type ResolvedNode,
+} from '@agendina/core'
 import { createContext, useContext, useSyncExternalStore } from 'react'
 
 /** The page whose editor should get keyboard focus once it is ready. */
@@ -20,11 +26,14 @@ export function focusTarget(
   layout: ResolvedLayout,
   side: NoteKind,
 ): Pick<NoteView, 'kind' | 'key'> | undefined {
-  const selected = selectedViews(layout)
+  const selected = [
+    layout.main,
+    ...DRAWER_EDGES.flatMap((edge) => layout.drawers[edge]?.node ?? []),
+  ].flatMap(selectedViews)
   return selected.find((v) => v.kind === side) ?? selected[0]
 }
 
-function selectedViews(layout: ResolvedLayout): NoteView[] {
+function selectedViews(layout: ResolvedNode): NoteView[] {
   if (layout.type === 'panel') {
     return layout.view.type === 'note' && layout.view.selected ? [layout.view] : []
   }

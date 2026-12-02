@@ -1,6 +1,7 @@
 import { DEFAULT_FOCUS_MODE, withLayouts, type NoteKind } from '@agendina/contract'
 import {
   activeLayout,
+  DRAWER_EDGES,
   addDays,
   allLayouts,
   canAddLayout,
@@ -20,6 +21,7 @@ import {
   type Layout,
   type NoteView,
   type ResolvedLayout,
+  type ResolvedNode,
 } from '@agendina/core'
 import { useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useMemo, useState, type ContextType } from 'react'
@@ -57,11 +59,24 @@ function accordionChild(
   layout: ResolvedLayout,
   accordionId: string,
   childId: string,
-): ResolvedLayout | undefined {
+): ResolvedNode | undefined {
+  const trees = [layout.main, ...DRAWER_EDGES.flatMap((edge) => layout.drawers[edge]?.node ?? [])]
+  for (const tree of trees) {
+    const found = accordionChildIn(tree, accordionId, childId)
+    if (found !== undefined) return found
+  }
+  return undefined
+}
+
+function accordionChildIn(
+  layout: ResolvedNode,
+  accordionId: string,
+  childId: string,
+): ResolvedNode | undefined {
   if (layout.type === 'panel') return undefined
   for (const { node } of layout.children) {
     if (layout.type === 'accordion' && layout.id === accordionId && node.id === childId) return node
-    const found = accordionChild(node, accordionId, childId)
+    const found = accordionChildIn(node, accordionId, childId)
     if (found !== undefined) return found
   }
   return undefined
@@ -79,7 +94,7 @@ function focusAccordionChild(accordionId: string, childId: string): void {
 }
 
 /** The first note page in `layout`, in reading order. */
-function firstNotePage(layout: ResolvedLayout): NoteView | undefined {
+function firstNotePage(layout: ResolvedNode): NoteView | undefined {
   if (layout.type === 'panel') return layout.view.type === 'note' ? layout.view : undefined
   for (const { node } of layout.children) {
     const found = firstNotePage(node)
@@ -241,7 +256,9 @@ function Planner({ focus }: { focus: DayKey }) {
       const day = currentDay()
       const child = accordionChild(resolveLayout(layout, day, weekRule), accordionId, childId)
       const target =
-        child === undefined ? undefined : (focusTarget(child, 'day') ?? firstNotePage(child))
+        child === undefined
+          ? undefined
+          : (focusTarget({ main: child, drawers: {} }, 'day') ?? firstNotePage(child))
       if (target !== undefined) {
         pageFocus.request(target.kind, target.key, day)
         slide(write)
@@ -440,7 +457,7 @@ function Planner({ focus }: { focus: DayKey }) {
             <PlannerContext value={plannerContext}>
               <MonthPopupContext value={monthPopup}>
                 <LayoutView
-                  layout={resolveLayout(active.layout, focus, settings.weekRule)}
+                  layout={resolveLayout(active.layout, focus, settings.weekRule).main}
                   open={openChildren}
                   onOpen={openChild}
                   onResize={(splitId, sizes) => {

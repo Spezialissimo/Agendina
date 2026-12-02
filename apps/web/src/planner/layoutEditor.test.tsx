@@ -1,4 +1,4 @@
-import { OPEN_PLANNER, type Layout } from '@agendina/core'
+import { OPEN_PLANNER, type LayoutNode } from '@agendina/core'
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Api } from '../api/client.ts'
@@ -7,7 +7,7 @@ import { renderApp } from '../test/render.tsx'
 import { settingsWithLayout } from '../test/settings.ts'
 import { startTestServer, type TestServer } from '../test/server.ts'
 
-const panelNode = (id: string, kind: 'day' | 'week', offset: number): Layout => ({
+const panelNode = (id: string, kind: 'day' | 'week', offset: number): LayoutNode => ({
   type: 'panel',
   id,
   panel: { type: 'note', kind, offset },
@@ -17,7 +17,7 @@ const panelNode = (id: string, kind: 'day' | 'week', offset: number): Layout => 
  * Open planner before the week strip became a panel: the week page, then the day page. The
  * editing tests start from it, shown as a custom layout, to keep to two pages.
  */
-const WEEK_AND_DAY: Layout = {
+const WEEK_AND_DAY: LayoutNode = {
   type: 'split',
   id: 'pages',
   direction: 'row',
@@ -180,7 +180,7 @@ describe('layout editor', () => {
     })
 
     it('turns a group into an accordion', async () => {
-      await api.saveSettings({ ...(await api.settings()), layout: OPEN_PLANNER })
+      await api.saveSettings({ ...(await api.settings()), layout: OPEN_PLANNER.main })
       const { user } = await editLayout()
 
       const arrange = screen.getAllByRole('combobox', { name: 'Arrange pages' })
@@ -584,14 +584,14 @@ describe('layout editor', () => {
       await user.click(panel('Selected week').getByRole('button', { name: 'Delete page' }))
       // Longer than the delay settings are saved after.
       await new Promise((resolve) => setTimeout(resolve, 600))
-      expect(await savedLayout()).toEqual(OPEN_PLANNER)
+      expect(await savedLayout()).toEqual(OPEN_PLANNER.main)
 
       await user.click(screen.getByRole('button', { name: 'Cancel' }))
 
       expect(editor()).not.toBeInTheDocument()
       expect(await screen.findByRole('region', { name: 'Week 44' })).toBeInTheDocument()
       await new Promise((resolve) => setTimeout(resolve, 600))
-      expect(await savedLayout()).toEqual(OPEN_PLANNER)
+      expect(await savedLayout()).toEqual(OPEN_PLANNER.main)
     })
   })
 
@@ -682,7 +682,7 @@ describe('layout editor', () => {
     })
 
     it('still shows a page set from elsewhere that the list does not offer', async () => {
-      const layout: Layout = {
+      const layout: LayoutNode = {
         type: 'split',
         id: 'pages',
         direction: 'row',

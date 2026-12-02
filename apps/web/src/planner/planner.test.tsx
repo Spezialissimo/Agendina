@@ -1,5 +1,5 @@
 import { DEFAULT_SETTINGS } from '@agendina/contract'
-import { US_WEEK, type Layout } from '@agendina/core'
+import { US_WEEK, type LayoutNode } from '@agendina/core'
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { Api } from '../api/client.ts'
@@ -9,7 +9,7 @@ import { settingsWithLayout } from '../test/settings.ts'
 import { PASSWORD, startTestServer, type TestServer } from '../test/server.ts'
 
 /** The split of the week and day pages in Open planner, below its week strip. */
-const pagesOf = (layout: Layout) =>
+const pagesOf = (layout: LayoutNode) =>
   layout.type === 'split' ? layout.children.find((c) => c.node.type === 'split')?.node : undefined
 
 describe('planner', () => {
@@ -74,7 +74,7 @@ describe('planner', () => {
     })
 
     describe('neighbour pages', () => {
-      const yesterdayAndToday: Layout = {
+      const yesterdayAndToday: LayoutNode = {
         type: 'split',
         id: 'pages',
         direction: 'row',

@@ -1,4 +1,4 @@
-import type { Layout } from '@agendina/core'
+import type { LayoutNode } from '@agendina/core'
 import { screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { Api } from '../api/client.ts'
@@ -17,7 +17,7 @@ const NEXT_DAY = '{Meta>}{Shift>}[Period]{/Shift}{/Meta}'
 const WEDNESDAY = 'Wednesday, October 28, 2026'
 const TUESDAY = 'Tuesday, October 27, 2026'
 
-const note = (id: string, kind: 'day' | 'week', offset: number): Layout => ({
+const note = (id: string, kind: 'day' | 'week', offset: number): LayoutNode => ({
   type: 'panel',
   id,
   panel: { type: 'note', kind, offset },
