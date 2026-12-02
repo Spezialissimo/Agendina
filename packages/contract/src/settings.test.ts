@@ -88,6 +88,16 @@ describe('UserSettings', () => {
     expect(activeLayout(settings.layouts, 'desktop').name).toBe('Mornings')
   })
 
+  it('keeps the named layouts when the single layout stored next to them is no longer valid', () => {
+    const layouts = withCustom(mornings)
+    const stale = { type: 'panel', id: 'd', panel: { type: 'note', kind: 'month', offset: 0 } }
+
+    const settings = UserSettings.parse({ ...DEFAULT_SETTINGS, layout: stale, layouts })
+
+    expect(settings.layouts).toEqual(layouts)
+    expect(settings).not.toHaveProperty('layout')
+  })
+
   it('reads settings saved before named layouts existed', () => {
     const resized = setSplitSizes(OPEN_PLANNER, 'pages', [0.3, 0.7])
     const before = { ...DEFAULT_SETTINGS, layout: resized.main, layouts: undefined }

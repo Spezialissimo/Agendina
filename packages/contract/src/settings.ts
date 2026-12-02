@@ -85,17 +85,25 @@ export type SettingsUpdate = z.infer<typeof SettingsUpdate>
 /**
  * Settings as stored and returned. Settings stored before named layouts have no `layouts`, only a
  * single `layout`: it is taken into the default layouts (`adoptLegacyLayout`). `layout` is no
- * longer written, and dropped when read.
+ * longer written, and dropped when read. Next to `layouts` it is ignored unread, so a stale one
+ * cannot reset the settings.
  */
 export const UserSettings = SettingsUpdate.extend({
-  layout: MainAreaSchema.optional(),
+  layout: z.unknown().optional(),
   layouts: Layouts.optional(),
-}).transform(({ layout, layouts, ...settings }) => ({
-  ...settings,
-  layouts:
-    layouts ??
-    (layout === undefined ? DEFAULT_LAYOUTS : adoptLegacyLayout(DEFAULT_LAYOUTS, layout)),
-}))
+}).transform(({ layout, layouts, ...settings }, ctx) => {
+  if (layouts !== undefined || layout === undefined) {
+    return { ...settings, layouts: layouts ?? DEFAULT_LAYOUTS }
+  }
+  const legacy = MainAreaSchema.safeParse(layout)
+  if (!legacy.success) {
+    for (const issue of legacy.error.issues) {
+      ctx.addIssue({ code: 'custom', message: issue.message, path: ['layout', ...issue.path] })
+    }
+    return z.NEVER
+  }
+  return { ...settings, layouts: adoptLegacyLayout(DEFAULT_LAYOUTS, legacy.data) }
+})
 export type UserSettings = z.infer<typeof UserSettings>
 
 export const DEFAULT_SETTINGS: UserSettings = {

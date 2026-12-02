@@ -259,6 +259,48 @@ describe.each(testDatabases())('settings on $kind', ({ create }) => {
       expect(saved).not.toHaveProperty('layout')
     })
 
+    it('reads settings stored by the release before drawers, with the single layout next to the named ones', async () => {
+      const accordion: LayoutNode = {
+        type: 'accordion',
+        id: 'acc',
+        direction: 'column',
+        children: [
+          { size: 0.5, node: dayOnly },
+          {
+            size: 0.5,
+            node: { type: 'panel', id: 'w', panel: { type: 'note', kind: 'week', offset: 0 } },
+          },
+        ],
+      }
+      const keymap = { 'planner.nextDay': ['Mod+Shift+KeyJ'] }
+      await putSettings(DEFAULT_SETTINGS)
+      await t.handle.db
+        .updateTable('user_settings')
+        .set({
+          value: JSON.stringify({
+            weekRule: US_WEEK,
+            keymap,
+            focusMode: DEFAULT_SETTINGS.focusMode,
+            layout,
+            layouts: {
+              custom: [{ id: 'custom-3', name: 'Stacked', layout: accordion }],
+              presetSizes: {},
+              active: { desktop: 'custom-3', phone: OPEN_PLANNER_ID },
+            },
+          }),
+        })
+        .execute()
+
+      const saved = await getSettings()
+      expect(saved.layouts.custom).toEqual([
+        { id: 'custom-3', name: 'Stacked', layout: { main: accordion, drawers: {} } },
+      ])
+      expect(saved.layouts.active).toEqual({ desktop: 'custom-3', phone: OPEN_PLANNER_ID })
+      expect(saved.keymap).toEqual(keymap)
+      expect(saved.weekRule).toEqual(US_WEEK)
+      expect(saved).not.toHaveProperty('layout')
+    })
+
     it.each<[string, Layouts]>([
       [
         'an active layout that does not exist',
