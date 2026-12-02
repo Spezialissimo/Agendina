@@ -273,6 +273,8 @@ describe('drawers', () => {
   it('resizes an open drawer with the arrow keys and saves its size', async () => {
     const { user } = await open()
     await user.click(openButton())
+    // The cursor goes into the drawer's page once it is shown; the separator is focused after.
+    await expectFocusIn(TUESDAY)
     const separator = screen.getByRole('separator', { name: 'Resize left drawer' })
     act(() => {
       separator.focus()
