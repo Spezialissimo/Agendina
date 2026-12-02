@@ -287,4 +287,62 @@ describe('drawers', () => {
     expect(openButton()).toHaveAttribute('aria-expanded', 'false')
     expect(screen.queryByRole('textbox', { name: TUESDAY })).not.toBeInTheDocument()
   })
+
+  describe('in another layout', () => {
+    const settingsDialog = () => within(screen.getByRole('dialog', { name: 'Settings' }))
+    const openSettings = async (user: ReturnType<typeof renderApp>['user']) => {
+      await user.click(screen.getByRole('button', { name: 'Settings' }))
+      return settingsDialog()
+    }
+
+    it('starts with the drawers of a layout switched to closed', async () => {
+      const stayOpen = withLeftDrawer(note('tomorrow', 'day', 1), false)
+      const settings = settingsWithLayout(stayOpen)
+      await api.saveSettings({
+        ...settings,
+        layouts: {
+          ...settings.layouts,
+          custom: [
+            { id: 'custom-1', name: 'Mornings', layout: stayOpen },
+            { id: 'custom-2', name: 'Evenings', layout: withLeftDrawer(note('next', 'day', 2)) },
+          ],
+          active: { desktop: 'custom-1', phone: 'custom-1' },
+        },
+      })
+      const { user } = await open()
+      await user.click(openButton())
+      await screen.findByRole('textbox', { name: TUESDAY })
+
+      const dialog = await openSettings(user)
+      await user.click(dialog.getByRole('radio', { name: 'Evenings' }))
+      await user.click(dialog.getByRole('button', { name: 'Close' }))
+
+      expect(await screen.findByRole('button', { name: 'Open left drawer' })).toHaveAttribute(
+        'aria-expanded',
+        'false',
+      )
+      expect(
+        screen.queryByRole('textbox', { name: 'Wednesday, October 28, 2026' }),
+      ).not.toBeInTheDocument()
+    })
+
+    it('starts with a drawer removed and added again in the layout editor closed', async () => {
+      await api.saveSettings(settingsWithLayout(withLeftDrawer(note('tomorrow', 'day', 1), false)))
+      const { user } = await open()
+      await user.click(openButton())
+      await screen.findByRole('textbox', { name: TUESDAY })
+
+      const dialog = await openSettings(user)
+      await user.click(dialog.getByRole('button', { name: 'Edit Custom layout 1' }))
+      await screen.findByRole('region', { name: 'Layout' })
+      await user.click(screen.getByRole('button', { name: 'Remove left drawer' }))
+      await user.click(screen.getByRole('button', { name: 'Add a drawer on the left' }))
+      await user.click(screen.getByRole('button', { name: 'Save layout' }))
+
+      expect(await screen.findByRole('button', { name: 'Open left drawer' })).toHaveAttribute(
+        'aria-expanded',
+        'false',
+      )
+    })
+  })
 })

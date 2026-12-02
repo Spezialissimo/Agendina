@@ -115,6 +115,14 @@ function firstNotePage(layout: ResolvedNode): NoteView | undefined {
   return undefined
 }
 
+/** The drawers open in layout `layout`. */
+interface OpenEdges {
+  layout: string | undefined
+  edges: readonly Edge[]
+}
+
+const NONE_OPEN: OpenEdges = { layout: undefined, edges: [] }
+
 export function PlannerPage() {
   const { day } = useParams()
   const today = useToday()
@@ -162,32 +170,43 @@ function Planner({ focus }: { focus: DayKey }) {
   )
   const layout = active?.layout
   const openChildren = useOpenChildren(active?.id ?? '')
-  // The drawers on show: in memory only, so every drawer starts closed. Edges without a drawer in
+  // The drawers on show: in memory only, so every drawer starts closed. They belong to the layout
+  // they were opened in: another layout starts with its drawers closed. Edges without a drawer in
   // the active layout are ignored. Also kept in a ref, which handlers read at call time: a key
   // pressed again before React renders must see the drawer the first press opened.
-  const [openEdges, setOpenEdges] = useState<readonly Edge[]>([])
-  const openEdgesNow = useRef<readonly Edge[]>([])
-  const setOpenEdgesNow = useCallback((edges: readonly Edge[]) => {
-    openEdgesNow.current = edges
-    setOpenEdges(edges)
-  }, [])
+  const activeId = active?.id
+  const [openEdges, setOpenEdges] = useState<OpenEdges>(NONE_OPEN)
+  const openEdgesNow = useRef<OpenEdges>(NONE_OPEN)
+  const setOpenEdgesNow = useCallback(
+    (edges: readonly Edge[]) => {
+      const next = { layout: activeId, edges }
+      openEdgesNow.current = next
+      setOpenEdges(next)
+    },
+    [activeId],
+  )
+  /** The edges open in the active layout, at call time. */
+  const openEdgesOf = useCallback(
+    (open: OpenEdges) => (open.layout === activeId ? open.edges : []),
+    [activeId],
+  )
   const openDrawers = useMemo(
-    () => openEdges.filter((edge) => layout?.drawers[edge] !== undefined),
-    [openEdges, layout],
+    () => openEdgesOf(openEdges).filter((edge) => layout?.drawers[edge] !== undefined),
+    [openEdgesOf, openEdges, layout],
   )
   const openDrawer = useCallback(
     (edge: Edge | undefined) => {
-      const open = openEdgesNow.current
+      const open = openEdgesOf(openEdgesNow.current)
       if (edge !== undefined && !open.includes(edge)) setOpenEdgesNow([...open, edge])
     },
-    [setOpenEdgesNow],
+    [openEdgesOf, setOpenEdgesNow],
   )
   const closeDrawer = useCallback(
     (edge: Edge) => {
-      const open = openEdgesNow.current
+      const open = openEdgesOf(openEdgesNow.current)
       if (open.includes(edge)) setOpenEdgesNow(open.filter((e) => e !== edge))
     },
-    [setOpenEdgesNow],
+    [openEdgesOf, setOpenEdgesNow],
   )
   const hasWeekStrip =
     layout !== undefined && panelsOf(layout).some(({ panel }) => panel.type === 'weekStrip')
@@ -278,14 +297,16 @@ function Planner({ focus }: { focus: DayKey }) {
                 { kind, key },
                 direction,
                 readOpenChildren(active.id),
-                openEdgesNow.current.filter((edge) => resolved.drawers[edge] !== undefined),
+                openEdgesOf(openEdgesNow.current).filter(
+                  (edge) => resolved.drawers[edge] !== undefined,
+                ),
               )
             : undefined
       if (target === undefined) return
       reveal(resolved, target)
       pageFocus.request(target.kind, target.key, day)
     },
-    [pageFocus, weekRule, currentDay, active, reveal],
+    [pageFocus, weekRule, currentDay, active, reveal, openEdgesOf],
   )
   /**
    * Opens a closed child from its bar. The bar goes away with its focus, so the cursor goes into
@@ -327,7 +348,7 @@ function Planner({ focus }: { focus: DayKey }) {
    */
   const toggleDrawer = useCallback(
     (edge: Edge) => {
-      if (openEdgesNow.current.includes(edge)) {
+      if (openEdgesOf(openEdgesNow.current).includes(edge)) {
         slide(() => {
           closeDrawer(edge)
         })
@@ -355,7 +376,7 @@ function Planner({ focus }: { focus: DayKey }) {
         focusDrawer(edge)
       })
     },
-    [layout, weekRule, pageFocus, currentDay, openDrawer, closeDrawer],
+    [layout, weekRule, pageFocus, currentDay, openDrawer, closeDrawer, openEdgesOf],
   )
   /**
    * Opens the accordion children around the week strip, read and written at call time, and the
@@ -540,6 +561,8 @@ function Planner({ focus }: { focus: DayKey }) {
                   screen: 'desktop',
                 })
                 if (layouts !== settings.layouts) update({ ...settings, layouts })
+                // The saved layout may have other drawers on the same edges: all start closed.
+                setOpenEdgesNow([])
                 setLayoutDraft(undefined)
               }}
             />
