@@ -23,7 +23,6 @@ import {
 } from '@agendina/core'
 import { useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useMemo, useState, type ContextType } from 'react'
-import { flushSync } from 'react-dom'
 import { Navigate, useNavigate, useParams } from 'react-router'
 import { useApi, useToday } from '../app/AppProviders.tsx'
 import { SettingsIcon, SignOutIcon } from '../app/icons.tsx'
@@ -44,6 +43,7 @@ import { useCurrentDay } from './useCurrentDay.ts'
 import { useLiveUpdates } from './useLiveUpdates.ts'
 import { useSettings } from './useSettings.ts'
 import { readOpenChildren, useOpenChildren, writeOpenChildren } from './openChildren.ts'
+import { slide } from './slide.ts'
 import { nextTextSize, readTextSize, writeTextSize, type PageKind } from './textSize.ts'
 
 /** The page being typed in (or last typed in), else the day page. Read when a command runs. */
@@ -235,7 +235,7 @@ function Planner({ focus }: { focus: DayKey }) {
         writeOpenChildren(active.id, { ...readOpenChildren(active.id), [accordionId]: childId })
       }
       if (layout === undefined || weekRule === undefined || !pageFocus.mayMoveFocus()) {
-        write()
+        slide(write)
         return
       }
       const day = currentDay()
@@ -243,13 +243,14 @@ function Planner({ focus }: { focus: DayKey }) {
       const target =
         child === undefined ? undefined : (focusTarget(child, 'day') ?? firstNotePage(child))
       if (target !== undefined) {
-        write()
         pageFocus.request(target.kind, target.key, day)
+        slide(write)
         return
       }
       // Rendered right away, to focus a control in it.
-      flushSync(write)
-      focusAccordionChild(accordionId, childId)
+      slide(write, () => {
+        focusAccordionChild(accordionId, childId)
+      })
     },
     [active, layout, weekRule, pageFocus, currentDay],
   )

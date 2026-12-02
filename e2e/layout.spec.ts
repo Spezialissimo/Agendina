@@ -225,3 +225,28 @@ test('layout: pages in an accordion, the open one kept after a reload', async ({
     ).toBeVisible()
   })
 })
+
+test('layout: the bar of a page in a side-by-side accordion is as tall as the pages', async ({
+  page,
+}, testInfo) => {
+  await enterAs(
+    page,
+    `accordion-row-${String(testInfo.retry)}-${String(testInfo.repeatEachIndex)}@example.com`,
+  )
+  await page.goto('/day/2027-04-06')
+  await revealButtons(page)
+  await page.getByRole('button', { name: 'Settings' }).click()
+  await page.getByRole('button', { name: 'Duplicate and edit Open planner' }).click()
+  await page
+    .getByRole('combobox', { name: 'Arrange pages' })
+    .last()
+    .selectOption('One at a time, side by side')
+  await page.getByRole('button', { name: 'Save layout' }).click()
+
+  const week = page.getByRole('textbox', { name: /^Week \d+$/ })
+  const dayBar = page.getByRole('button', { name: 'Tuesday, April 6, 2027', expanded: false })
+  await expect(week).toBeVisible()
+  const bar = await dayBar.boundingBox()
+  const accordion = await page.locator('.accordion').boundingBox()
+  expect(bar?.height).toBeCloseTo(accordion?.height ?? 0, 0)
+})

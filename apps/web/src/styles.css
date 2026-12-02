@@ -564,9 +564,48 @@ button.week-grid-row[aria-current] {
   cursor: pointer;
 }
 
+.accordion-bar-label {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Only the label is written sideways: Firefox does not stretch a sideways button to the pages'
+   height. */
 .accordion-row > .accordion-bar {
+  display: flex;
   padding: 0.75rem 0.35rem;
+}
+
+.accordion-row > .accordion-bar > .accordion-bar-label {
+  max-height: 100%;
   writing-mode: vertical-rl;
+}
+
+/* Opening a child from its bar (slide.ts): each bar and page slides to its new place and size,
+   its picture cut to that size rather than squeezed, while the rest of the screen stays still. */
+.accordion > * {
+  view-transition-class: accordion-slot;
+}
+
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+}
+
+::view-transition-group(*.accordion-slot) {
+  overflow: clip;
+  animation-duration: 240ms;
+  animation-timing-function: cubic-bezier(0.2, 0, 0, 1);
+}
+
+::view-transition-old(*.accordion-slot),
+::view-transition-new(*.accordion-slot) {
+  width: 100%;
+  height: 100%;
+  object-fit: none;
+  object-position: left top;
+  animation-duration: 240ms;
 }
 
 .accordion-bar:hover,

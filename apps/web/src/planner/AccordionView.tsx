@@ -25,6 +25,7 @@ export function AccordionView({ accordion, open, onOpen, renderChild }: Props) {
           <div
             key={node.id}
             className="accordion-child"
+            style={{ viewTransitionName: slotName(accordion.id, node.id) }}
             data-accordion={accordion.id}
             data-accordion-child={node.id}
           >
@@ -35,17 +36,26 @@ export function AccordionView({ accordion, open, onOpen, renderChild }: Props) {
             key={node.id}
             type="button"
             className="accordion-bar"
+            style={{ viewTransitionName: slotName(accordion.id, node.id) }}
             aria-expanded="false"
             onClick={() => {
               onOpen(accordion.id, node.id)
             }}
           >
-            {title(node, locale, weekRule)}
+            <span className="accordion-bar-label">{title(node, locale, weekRule)}</span>
           </button>
         ),
       )}
     </div>
   )
+}
+
+/**
+ * The same name for a child's bar and its open page, so that one slides into the other. Unique
+ * on the screen, as every node id is unique in its layout.
+ */
+function slotName(accordionId: string, childId: string): string {
+  return `accordion-${accordionId}-${childId}`.replace(/[^\w-]/g, '_')
 }
 
 /** What a closed child shows on its bar: its pages' names. */
