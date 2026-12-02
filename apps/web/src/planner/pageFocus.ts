@@ -1,6 +1,6 @@
 import type { NoteKind } from '@agendina/contract'
 import {
-  DRAWER_EDGES,
+  treesOf,
   type DayKey,
   type NoteView,
   type ResolvedLayout,
@@ -26,10 +26,7 @@ export function focusTarget(
   layout: ResolvedLayout,
   side: NoteKind,
 ): Pick<NoteView, 'kind' | 'key'> | undefined {
-  const selected = [
-    layout.main,
-    ...DRAWER_EDGES.flatMap((edge) => layout.drawers[edge]?.node ?? []),
-  ].flatMap(selectedViews)
+  const selected = treesOf(layout).flatMap(selectedViews)
   return selected.find((v) => v.kind === side) ?? selected[0]
 }
 

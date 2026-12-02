@@ -5,11 +5,13 @@ import {
   OPEN_PLANNER,
   layoutOf,
   resolveLayout,
+  type Drawers,
+  type Edge,
   type LayoutNode,
   type ResolvedLayout,
 } from './layout.ts'
 import { anyLayout } from './layoutArbitrary.testing.ts'
-import { pageInDirection, type Direction } from './pageMoves.ts'
+import { DRAWER_STRIP_SHARE, pageInDirection, type Direction } from './pageMoves.ts'
 
 const FOCUS = '2026-10-28'
 
@@ -201,5 +203,91 @@ describe('pageInDirection', () => {
         },
       ),
     )
+  })
+})
+
+describe('pageInDirection with drawers', () => {
+  const drawer = (node: LayoutNode, size = 0.3) => ({ node, size, closeOnBlur: false })
+  const DAY_AFTER = { kind: 'day', key: '2026-10-29' } as const
+  const WEEK_AFTER = { kind: 'week', key: '2026-11-02' } as const
+  const both = (main: LayoutNode, drawers: Drawers) =>
+    resolveLayout(layoutOf(main, drawers), FOCUS, ISO_WEEK)
+  const go = (
+    layout: ResolvedLayout,
+    from: { kind: 'day' | 'week'; key: string },
+    to: Direction,
+    openDrawers: readonly Edge[] = [],
+  ) => {
+    const found = pageInDirection(layout, from, to, {}, openDrawers)
+    return found === undefined ? undefined : { kind: found.kind, key: found.key }
+  }
+  const mainRow = row('main', [note('week', 'week', 0), 0.5], [note('day', 'day', 0), 0.5])
+
+  it('reaches a page in a closed left drawer from the leftmost page', () => {
+    const layout = both(mainRow, { left: drawer(note('after', 'day', 1)) })
+    expect(go(layout, WEEK, 'left')).toEqual(DAY_AFTER)
+    expect(go(layout, DAY_AFTER, 'right')).toEqual(WEEK)
+  })
+
+  it('does not reach a closed drawer from a page that is not level with its edge', () => {
+    const layout = both(mainRow, { left: drawer(note('after', 'day', 1)) })
+    expect(go(layout, TODAY, 'left')).toEqual(WEEK)
+    expect(go(layout, WEEK, 'up')).toBeUndefined()
+  })
+
+  it('reaches a page in a closed top or bottom drawer', () => {
+    const layout = both(mainRow, {
+      top: drawer(note('after', 'day', 1)),
+      bottom: drawer(note('later', 'week', 1)),
+    })
+    expect(go(layout, WEEK, 'up')).toEqual(DAY_AFTER)
+    expect(go(layout, TODAY, 'down')).toEqual(WEEK_AFTER)
+  })
+
+  it('reaches a page in an open drawer, and back into the main area', () => {
+    const layout = both(mainRow, { right: drawer(note('after', 'day', 1)) })
+    expect(go(layout, TODAY, 'right', ['right'])).toEqual(DAY_AFTER)
+    expect(go(layout, DAY_AFTER, 'left', ['right'])).toEqual(TODAY)
+  })
+
+  it('gives an open drawer its size, so its page is as wide as the drawer', () => {
+    const layout = both(column('main', [note('week', 'week', 0), 1], [note('day', 'day', 0), 1]), {
+      right: drawer(column('r', [note('a', 'day', 1), 1], [note('b', 'day', 2), 1])),
+    })
+    // Level with the upper half of the right drawer: the week page.
+    expect(go(layout, DAY_AFTER, 'left', ['right'])).toEqual(WEEK)
+  })
+
+  it('places left and right drawers between the top and bottom ones', () => {
+    const layout = both(note('day', 'day', 0), {
+      top: drawer(note('above', 'day', 1)),
+      left: drawer(note('beside', 'week', 1)),
+    })
+    const open: Edge[] = ['top', 'left']
+    // The left drawer's page is below the top drawer, which spans the full width above it.
+    expect(go(layout, WEEK_AFTER, 'up', open)).toEqual(DAY_AFTER)
+    expect(go(layout, DAY_AFTER, 'down', open)).toEqual(TODAY)
+    expect(go(layout, TODAY, 'up', open)).toEqual(DAY_AFTER)
+    expect(go(layout, TODAY, 'left', open)).toEqual(WEEK_AFTER)
+  })
+
+  it('has a closed drawer take a thin strip of the pages area', () => {
+    expect(DRAWER_STRIP_SHARE).toBe(0.02)
+  })
+
+  it('treats a layout without drawers as before', () => {
+    expect(go(both(mainRow, {}), WEEK, 'left')).toBeUndefined()
+    expect(go(both(mainRow, {}), WEEK, 'right')).toEqual(TODAY)
+  })
+
+  it('moves from any page of a drawer layout to a neighbour and back', () => {
+    const layout = both(mainRow, {
+      left: drawer(note('l', 'day', 1)),
+      right: drawer(note('r', 'day', 2)),
+    })
+    for (const open of [[], ['left'], ['right'], ['left', 'right']] as Edge[][]) {
+      expect(go(layout, WEEK, 'left', open)).toEqual(DAY_AFTER)
+      expect(go(layout, TODAY, 'right', open)).toEqual({ kind: 'day', key: '2026-10-30' })
+    }
   })
 })

@@ -81,8 +81,14 @@ export function layoutOf(main: LayoutNode, drawers: Drawers = {}): Layout {
   return { main, drawers }
 }
 
-/** The trees of a layout: the main area, then the drawers in `DRAWER_EDGES` order. */
-export function treesOf(layout: Layout): LayoutNode[] {
+/**
+ * The trees of a layout, resolved or not: the main area, then the drawers in `DRAWER_EDGES`
+ * order.
+ */
+export function treesOf<Node>(layout: {
+  main: Node
+  drawers: Partial<Record<Edge, { node: Node }>>
+}): Node[] {
   return [
     layout.main,
     ...DRAWER_EDGES.flatMap((edge) => {
@@ -255,8 +261,7 @@ export function setNodeSplitSizes(tree: LayoutNode, splitId: string, sizes: numb
 
 /** The selected page of `kind` (offset 0), if the layout shows one, in any area. */
 export function selectedNote(layout: ResolvedLayout, kind: NoteView['kind']): NoteView | undefined {
-  const trees = [layout.main, ...DRAWER_EDGES.flatMap((edge) => layout.drawers[edge]?.node ?? [])]
-  for (const tree of trees) {
+  for (const tree of treesOf(layout)) {
     const found = selectedInNode(tree, kind)
     if (found !== undefined) return found
   }

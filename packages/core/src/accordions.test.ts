@@ -1,6 +1,13 @@
 import fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
-import { openChildId, revealPage, revealWeekStrip, type OpenChildren } from './accordions.ts'
+import {
+  drawerWithPage,
+  drawerWithWeekStrip,
+  openChildId,
+  revealPage,
+  revealWeekStrip,
+  type OpenChildren,
+} from './accordions.ts'
 import { ISO_WEEK } from './calendar.ts'
 import {
   layoutOf,
@@ -161,3 +168,45 @@ function pathsToPages(
     ),
   )
 }
+
+describe('pages in drawers', () => {
+  const strip: LayoutNode = { type: 'panel', id: 'strip', panel: { type: 'weekStrip' } }
+  const withDrawers = resolveLayout(
+    layoutOf(note('today', 'day', 0), {
+      left: {
+        node: stacked('shelf', note('later', 'day', 2), note('next', 'day', 1)),
+        size: 0.3,
+        closeOnBlur: false,
+      },
+      bottom: {
+        node: stacked('tray', note('week', 'week', 0), strip),
+        size: 0.3,
+        closeOnBlur: true,
+      },
+    }),
+    FOCUS,
+    ISO_WEEK,
+  )
+
+  it('opens the accordion around a page in a drawer', () => {
+    expect(revealPage(withDrawers, TOMORROW, { shelf: 'later' })).toEqual({ shelf: 'next' })
+    expect(revealPage(withDrawers, TOMORROW, { shelf: 'next' })).toEqual({ shelf: 'next' })
+  })
+
+  it('opens the accordion around the week strip in a drawer', () => {
+    expect(revealWeekStrip(withDrawers, {})).toEqual({ tray: 'strip' })
+  })
+
+  it('names the drawer holding a page, and none for a page in the main area', () => {
+    expect(drawerWithPage(withDrawers, TOMORROW)).toBe('left')
+    expect(drawerWithPage(withDrawers, WEEK)).toBe('bottom')
+    expect(drawerWithPage(withDrawers, TODAY)).toBeUndefined()
+    expect(drawerWithPage(withDrawers, { kind: 'day', key: '2030-01-01' })).toBeUndefined()
+  })
+
+  it('names the drawer holding the week strip, and none when it is not in one', () => {
+    expect(drawerWithWeekStrip(withDrawers)).toBe('bottom')
+    expect(drawerWithWeekStrip(resolved(note('today', 'day', 0)))).toBeUndefined()
+    expect(drawerWithWeekStrip(resolved(strip))).toBeUndefined()
+  })
+})

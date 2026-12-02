@@ -1,7 +1,7 @@
 import { DEFAULT_FOCUS_MODE, withLayouts, type NoteKind } from '@agendina/contract'
 import {
   activeLayout,
-  DRAWER_EDGES,
+  treesOf,
   addDays,
   allLayouts,
   canAddLayout,
@@ -60,8 +60,7 @@ function accordionChild(
   accordionId: string,
   childId: string,
 ): ResolvedNode | undefined {
-  const trees = [layout.main, ...DRAWER_EDGES.flatMap((edge) => layout.drawers[edge]?.node ?? [])]
-  for (const tree of trees) {
+  for (const tree of treesOf(layout)) {
     const found = accordionChildIn(tree, accordionId, childId)
     if (found !== undefined) return found
   }
