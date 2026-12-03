@@ -156,3 +156,47 @@ describe('routing', () => {
     },
   )
 })
+
+describe('starting without a connection', () => {
+  let server: TestServer
+
+  beforeEach(async () => {
+    server = await startTestServer()
+    await server.signup()
+    server.setOffline(true)
+  })
+
+  afterEach(async () => {
+    await server.close()
+  })
+
+  it('says it is offline when it starts without a connection', async () => {
+    renderApp(server, '/')
+
+    expect(await screen.findByRole('status')).toHaveTextContent(
+      "You're offline. Agendina will open when the connection is back.",
+    )
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument()
+    expect(screen.queryByText('Agendina could not reach its server.')).not.toBeInTheDocument()
+  })
+
+  it('opens by itself when the connection is back', async () => {
+    renderApp(server, '/')
+    await screen.findByRole('status')
+
+    server.setOffline(false)
+    window.dispatchEvent(new Event('online'))
+
+    expect(
+      await screen.findByRole('region', { name: 'Monday, October 26, 2026' }),
+    ).toBeInTheDocument()
+  })
+
+  it('shows no sign-in form while offline', async () => {
+    renderApp(server, '/')
+    await screen.findByRole('status')
+
+    expect(screen.queryByRole('button', { name: 'Sign in' })).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('Password')).not.toBeInTheDocument()
+  })
+})
