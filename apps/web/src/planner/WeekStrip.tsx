@@ -51,13 +51,14 @@ export function WeekStrip({ view, orientation }: Props) {
   /**
    * The week arrows and Today keep the side the user was writing on. Pressed with Enter or Space
    * (a click without a press count), the page is opened but focus stays on the button, to press
-   * it again; unless `closed`, when the button's drawer closed and took it away. On the phone,
-   * where a tap never puts the cursor in a page to tell the side, they keep the page that is open.
+   * it again; unless `closed`, when the button's drawer closed and took it away. The arrows
+   * (`arrow`) keep the page that is open, as a tap never puts the cursor in a page to tell the
+   * side; Today opens the day.
    */
-  const step = (event: { detail: number }, day: DayKey, { closed = false } = {}) => {
+  const step = (event: { detail: number }, day: DayKey, { closed = false, arrow = false } = {}) => {
     focusAfterNavigation(day, undefined, {
       moveFocus: closed || event.detail !== 0,
-      keepOpenPage: phone,
+      keepOpenPage: arrow,
     })
     void navigate(`/day/${day}`)
   }
@@ -78,7 +79,7 @@ export function WeekStrip({ view, orientation }: Props) {
         aria-label="Previous week"
         title="Previous week"
         onClick={(event) => {
-          step(event, addDays(currentDay(), -7))
+          step(event, addDays(currentDay(), -7), { arrow: true })
         }}
       >
         <ChevronLeftIcon />
@@ -127,7 +128,7 @@ export function WeekStrip({ view, orientation }: Props) {
         aria-label="Next week"
         title="Next week"
         onClick={(event) => {
-          step(event, addDays(currentDay(), 7))
+          step(event, addDays(currentDay(), 7), { arrow: true })
         }}
       >
         <ChevronRightIcon />
