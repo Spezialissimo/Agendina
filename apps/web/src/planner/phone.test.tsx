@@ -49,23 +49,92 @@ describe('the phone', () => {
     await screen.findByRole('textbox', { name: MONDAY })
     return view
   }
-  const drawerButton = () => screen.getByRole('button', { name: /top drawer$/ })
   const strip = () => within(screen.getByRole('navigation', { name: 'Week' }))
 
-  it('shows the day page, the week as a bar, and the week strip behind a drawer', async () => {
-    const { user } = await open()
+  it('shows the week strip, the day page, and the week as a bar', async () => {
+    await open()
 
+    expect(strip().getAllByRole('link')).toHaveLength(7)
+    expect(screen.queryByRole('button', { name: /drawer$/ })).not.toBeInTheDocument()
+    expect(screen.getByRole('textbox', { name: MONDAY })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: WEEK })).toHaveAttribute('aria-expanded', 'false')
     expect(screen.queryByRole('textbox', { name: WEEK })).not.toBeInTheDocument()
-    expect(screen.queryByRole('navigation', { name: 'Week' })).not.toBeInTheDocument()
-    expect(drawerButton()).toHaveAttribute('aria-expanded', 'false')
+    // Phone journal keeps its strip as it ships: nothing to drag on a phone.
+    expect(screen.queryByRole('separator')).not.toBeInTheDocument()
+  })
 
-    await user.click(drawerButton())
+  it('keeps the strip to one compact row: the arrows and the days', async () => {
+    await open()
 
-    expect(await screen.findByRole('navigation', { name: 'Week' })).toBeInTheDocument()
+    expect(
+      strip()
+        .getAllByRole('button')
+        .map((b) => b.getAttribute('aria-label')),
+    ).toEqual(['Previous week', 'Next week'])
+    expect(strip().queryByText(WEEK)).not.toBeInTheDocument()
+    expect(strip().queryByText(/Oct 26/)).not.toBeInTheDocument()
+    expect(strip().queryByRole('button', { name: 'Today' })).not.toBeInTheDocument()
+    expect(strip().queryByRole('button', { name: /Choose a day/ })).not.toBeInTheDocument()
+  })
+
+  it('marks today apart from the selected day', async () => {
+    await open()
+
+    tap(strip().getByRole('link', { name: /^Tue 27/ }))
+
+    await screen.findByRole('textbox', { name: TUESDAY })
+    const today = strip().getByRole('link', { name: /^Mon 26/ })
+    const tuesday = strip().getByRole('link', { name: /^Tue 27/ })
+    expect(today).toHaveAttribute('data-today')
+    expect(today).not.toHaveAttribute('aria-current')
+    expect(tuesday).toHaveAttribute('aria-current', 'date')
+    expect(tuesday).not.toHaveAttribute('data-today')
+  })
+
+  it('opens a day picked in the strip without focusing the editor', async () => {
+    const { router } = await open()
+
+    tap(strip().getByRole('link', { name: /^Tue 27/ }))
+
+    expect(await screen.findByRole('textbox', { name: TUESDAY })).toBeInTheDocument()
+    expect(router.state.location.pathname).toBe('/day/2026-10-27')
+    expect(screen.getByRole('navigation', { name: 'Week' })).toBeInTheDocument()
+    await rest()
+    expect(document.activeElement?.closest('.cm-content')).toBeNull()
+  })
+
+  it('keeps the strip while browsing weeks', async () => {
+    const { router } = await open()
+
+    tap(strip().getByRole('button', { name: 'Next week' }))
+
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe('/day/2026-11-02')
+    })
+    expect(strip().getByRole('link', { name: /^Mon 2/ })).toHaveAttribute('aria-current', 'date')
     expect(strip().getAllByRole('link')).toHaveLength(7)
-    // Phone journal is a preset: its drawer keeps the size it ships with.
-    expect(screen.queryByRole('separator', { name: 'Resize top drawer' })).not.toBeInTheDocument()
+  })
+
+  it('reaches Today and Choose a day from the commands', async () => {
+    const { user, router } = await open()
+    const run = async (command: string) => {
+      await user.click(screen.getByRole('button', { name: 'Commands' }))
+      await user.type(screen.getByRole('combobox', { name: 'Search commands' }), command)
+      await user.keyboard('{Enter}')
+    }
+
+    await run('Choose a day')
+    const month = within(await screen.findByRole('dialog', { name: 'October 2026' }))
+    await user.click(month.getByRole('button', { name: /October 29/ }))
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe('/day/2026-10-29')
+    })
+    expect(screen.queryByRole('dialog', { name: 'October 2026' })).not.toBeInTheDocument()
+
+    await run('Today')
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe('/day/2026-10-26')
+    })
   })
 
   it('opens the week from its bar', async () => {
@@ -75,38 +144,6 @@ describe('the phone', () => {
 
     expect(await screen.findByRole('textbox', { name: WEEK })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: MONDAY })).toHaveAttribute('aria-expanded', 'false')
-  })
-
-  it('closes the drawer when a day is picked, without focusing the editor', async () => {
-    const { router } = await open()
-    tap(drawerButton())
-    await screen.findByRole('navigation', { name: 'Week' })
-
-    tap(strip().getByRole('link', { name: /^Tue 27/ }))
-
-    expect(await screen.findByRole('textbox', { name: TUESDAY })).toBeInTheDocument()
-    expect(router.state.location.pathname).toBe('/day/2026-10-27')
-    await waitFor(() => {
-      expect(screen.queryByRole('navigation', { name: 'Week' })).not.toBeInTheDocument()
-    })
-    expect(drawerButton()).toHaveAttribute('aria-expanded', 'false')
-    await rest()
-    expect(document.activeElement?.closest('.cm-content')).toBeNull()
-  })
-
-  it('keeps the drawer open while browsing weeks', async () => {
-    const { router } = await open()
-    tap(drawerButton())
-    await screen.findByRole('navigation', { name: 'Week' })
-
-    tap(strip().getByRole('button', { name: 'Next week' }))
-
-    await waitFor(() => {
-      expect(router.state.location.pathname).toBe('/day/2026-11-02')
-    })
-    await rest()
-    expect(screen.getByRole('navigation', { name: 'Week' })).toBeInTheDocument()
-    expect(drawerButton()).toHaveAttribute('aria-expanded', 'true')
   })
 
   it('has no layouts in Settings and no Edit layout command', async () => {
@@ -130,8 +167,8 @@ describe('the phone', () => {
     await open()
 
     expect(screen.getByRole('button', { name: WEEK })).toHaveAttribute('aria-expanded', 'false')
-    expect(drawerButton()).toHaveAttribute('aria-label', 'Open top drawer')
-    expect(screen.queryByRole('button', { name: 'Open left drawer' })).not.toBeInTheDocument()
+    expect(screen.getByRole('navigation', { name: 'Week' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /drawer$/ })).not.toBeInTheDocument()
     expect(screen.queryByRole('region', { name: 'Calendar' })).not.toBeInTheDocument()
   })
 })

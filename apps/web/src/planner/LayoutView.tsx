@@ -1,5 +1,6 @@
 import type { OpenChildren, ResolvedNode } from '@agendina/core'
 import { Fragment, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { useScreen } from '../app/AppProviders.tsx'
 import { AccordionView } from './AccordionView.tsx'
 import { CalendarPage } from './CalendarPage.tsx'
 import { NotePage } from './NotePage.tsx'
@@ -19,6 +20,8 @@ interface Props {
 }
 
 export function LayoutView({ layout, onResize, open, onOpen, parent }: Props) {
+  // The phone shows its preset as it ships: a splitter there would only get in a finger's way.
+  const resizable = useScreen() !== 'phone'
   if (layout.type === 'panel') {
     const { view } = layout
     if (view.type === 'calendar') return <CalendarPage view={view} />
@@ -41,7 +44,9 @@ export function LayoutView({ layout, onResize, open, onOpen, parent }: Props) {
       <AccordionView accordion={layout} open={open} onOpen={onOpen} renderChild={renderChild} />
     )
   }
-  return <SplitView split={layout} onResize={onResize} renderChild={renderChild} />
+  return (
+    <SplitView split={layout} onResize={onResize} resizable={resizable} renderChild={renderChild} />
+  )
 }
 
 interface SplitProps<Node extends { id: string }> extends Pick<Props, 'onResize'> {

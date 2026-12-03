@@ -65,10 +65,7 @@ test('does not scroll sideways, and nothing is wider than the screen', async ({ 
   expect(await offendersWiderThanScreen(page)).toEqual([])
 })
 
-test('does not put the open week strip past the screen edge, upright and sideways', async ({
-  page,
-}) => {
-  await page.getByRole('button', { name: 'Open top drawer' }).click()
+test('does not put the week strip past the screen edge, upright and sideways', async ({ page }) => {
   await expect(page.getByRole('navigation', { name: 'Week' })).toBeVisible()
   expect(await offendersWiderThanScreen(page)).toEqual([])
 
@@ -109,18 +106,16 @@ test('writes in the day, ticks the week, and changes day from the strip', async 
   await checkbox(page, 'Phone task').tap()
   await savedOnServer(page, `week/${weekKey}`, /- \[x\] Phone task/)
 
-  await page.getByRole('button', { name: 'Open top drawer' }).tap()
   const strip = page.getByRole('navigation', { name: 'Week' })
   await expect(strip).toBeVisible()
-  // On the last day of the week, tomorrow is on the next page of the strip; the arrows keep it open.
+  // On the last day of the week, tomorrow is in the next week of the strip.
   const day = strip.locator(`a[href="/day/${tomorrow}"]`)
   if ((await day.count()) === 0) {
     await page.getByRole('button', { name: 'Next week' }).tap()
-    await expect(strip).toBeVisible()
   }
   await day.tap()
 
-  await expect(strip).toBeHidden()
+  await expect(strip).toBeVisible()
   await expect(page).toHaveURL(new RegExp(`/day/${tomorrow}$`))
   await expect(dayPage(page, tomorrow)).toBeVisible()
   // Not focused means the phone's keyboard stays down. Two frames let a focus that is on its way
@@ -133,35 +128,68 @@ test('writes in the day, ticks the week, and changes day from the strip', async 
   ).toBe(false)
 })
 
-test('shows the whole week strip in the open drawer, upright and sideways', async ({ page }) => {
-  await page.getByRole('button', { name: 'Open top drawer' }).click()
+test('shows the whole week strip without a tap, upright and sideways', async ({ page }) => {
   const strip = page.getByRole('navigation', { name: 'Week' })
-  await expect(strip).toBeVisible()
 
-  async function expectDaysInsideDrawer() {
+  async function expectDaysOnScreen() {
     await expect(page.locator('.planner')).toHaveAttribute('data-screen', 'phone')
-    const drawer = await page.locator('.drawer[data-drawer="top"]').boundingBox()
-    expect(drawer).not.toBeNull()
+    await expect(strip).toBeVisible()
+    const viewport = page.viewportSize()
+    expect(viewport).not.toBeNull()
     const days = strip.locator('.week-day')
     await expect(days).toHaveCount(7)
+    const tops = new Set<number>()
     for (const day of await days.all()) {
       const box = await day.boundingBox()
       expect(box).not.toBeNull()
-      expect(box?.x ?? 0).toBeGreaterThanOrEqual((drawer?.x ?? 0) - 1)
-      expect(box?.y ?? 0).toBeGreaterThanOrEqual((drawer?.y ?? 0) - 1)
-      expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(
-        (drawer?.x ?? 0) + (drawer?.width ?? 0) + 1,
-      )
-      expect((box?.y ?? 0) + (box?.height ?? 0)).toBeLessThanOrEqual(
-        (drawer?.y ?? 0) + (drawer?.height ?? 0) + 1,
-      )
+      expect(box?.x ?? -1).toBeGreaterThanOrEqual(0)
+      expect(box?.y ?? -1).toBeGreaterThanOrEqual(0)
+      expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual((viewport?.width ?? 0) + 1)
+      expect((box?.y ?? 0) + (box?.height ?? 0)).toBeLessThanOrEqual(viewport?.height ?? 0)
+      expect(box?.height ?? 0).toBeGreaterThanOrEqual(44)
+      tops.add(Math.round(box?.y ?? 0))
     }
+    // One row.
+    expect(tops.size).toBe(1)
   }
 
-  await expectDaysInsideDrawer()
+  await expectDaysOnScreen()
   const size = page.viewportSize()
   expect(size).not.toBeNull()
   await page.setViewportSize({ width: size?.height ?? 0, height: size?.width ?? 0 })
-  await expect(strip).toBeVisible()
-  await expectDaysInsideDrawer()
+  await expectDaysOnScreen()
+  // The narrowest phone in common use.
+  await page.setViewportSize({ width: 360, height: 740 })
+  await expectDaysOnScreen()
+  expect(await offendersWiderThanScreen(page)).toEqual([])
+})
+
+test('opens the month from the commands, on the screen, to pick a day', async ({ page }) => {
+  const today = localToday()
+  const nextWeek = addDays(today, 7)
+  await page.getByRole('button', { name: 'Commands' }).tap()
+  await page.getByRole('combobox', { name: 'Search commands' }).fill('Choose a day')
+  await page.keyboard.press('Enter')
+
+  const month = page.locator('.month-calendar[role="dialog"]')
+  await expect(month).toBeVisible()
+  const box = await month.boundingBox()
+  const viewport = page.viewportSize()
+  expect(box?.x ?? -1).toBeGreaterThanOrEqual(0)
+  expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(viewport?.width ?? 0)
+  expect((box?.y ?? 0) + (box?.height ?? 0)).toBeLessThanOrEqual(viewport?.height ?? 0)
+
+  const label = new Intl.DateTimeFormat('en-US', {
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+    timeZone: 'UTC',
+  }).format(new Date(`${nextWeek}T00:00:00Z`))
+  const day = month.getByRole('button', { name: label, exact: true })
+  // Next week may be past the weeks the month shows.
+  if ((await day.count()) === 0) await month.getByRole('button', { name: 'Next month' }).tap()
+  await day.tap()
+
+  await expect(page).toHaveURL(new RegExp(`/day/${nextWeek}$`))
+  await expect(month).toBeHidden()
 })

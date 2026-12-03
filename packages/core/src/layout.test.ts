@@ -264,22 +264,41 @@ describe('PHONE_JOURNAL', () => {
     )
   })
 
-  it('stacks the day above the week in an accordion, with the week strip in a top drawer', () => {
-    expect(PHONE_JOURNAL.main).toMatchObject({
-      type: 'accordion',
-      id: 'phone-pages',
+  it('keeps the week strip above an accordion of the day and the week, with no drawers', () => {
+    expect(PHONE_JOURNAL.drawers).toEqual({})
+    expect(PHONE_JOURNAL.main).toEqual({
+      type: 'split',
+      id: 'phone-journal',
       direction: 'column',
       children: [
-        { size: 0.5, node: { id: 'day', panel: { type: 'note', kind: 'day', offset: 0 } } },
-        { size: 0.5, node: { id: 'week', panel: { type: 'note', kind: 'week', offset: 0 } } },
+        // Only as tall as its content: the pages get the rest.
+        {
+          size: MIN_STRIP_SIZE,
+          node: { type: 'panel', id: 'strip', panel: { type: 'weekStrip' } },
+        },
+        {
+          size: 1 - MIN_STRIP_SIZE,
+          node: {
+            type: 'accordion',
+            id: 'phone-pages',
+            direction: 'column',
+            children: [
+              {
+                size: 0.5,
+                node: { type: 'panel', id: 'day', panel: { type: 'note', kind: 'day', offset: 0 } },
+              },
+              {
+                size: 0.5,
+                node: {
+                  type: 'panel',
+                  id: 'week',
+                  panel: { type: 'note', kind: 'week', offset: 0 },
+                },
+              },
+            ],
+          },
+        },
       ],
-    })
-    expect(PHONE_JOURNAL.drawers).toEqual({
-      top: {
-        node: { type: 'panel', id: 'strip', panel: { type: 'weekStrip' } },
-        size: 0.15,
-        closeOnBlur: true,
-      },
     })
   })
 })

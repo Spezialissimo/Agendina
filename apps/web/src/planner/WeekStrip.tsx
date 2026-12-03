@@ -2,7 +2,7 @@ import { addDays, weekDays, type DayKey, type WeekStripView } from '@agendina/co
 import { useQuery } from '@tanstack/react-query'
 import { useContext, useRef } from 'react'
 import { Link, useNavigate } from 'react-router'
-import { useApi, useLocale, useToday } from '../app/AppProviders.tsx'
+import { useApi, useLocale, useScreen, useToday } from '../app/AppProviders.tsx'
 import { ChevronLeftIcon, ChevronRightIcon } from '../app/icons.tsx'
 import { MonthPicker } from './MonthPicker.tsx'
 import { MonthPopupContext, usePlannerContext } from './PlannerContext.tsx'
@@ -16,7 +16,10 @@ interface Props {
   orientation: 'horizontal' | 'vertical'
 }
 
-/** The week strip panel: the days of the focused week, the week arrows, Today and the month. */
+/**
+ * The week strip panel: the days of the focused week, the week arrows, Today and the month. The
+ * phone keeps it to one row of arrows and days; Today and the month are in its command palette.
+ */
 export function WeekStrip({ view, orientation }: Props) {
   const { focus } = view
   const { weekRule: rule } = usePlannerContext()
@@ -24,6 +27,7 @@ export function WeekStrip({ view, orientation }: Props) {
   const api = useApi()
   const locale = useLocale()
   const today = useToday()
+  const phone = useScreen() === 'phone'
   const navigate = useNavigate()
   const days = weekDays(focus, rule)
   const [first, last] = [days[0] as DayKey, days[6] as DayKey]
@@ -75,10 +79,12 @@ export function WeekStrip({ view, orientation }: Props) {
       >
         <ChevronLeftIcon />
       </button>
-      <div className="week-label">
-        <span className="week-number">{weekTitle(focus, rule)}</span>
-        <span className="week-range">{formatRange(first, last, locale)}</span>
-      </div>
+      {!phone && (
+        <div className="week-label">
+          <span className="week-number">{weekTitle(focus, rule)}</span>
+          <span className="week-range">{formatRange(first, last, locale)}</span>
+        </div>
+      )}
       <ol className="week-days">
         {days.map((day) => {
           const weekday = format(day, locale, { weekday: 'short' })
@@ -122,16 +128,19 @@ export function WeekStrip({ view, orientation }: Props) {
       >
         <ChevronRightIcon />
       </button>
-      <button
-        type="button"
-        className="link"
-        onClick={(event) => {
-          step(event, today, { closed: picked() })
-        }}
-      >
-        Today
-      </button>
+      {!phone && (
+        <button
+          type="button"
+          className="link"
+          onClick={(event) => {
+            step(event, today, { closed: picked() })
+          }}
+        >
+          Today
+        </button>
+      )}
       <MonthPicker
+        button={!phone}
         focus={focus}
         rule={rule}
         onPick={(day) => {
