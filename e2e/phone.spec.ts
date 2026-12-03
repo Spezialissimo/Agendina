@@ -34,13 +34,31 @@ test('opens the template editor over the whole screen', async ({ page }) => {
 
 test('opens the command palette from its button', async ({ page }) => {
   await page.getByRole('button', { name: 'Commands' }).click()
-  await expectFillsScreen(page, page.getByRole('dialog', { name: 'Commands' }))
+  const palette = page.getByRole('dialog', { name: 'Commands' })
+  await expectFillsScreen(page, palette)
+
+  const close = palette.getByRole('button', { name: 'Close' })
+  expect((await close.boundingBox())?.height).toBeGreaterThanOrEqual(44)
+  await close.tap()
+  await expect(palette).toBeHidden()
 })
 
-test('does not scroll sideways', async ({ page }) => {
+test('does not scroll sideways, and nothing is wider than the screen', async ({ page }) => {
   const scrollWidth = await page.evaluate<number>('document.scrollingElement.scrollWidth')
   const innerWidth = page.viewportSize()?.width ?? 0
   expect(scrollWidth).toBeLessThanOrEqual(innerWidth)
+
+  // `overflow-x: hidden` on the page would hide an overflowing strip rather than fix it.
+  const offenders = await page.evaluate<string[]>(`(() => {
+    const out = []
+    for (const el of document.querySelectorAll('.planner *')) {
+      const box = el.getBoundingClientRect()
+      if (box.width > 0 && box.right > window.innerWidth + 1)
+        out.push(el.tagName.toLowerCase() + '.' + String(el.className) + ' right=' + Math.round(box.right))
+    }
+    return out
+  })()`)
+  expect(offenders).toEqual([])
 })
 
 test('gives buttons room for a finger', async ({ page }) => {
