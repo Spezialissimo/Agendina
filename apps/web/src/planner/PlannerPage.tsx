@@ -271,16 +271,28 @@ function Planner({ focus }: { focus: DayKey }) {
     [active, openDrawer],
   )
   const focusAfterNavigation = useCallback(
-    (day: DayKey, side?: NoteKind, { moveFocus = true }: { moveFocus?: boolean } = {}) => {
-      if (layout === undefined || weekRule === undefined) return
+    (
+      day: DayKey,
+      side?: NoteKind,
+      {
+        moveFocus = true,
+        keepOpenPage = false,
+      }: { moveFocus?: boolean; keepOpenPage?: boolean } = {},
+    ) => {
+      if (layout === undefined || weekRule === undefined || active === undefined) return
       const resolved = resolveLayout(layout, day, weekRule)
-      const target = focusTarget(resolved, side ?? pageFocus.side ?? 'day')
+      const preferred = side ?? pageFocus.side ?? 'day'
+      const open = readOpenChildren(active.id)
+      const target =
+        (keepOpenPage
+          ? focusTarget(resolved, preferred, (page) => revealPage(resolved, page, open) === open)
+          : undefined) ?? focusTarget(resolved, preferred)
       if (target === undefined) return
       // Opened even by touch, which leaves the cursor where it is.
       reveal(resolved, target)
       if (moveFocus && pageFocus.mayMoveFocus()) pageFocus.request(target.kind, target.key, day)
     },
-    [pageFocus, layout, weekRule, reveal],
+    [pageFocus, layout, weekRule, active, reveal],
   )
   /**
    * Puts the cursor in the page on that side of the one being written in, or, before any page

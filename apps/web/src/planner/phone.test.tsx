@@ -167,6 +167,58 @@ describe('the phone', () => {
     expect(screen.getByRole('button', { name: MONDAY })).toHaveAttribute('aria-expanded', 'false')
   })
 
+  it.each([
+    ['Next week', '/day/2026-11-02', 'Week 45'],
+    ['Previous week', '/day/2026-10-19', 'Week 43'],
+  ])('keeps the week open when %s changes the week', async (arrow, path, week) => {
+    const { router } = await open()
+    tap(screen.getByRole('button', { name: WEEK }))
+    await screen.findByRole('textbox', { name: WEEK })
+
+    tap(strip().getByRole('button', { name: arrow }))
+
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe(path)
+    })
+    expect(await screen.findByRole('textbox', { name: week })).toBeInTheDocument()
+    expect(screen.getAllByRole('textbox')).toHaveLength(1)
+    expect(screen.getByRole('button', { name: /^Monday/ })).toHaveAttribute(
+      'aria-expanded',
+      'false',
+    )
+  })
+
+  it('opens the day when a day is picked in the strip with the week open', async () => {
+    const { router } = await open()
+    tap(screen.getByRole('button', { name: WEEK }))
+    await screen.findByRole('textbox', { name: WEEK })
+
+    tap(strip().getByRole('link', { name: /^Tue 27/ }))
+
+    expect(await screen.findByRole('textbox', { name: TUESDAY })).toBeInTheDocument()
+    expect(router.state.location.pathname).toBe('/day/2026-10-27')
+    expect(screen.getByRole('button', { name: WEEK })).toHaveAttribute('aria-expanded', 'false')
+  })
+
+  it('opens the day when Today is run after writing in the week', async () => {
+    const { user, router } = await open()
+    tap(strip().getByRole('link', { name: /^Tue 27/ }))
+    await screen.findByRole('textbox', { name: TUESDAY })
+    tap(screen.getByRole('button', { name: WEEK }))
+    const week = await screen.findByRole('textbox', { name: WEEK })
+    tap(week)
+    placeCursor(week, 0)
+    typeInto(week, 'Week note')
+
+    await user.click(screen.getByRole('button', { name: 'Commands' }))
+    await user.type(screen.getByRole('combobox', { name: 'Search commands' }), 'Today')
+    await user.keyboard('{Enter}')
+
+    expect(await screen.findByRole('textbox', { name: MONDAY })).toBeInTheDocument()
+    expect(router.state.location.pathname).toBe('/day/2026-10-26')
+    expect(screen.getByRole('button', { name: WEEK })).toHaveAttribute('aria-expanded', 'false')
+  })
+
   it('has no focus mode in Settings', async () => {
     const { user } = await open()
 

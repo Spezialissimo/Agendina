@@ -51,10 +51,14 @@ export function WeekStrip({ view, orientation }: Props) {
   /**
    * The week arrows and Today keep the side the user was writing on. Pressed with Enter or Space
    * (a click without a press count), the page is opened but focus stays on the button, to press
-   * it again; unless `closed`, when the button's drawer closed and took it away.
+   * it again; unless `closed`, when the button's drawer closed and took it away. On the phone,
+   * where a tap never puts the cursor in a page to tell the side, they keep the page that is open.
    */
   const step = (event: { detail: number }, day: DayKey, { closed = false } = {}) => {
-    focusAfterNavigation(day, undefined, { moveFocus: closed || event.detail !== 0 })
+    focusAfterNavigation(day, undefined, {
+      moveFocus: closed || event.detail !== 0,
+      keepOpenPage: phone,
+    })
     void navigate(`/day/${day}`)
   }
   const currentDay = useCurrentDay(focus)
