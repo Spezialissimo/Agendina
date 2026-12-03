@@ -3,13 +3,18 @@ import { expect, test, type Page } from '@playwright/test'
 import { SettingsResponse } from '@agendina/contract'
 import { enter, enterAs, revealButtons } from './helpers.ts'
 
-// One browser is enough to check the worker; the others share its build. The export also runs in
-// Firefox: Chromium routes /api past the worker, so only elsewhere does the navigation fallback's
-// denylist decide whether it reaches the server.
-const ALSO_IN_FIREFOX = 'lets the export through to the server'
-test.skip(({ browserName }) => browserName === 'webkit', 'checked in Chromium (and Firefox)')
+// One browser is enough to check the worker; the others share its build, except where engines
+// differ. Chromium routes /api past the worker, so elsewhere the export depends on the navigation
+// fallback's denylist, and a save sent as the page closes passes through the worker.
+const EXPORT = 'lets the export through to the server'
+const SAVE_ON_CLOSE = 'saves a change made just as the page closes'
+const ENGINES: Record<string, string[]> = {
+  [EXPORT]: ['chromium', 'firefox'],
+  [SAVE_ON_CLOSE]: ['chromium', 'firefox', 'webkit'],
+}
 test.beforeEach(({ browserName }, testInfo) => {
-  test.skip(browserName === 'firefox' && testInfo.title !== ALSO_IN_FIREFOX, 'checked in Chromium')
+  const engines = ENGINES[testInfo.title] ?? ['chromium']
+  test.skip(!engines.includes(browserName), `checked in ${engines.join(', ')}`)
 })
 
 /** Signs in, then reloads once the service worker is active, so it controls the page. */
@@ -78,7 +83,7 @@ test('keeps no API response in its caches', async ({ page }) => {
   expect(cached.filter((url) => new URL(url).pathname.startsWith('/api/'))).toEqual([])
 })
 
-test(ALSO_IN_FIREFOX, async ({ page }) => {
+test(EXPORT, async ({ page }) => {
   await enterControlled(page)
 
   const res = await page.evaluate<{ status: number; type: string }>(`fetch('/api/export').then(
@@ -102,7 +107,7 @@ test(ALSO_IN_FIREFOX, async ({ page }) => {
   expect(head.subarray(0, 2).toString()).toBe('PK')
 })
 
-test('saves a change made just as the page closes', async ({ page }, testInfo) => {
+test(SAVE_ON_CLOSE, async ({ page }, testInfo) => {
   // Its own account: the week start is account-wide.
   const run = `${String(testInfo.retry)}-${String(testInfo.repeatEachIndex)}`
   await enterControlled(page, `pwa-close-${run}@example.com`)
