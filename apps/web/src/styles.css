@@ -2044,10 +2044,20 @@ button.week-grid-row[aria-current] {
   padding: 0.1rem 0;
 }
 
-/* A tap on the strip shows no flash of colour: the day picked just takes the selected fill. The
-   other buttons keep it, as their only feedback on a press. */
-.planner[data-screen='phone'] .week-strip :is(a, button) {
+/* A tap shows no flash of the browser's colour: a day picked just takes the selected fill, and the
+   bars and icon buttons darken while pressed instead. */
+.planner[data-screen='phone'] {
   -webkit-tap-highlight-color: transparent;
+}
+
+.planner[data-screen='phone'] .accordion-bar:active {
+  background: color-mix(in srgb, var(--chip), var(--ink) 12%);
+  color: var(--ink);
+}
+
+.planner[data-screen='phone'] .icon:active {
+  background: var(--chip);
+  color: var(--ink);
 }
 
 /* Today is quietly underlined, apart from the selected day's fill: both show when they differ. */

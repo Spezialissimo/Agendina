@@ -212,7 +212,7 @@ test('keeps the week open when the arrows change the week', async ({ page }) => 
   await expect(page.locator('[data-page-kind="day"]')).toHaveCount(0)
 })
 
-test('marks today with an underline, and taps a day without a coloured flash', async ({ page }) => {
+test('marks today with an underline, and taps without a coloured flash', async ({ page }) => {
   const strip = page.getByRole('navigation', { name: 'Week' })
   const today = strip.locator('.week-day[data-today]')
   await expect(today).toHaveCSS('box-shadow', 'none')
@@ -221,6 +221,11 @@ test('marks today with an underline, and taps a day without a coloured flash', a
   const other = strip.locator('.week-day:not([data-today])').first()
   // The real guard against the flash: a transient highlight cannot be observed after the tap.
   await expect(other).toHaveCSS('-webkit-tap-highlight-color', 'rgba(0, 0, 0, 0)')
+  for (const button of [
+    page.getByRole('button', { name: /^Week \d/ }),
+    page.getByRole('button', { name: 'Settings' }),
+  ])
+    await expect(button).toHaveCSS('-webkit-tap-highlight-color', 'rgba(0, 0, 0, 0)')
   const selectedFill = await page.evaluate<string>(
     `getComputedStyle(document.querySelector('.week-day[aria-current="date"]')).backgroundColor`,
   )
