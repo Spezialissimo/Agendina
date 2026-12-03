@@ -16,7 +16,9 @@ export function useAuthState() {
 export function AuthGate() {
   const auth = useAuthState()
   // fetch() rejects with a TypeError when there is no connection; server answers are ApiErrors.
-  const offline = auth.isError && auth.error instanceof TypeError
+  // Once the session check has answered, a failed refetch keeps the planner: unmounting the editor
+  // would lose what was typed while offline, as no draft is kept locally.
+  const offline = auth.isError && auth.data === undefined && auth.error instanceof TypeError
   const { refetch } = auth
 
   useEffect(() => {
@@ -30,7 +32,7 @@ export function AuthGate() {
     }
   }, [offline, refetch])
 
-  if (auth.isPending) return <p className="splash">Agendina</p>
+  if (auth.data === undefined && !auth.isError) return <p className="splash">Agendina</p>
   if (offline) {
     return (
       <main className="auth">
@@ -41,7 +43,7 @@ export function AuthGate() {
       </main>
     )
   }
-  if (auth.isError) {
+  if (auth.data === undefined) {
     return (
       <main className="auth">
         <p role="alert">Agendina could not reach its server.</p>
