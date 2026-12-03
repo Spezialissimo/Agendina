@@ -207,7 +207,7 @@ describe.each(testDatabases())('settings on $kind', ({ create }) => {
       presetSizes: { [OPEN_PLANNER_ID]: { pages: [0.6, 0.4] } },
       active: { desktop: 'custom-2', phone: 'custom-1' },
     }
-    const names = (saved: Layouts) => layoutsFor(saved, 'desktop').map((l) => l.name)
+    const desktopNames = (saved: Layouts) => layoutsFor(saved, 'desktop').map((l) => l.name)
 
     it('saves several layouts and the active one per screen', async () => {
       expect((await putSettings({ ...DEFAULT_SETTINGS, layouts })).status).toBe(200)
@@ -254,7 +254,7 @@ describe.each(testDatabases())('settings on $kind', ({ create }) => {
         .execute()
 
       const saved = await getSettings()
-      expect(names(saved.layouts)).toEqual(['Open planner', 'Custom layout 1'])
+      expect(desktopNames(saved.layouts)).toEqual(['Open planner', 'Custom layout 1'])
       expect(activeLayout(saved.layouts, 'desktop').layout).toEqual(layoutOf(dayOnly))
       expect(saved).not.toHaveProperty('layout')
     })

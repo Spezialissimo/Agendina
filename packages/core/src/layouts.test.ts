@@ -56,7 +56,7 @@ const THREE_DAYS = layoutOf(
 )
 
 /** Names in the order the layout list shows them. */
-const names = (layouts: Layouts) => layoutsFor(layouts, 'desktop').map((l) => l.name)
+const desktopNames = (layouts: Layouts) => layoutsFor(layouts, 'desktop').map((l) => l.name)
 
 /** Saves `tree` as a new layout and returns the result with the new layout's id. */
 const create = (layouts: Layouts, tree: Layout) => {
@@ -133,7 +133,7 @@ describe('presets', () => {
       screen: 'desktop',
     })
 
-    expect(names(layouts)).toEqual(['Open planner', 'Custom layout 1'])
+    expect(desktopNames(layouts)).toEqual(['Open planner', 'Custom layout 1'])
     expect(activeLayout(layouts, 'desktop')).toMatchObject({
       name: 'Custom layout 1',
       preset: false,
@@ -151,7 +151,7 @@ describe('presets', () => {
       screen: 'desktop',
     })
 
-    expect(names(saved)).toEqual(['Open planner', 'Custom layout 1'])
+    expect(desktopNames(saved)).toEqual(['Open planner', 'Custom layout 1'])
     expect(activeLayout(saved, 'desktop').layout).toEqual(activeLayout(resized, 'desktop').layout)
   })
 })
@@ -161,7 +161,11 @@ describe('custom layouts', () => {
     const first = create(DEFAULT_LAYOUTS, DAY_ONLY)
     const second = create(first.layouts, TWO_DAYS)
 
-    expect(names(second.layouts)).toEqual(['Open planner', 'Custom layout 1', 'Custom layout 2'])
+    expect(desktopNames(second.layouts)).toEqual([
+      'Open planner',
+      'Custom layout 1',
+      'Custom layout 2',
+    ])
     expect(first.id).not.toBe(second.id)
     expect(activeLayout(second.layouts, 'desktop').id).toBe(second.id)
   })
@@ -171,13 +175,13 @@ describe('custom layouts', () => {
     const two = create(one.layouts, TWO_DAYS)
     const withoutFirst = create(deleteLayout(two.layouts, one.id), DAY_ONLY)
 
-    expect(names(withoutFirst.layouts)).toEqual([
+    expect(desktopNames(withoutFirst.layouts)).toEqual([
       'Open planner',
       'Custom layout 2',
       'Custom layout 3',
     ])
     const renamed = renameLayout(deleteLayout(two.layouts, one.id), two.id, 'Mornings')
-    expect(names(create(renamed, DAY_ONLY).layouts)).toEqual([
+    expect(desktopNames(create(renamed, DAY_ONLY).layouts)).toEqual([
       'Open planner',
       'Mornings',
       'Custom layout 1',
@@ -200,7 +204,7 @@ describe('custom layouts', () => {
       screen: 'desktop',
     })
 
-    expect(names(edited)).toEqual(['Open planner', 'Mornings'])
+    expect(desktopNames(edited)).toEqual(['Open planner', 'Mornings'])
     expect(activeLayout(edited, 'desktop')).toMatchObject({ id, layout: TWO_DAYS })
   })
 
@@ -208,22 +212,21 @@ describe('custom layouts', () => {
     const { layouts, id } = create(DEFAULT_LAYOUTS, DAY_ONLY)
     const edit = { layout: TWO_DAYS, screen: 'desktop' as const }
 
-    expect(names(saveEditedLayout(layouts, { ...edit, editing: id, name: ' Mornings ' }))).toEqual([
-      'Open planner',
-      'Mornings',
-    ])
     expect(
-      names(saveEditedLayout(layouts, { ...edit, editing: OPEN_PLANNER_ID, name: 'Evenings' })),
+      desktopNames(saveEditedLayout(layouts, { ...edit, editing: id, name: ' Mornings ' })),
+    ).toEqual(['Open planner', 'Mornings'])
+    expect(
+      desktopNames(
+        saveEditedLayout(layouts, { ...edit, editing: OPEN_PLANNER_ID, name: 'Evenings' }),
+      ),
     ).toEqual(['Open planner', 'Custom layout 1', 'Evenings'])
     // A blank name keeps the one the layout has, or would get.
-    expect(names(saveEditedLayout(layouts, { ...edit, editing: id, name: '  ' }))).toEqual(
-      names(layouts),
+    expect(desktopNames(saveEditedLayout(layouts, { ...edit, editing: id, name: '  ' }))).toEqual(
+      desktopNames(layouts),
     )
-    expect(names(saveEditedLayout(layouts, { ...edit, editing: undefined, name: '' }))).toEqual([
-      'Open planner',
-      'Custom layout 1',
-      'Custom layout 2',
-    ])
+    expect(
+      desktopNames(saveEditedLayout(layouts, { ...edit, editing: undefined, name: '' })),
+    ).toEqual(['Open planner', 'Custom layout 1', 'Custom layout 2'])
   })
 
   it('suggest the name a new layout would get', () => {
@@ -244,7 +247,7 @@ describe('custom layouts', () => {
   it('are renamed, trimmed, and keep their name when the new one is blank', () => {
     const { layouts, id } = create(DEFAULT_LAYOUTS, DAY_ONLY)
 
-    expect(names(renameLayout(layouts, id, '  Mornings '))).toContain('Mornings')
+    expect(desktopNames(renameLayout(layouts, id, '  Mornings '))).toContain('Mornings')
     expect(renameLayout(layouts, id, '   ')).toEqual(layouts)
   })
 
@@ -252,8 +255,11 @@ describe('custom layouts', () => {
     const { layouts, id } = create(DEFAULT_LAYOUTS, DAY_ONLY)
     const deleted = deleteLayout(layouts, id)
 
-    expect(names(deleted)).toEqual(['Open planner'])
+    expect(desktopNames(deleted)).toEqual(['Open planner'])
     expect(activeLayout(deleted, 'desktop').id).toBe(OPEN_PLANNER_ID)
+    // Settings stored by an older release can have the phone on a custom layout.
+    const phoneOnIt = { ...layouts, active: { ...layouts.active, phone: id } }
+    expect(deleteLayout(phoneOnIt, id).active.phone).toBe(OPEN_PLANNER_ID)
   })
 
   it('leave the active layout alone when another one is deleted', () => {
@@ -289,14 +295,14 @@ describe('a single layout saved by the previous release', () => {
     const resized = setSplitSizes(OPEN_PLANNER, 'pages', [0.3, 0.7])
     const layouts = adoptLegacyLayout(DEFAULT_LAYOUTS, resized.main)
 
-    expect(names(layouts)).toEqual(['Open planner'])
+    expect(desktopNames(layouts)).toEqual(['Open planner'])
     expect(activeLayout(layouts, 'desktop').layout).toEqual(resized)
   })
 
   it('becomes "Custom layout 1", active on the desktop, when it was edited', () => {
     const layouts = adoptLegacyLayout(DEFAULT_LAYOUTS, DAY_ONLY.main)
 
-    expect(names(layouts)).toEqual(['Open planner', 'Custom layout 1'])
+    expect(desktopNames(layouts)).toEqual(['Open planner', 'Custom layout 1'])
     expect(activeLayout(layouts, 'desktop').layout).toEqual(DAY_ONLY)
     expect(activeLayout(layouts, 'phone').id).toBe(PHONE_JOURNAL_ID)
   })
@@ -306,7 +312,7 @@ describe('a single layout saved by the previous release', () => {
 
     const layouts = adoptLegacyLayout(DEFAULT_LAYOUTS, folded.main)
 
-    expect(names(layouts)).toEqual(['Open planner', 'Custom layout 1'])
+    expect(desktopNames(layouts)).toEqual(['Open planner', 'Custom layout 1'])
     expect(activeLayout(layouts, 'desktop').layout).toEqual(folded)
   })
 
@@ -324,7 +330,7 @@ describe('a single layout saved by the previous release', () => {
       const resized = setSplitSizes(TWO_DAYS, 'days', [0.7, 0.3])
       const adopted = adoptLegacyLayout(layouts, resized.main)
 
-      expect(names(adopted)).toEqual(names(layouts))
+      expect(desktopNames(adopted)).toEqual(desktopNames(layouts))
       expect(activeLayout(adopted, 'desktop')).toMatchObject({ id, layout: resized })
     })
 
@@ -334,7 +340,7 @@ describe('a single layout saved by the previous release', () => {
         setSplitSizes(OPEN_PLANNER, 'pages', [0.6, 0.4]).main,
       )
 
-      expect(names(adopted)).toEqual(names(layouts))
+      expect(desktopNames(adopted)).toEqual(desktopNames(layouts))
       expect(activeLayout(adopted, 'desktop').layout).toEqual(
         setSplitSizes(OPEN_PLANNER, 'pages', [0.6, 0.4]),
       )
@@ -346,7 +352,7 @@ describe('a single layout saved by the previous release', () => {
         THREE_DAYS.main,
       )
 
-      expect(names(adopted)).toEqual([...names(layouts), 'Custom layout 3'])
+      expect(desktopNames(adopted)).toEqual([...desktopNames(layouts), 'Custom layout 3'])
       expect(activeLayout(adopted, 'desktop').layout).toEqual(THREE_DAYS)
     })
 
@@ -361,7 +367,7 @@ describe('a single layout saved by the previous release', () => {
 
       const adopted = adoptLegacyLayout(dayOnlyActive, resized.main)
 
-      expect(names(adopted)).toEqual(names(layouts))
+      expect(desktopNames(adopted)).toEqual(desktopNames(layouts))
       expect(activeLayout(adopted, 'desktop').layout).toEqual(DAY_ONLY)
       expect(allLayouts(adopted).find((l) => l.id === id)?.layout).toEqual(resized)
     })
@@ -369,7 +375,7 @@ describe('a single layout saved by the previous release', () => {
     it('becomes a new custom layout when it was edited, keeping the active one as it is', () => {
       const adopted = adoptLegacyLayout(layouts, THREE_DAYS.main)
 
-      expect(names(adopted)).toEqual([...names(layouts), 'Custom layout 3'])
+      expect(desktopNames(adopted)).toEqual([...desktopNames(layouts), 'Custom layout 3'])
       expect(allLayouts(adopted).find((l) => l.id === id)?.layout).toEqual(TWO_DAYS)
       expect(activeLayout(adopted, 'desktop').layout).toEqual(THREE_DAYS)
     })
@@ -512,7 +518,7 @@ describe('layouts with drawers', () => {
 
     const adopted = adoptLegacyLayout(layouts, note('m', 'day', 0))
 
-    expect(names(adopted)).toEqual(['Open planner', 'Custom layout 1', 'Custom layout 2'])
+    expect(desktopNames(adopted)).toEqual(['Open planner', 'Custom layout 1', 'Custom layout 2'])
   })
 })
 

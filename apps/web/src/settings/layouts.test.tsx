@@ -53,7 +53,8 @@ describe('named layouts', () => {
   }
 
   const savedLayouts = async () => (await api.settings()).layouts
-  const savedNames = async () => layoutsFor(await savedLayouts(), 'desktop').map((l) => l.name)
+  const savedDesktopNames = async () =>
+    layoutsFor(await savedLayouts(), 'desktop').map((l) => l.name)
   const savedActive = async () => activeLayout(await savedLayouts(), 'desktop').name
 
   const start = async () => {
@@ -148,7 +149,11 @@ describe('named layouts', () => {
       expect(listed()).toEqual(['Open planner', 'Custom layout 1', 'Custom layout 2'])
       expect(chosen()).toBe('Custom layout 2')
       await waitFor(async () => {
-        expect(await savedNames()).toEqual(['Open planner', 'Custom layout 1', 'Custom layout 2'])
+        expect(await savedDesktopNames()).toEqual([
+          'Open planner',
+          'Custom layout 1',
+          'Custom layout 2',
+        ])
       })
       expect(await savedActive()).toBe('Custom layout 2')
     })
@@ -190,7 +195,7 @@ describe('named layouts', () => {
       await waitFor(async () => {
         expect(await savedActive()).toBe('Custom layout 1')
       })
-      expect(await savedNames()).toEqual(['Open planner', 'Custom layout 1'])
+      expect(await savedDesktopNames()).toEqual(['Open planner', 'Custom layout 1'])
     })
 
     it('are renamed in the layout editor', async () => {
@@ -207,7 +212,7 @@ describe('named layouts', () => {
       await openSettings(user)
       expect(listed()).toEqual(['Open planner', 'Mornings'])
       await waitFor(async () => {
-        expect(await savedNames()).toEqual(['Open planner', 'Mornings'])
+        expect(await savedDesktopNames()).toEqual(['Open planner', 'Mornings'])
       })
     })
 
@@ -251,7 +256,7 @@ describe('named layouts', () => {
       expect(chosen()).toBe('Custom layout 1')
       // Longer than the delay settings are saved after.
       await new Promise((resolve) => setTimeout(resolve, 600))
-      expect(await savedNames()).toEqual(['Open planner', 'Custom layout 1'])
+      expect(await savedDesktopNames()).toEqual(['Open planner', 'Custom layout 1'])
     })
 
     it('are deleted; deleting the one on show goes back to Open planner', async () => {
@@ -267,7 +272,7 @@ describe('named layouts', () => {
       await closeSettings(user)
       expect(weekPage()).toBeInTheDocument()
       await waitFor(async () => {
-        expect(await savedNames()).toEqual(['Open planner'])
+        expect(await savedDesktopNames()).toEqual(['Open planner'])
       })
     })
   })
