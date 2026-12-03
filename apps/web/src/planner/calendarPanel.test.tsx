@@ -1,4 +1,4 @@
-import type { Layout } from '@agendina/core'
+import type { LayoutNode } from '@agendina/core'
 import { screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { Api } from '../api/client.ts'
@@ -6,7 +6,7 @@ import { renderApp } from '../test/render.tsx'
 import { settingsWithLayout } from '../test/settings.ts'
 import { startTestServer, type TestServer } from '../test/server.ts'
 
-const CALENDAR_AND_DAY: Layout = {
+const CALENDAR_AND_DAY: LayoutNode = {
   type: 'split',
   id: 'pages',
   direction: 'row',

@@ -582,10 +582,12 @@ button.week-grid-row[aria-current] {
   writing-mode: vertical-rl;
 }
 
-/* Opening a child from its bar (slide.ts): each bar and page slides to its new place and size,
-   its picture cut to that size rather than squeezed, while the rest of the screen stays still. */
-.accordion > * {
-  view-transition-class: accordion-slot;
+/* Opening an accordion child from its bar or a drawer from its button (slide.ts): each bar,
+   page, drawer and the main area slides to its new place and size, its picture cut to that size
+   rather than squeezed, while the rest of the screen stays still. */
+.accordion > *,
+.drawer-frame > * {
+  view-transition-class: layout-slot;
 }
 
 ::view-transition-old(root),
@@ -593,14 +595,14 @@ button.week-grid-row[aria-current] {
   animation: none;
 }
 
-::view-transition-group(*.accordion-slot) {
+::view-transition-group(*.layout-slot) {
   overflow: clip;
   animation-duration: 240ms;
   animation-timing-function: cubic-bezier(0.2, 0, 0, 1);
 }
 
-::view-transition-old(*.accordion-slot),
-::view-transition-new(*.accordion-slot) {
+::view-transition-old(*.layout-slot),
+::view-transition-new(*.layout-slot) {
   width: 100%;
   height: 100%;
   object-fit: none;
@@ -608,9 +610,200 @@ button.week-grid-row[aria-current] {
   animation-duration: 240ms;
 }
 
+/* While a drawer slides (data-sliding, slide.ts), the main area shows only its new picture, still,
+   pinned to the side away from the drawer: the drawer uncovers or covers it as it moves, rather
+   than its old and new pictures crossing. */
+:root[data-sliding]::view-transition-old(drawer-main) {
+  display: none;
+}
+
+:root[data-sliding]::view-transition-new(drawer-main) {
+  animation: none;
+}
+
+:root[data-sliding='left']::view-transition-new(drawer-main) {
+  object-position: right top;
+}
+
+:root[data-sliding='top']::view-transition-new(drawer-main) {
+  object-position: left bottom;
+}
+
 .accordion-bar:hover,
 .accordion-bar:focus-visible {
   color: var(--ink);
+}
+
+/* Drawers: the main area in the middle; top and bottom drawers across the whole width, left and
+   right ones between them. An open drawer pushes the main area aside (its share is set inline). */
+.drawer-frame {
+  display: grid;
+  flex: 1;
+  grid-template-areas:
+    'top top top'
+    'left main right'
+    'bottom bottom bottom';
+  min-width: 0;
+  min-height: 0;
+}
+
+.drawer-main {
+  display: flex;
+  grid-area: main;
+  min-width: 0;
+  min-height: 0;
+}
+
+/* A drawer's pages, its button, then its separator, from its edge inwards. */
+.drawer {
+  display: flex;
+  gap: 0.25rem;
+  min-width: 0;
+  min-height: 0;
+}
+
+/* A pop-up stays above the pages around the drawer or main area it comes from. */
+.drawer-frame > :has([role='dialog']) {
+  z-index: 1;
+}
+
+.drawer[data-drawer='top'] {
+  grid-area: top;
+  flex-direction: column;
+}
+
+.drawer[data-drawer='left'] {
+  grid-area: left;
+}
+
+.drawer[data-drawer='right'] {
+  grid-area: right;
+  flex-direction: row-reverse;
+}
+
+.drawer[data-drawer='bottom'] {
+  grid-area: bottom;
+  flex-direction: column-reverse;
+}
+
+/* Closed, the strip keeps the same distance from the main area as an open drawer's separator. */
+.drawer[data-drawer='top']:not([data-open]) {
+  margin-bottom: 1rem;
+}
+
+.drawer[data-drawer='left']:not([data-open]) {
+  margin-right: 1rem;
+}
+
+.drawer[data-drawer='right']:not([data-open]) {
+  margin-left: 1rem;
+}
+
+.drawer[data-drawer='bottom']:not([data-open]) {
+  margin-top: 1rem;
+}
+
+.drawer-pages {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+
+/* A drawer's button is a hairline along its edge, like the edge of a sheet, so it does not draw
+   the eye; hovered or focused, its whole width is tinted and the » shows. */
+.drawer-button {
+  display: flex;
+  flex: none;
+  position: relative;
+  align-items: center;
+  justify-content: center;
+  width: 0.875rem;
+  padding: 0;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--ink-soft);
+  font: inherit;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+
+.drawer-button::before {
+  content: '';
+  position: absolute;
+  inset: 0 calc(50% - 0.5px);
+  background: var(--rule);
+  transition: background 0.15s;
+}
+
+.drawer[data-drawer='top'] > .drawer-button,
+.drawer[data-drawer='bottom'] > .drawer-button {
+  width: auto;
+  height: 0.875rem;
+}
+
+.drawer[data-drawer='top'] > .drawer-button::before,
+.drawer[data-drawer='bottom'] > .drawer-button::before {
+  inset: calc(50% - 0.5px) 0;
+}
+
+.drawer-button:hover,
+.drawer-button:focus-visible {
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+  color: var(--ink);
+}
+
+.drawer-button:hover::before,
+.drawer-button:focus-visible::before {
+  background: transparent;
+}
+
+/* Without hover (touch screens) the line is a little stronger, so the drawer can be found. */
+@media (hover: none) {
+  .drawer-button::before {
+    background: var(--ink-soft);
+    opacity: 0.4;
+  }
+}
+
+/* » points inwards on a closed drawer, outwards on an open one. */
+.drawer-glyph {
+  position: relative;
+  display: inline-block;
+  line-height: 1;
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+
+.drawer-button:hover .drawer-glyph,
+.drawer-button:focus-visible .drawer-glyph {
+  opacity: 1;
+}
+
+.drawer[data-drawer='left'][data-open] .drawer-glyph,
+.drawer[data-drawer='right']:not([data-open]) .drawer-glyph {
+  rotate: 180deg;
+}
+
+.drawer[data-drawer='top']:not([data-open]) .drawer-glyph,
+.drawer[data-drawer='bottom'][data-open] .drawer-glyph {
+  rotate: 90deg;
+}
+
+.drawer[data-drawer='top'][data-open] .drawer-glyph,
+.drawer[data-drawer='bottom']:not([data-open]) .drawer-glyph {
+  rotate: -90deg;
+}
+
+.drawer[data-drawer='top'] > .separator,
+.drawer[data-drawer='bottom'] > .separator {
+  cursor: row-resize;
+}
+
+.drawer[data-drawer='top'] > .separator::after,
+.drawer[data-drawer='bottom'] > .separator::after {
+  inset: calc(50% - 1px) 0;
 }
 
 .topbar-actions[hidden] {
@@ -665,6 +858,51 @@ button.week-grid-row[aria-current] {
   gap: 0.5rem;
   font-size: 0.8rem;
   color: var(--ink-soft);
+}
+
+/* In the layout editor, an edge without a drawer keeps only a narrow strip for its button. */
+.layout-editor-frame > .drawer[data-drawer='top']:not([data-open]) {
+  margin-bottom: 0.5rem;
+}
+
+.layout-editor-frame > .drawer[data-drawer='left']:not([data-open]) {
+  margin-right: 0.5rem;
+}
+
+.layout-editor-frame > .drawer[data-drawer='right']:not([data-open]) {
+  margin-left: 0.5rem;
+}
+
+.layout-editor-frame > .drawer[data-drawer='bottom']:not([data-open]) {
+  margin-top: 0.5rem;
+}
+
+/* A drawer in the layout editor: always open, its controls above its pages. */
+.layout-drawer {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  min-width: 0;
+  min-height: 0;
+  padding: 0.5rem;
+  border: 1px dashed var(--ink-soft);
+  border-radius: var(--radius);
+}
+
+.layout-drawer-bar {
+  flex-wrap: wrap;
+}
+
+.layout-drawer-bar label {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.layout-drawer-title {
+  color: var(--ink);
+  font-weight: 600;
 }
 
 .layout-panel {
@@ -1288,8 +1526,57 @@ button.week-grid-row[aria-current] {
 }
 
 .layout-preview {
-  display: flex;
+  /* The main area and the drawers around it, as on the planner (.drawer-frame). */
+  display: grid;
+  grid-template-areas:
+    'top top top'
+    'left main right'
+    'bottom bottom bottom';
   aspect-ratio: 16 / 10;
+}
+
+.layout-preview-main,
+.layout-preview-drawer {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+}
+
+.layout-preview-main {
+  grid-area: main;
+}
+
+/* A drawer is drawn open, set apart from the main area by a dashed line on its inner side. */
+.layout-preview-drawer {
+  border: 0 dashed var(--ink-soft);
+}
+
+.layout-preview-drawer[data-drawer='top'] {
+  grid-area: top;
+  margin-bottom: 3px;
+  padding-bottom: 2px;
+  border-bottom-width: 1px;
+}
+
+.layout-preview-drawer[data-drawer='left'] {
+  grid-area: left;
+  margin-right: 3px;
+  padding-right: 2px;
+  border-right-width: 1px;
+}
+
+.layout-preview-drawer[data-drawer='right'] {
+  grid-area: right;
+  margin-left: 3px;
+  padding-left: 2px;
+  border-left-width: 1px;
+}
+
+.layout-preview-drawer[data-drawer='bottom'] {
+  grid-area: bottom;
+  margin-top: 3px;
+  padding-top: 2px;
+  border-top-width: 1px;
 }
 
 .layout-preview-split {

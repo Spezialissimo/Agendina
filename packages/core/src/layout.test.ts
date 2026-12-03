@@ -1,24 +1,32 @@
 import fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
 import { ISO_WEEK, US_WEEK, isDayKey } from './calendar.ts'
+import * as frame from './layout.ts'
 import {
   MIN_PANE_SIZE,
   MIN_STRIP_SIZE,
-  OPEN_PLANNER,
-  selectedNote,
-  resolveLayout,
-  setSplitSizes,
-  type Layout,
-  type ResolvedLayout,
+  OPEN_PLANNER as OPEN_PLANNER_LAYOUT,
+  layoutOf,
+  resolveNode as resolveLayout,
+  type LayoutNode,
+  type ResolvedNode,
 } from './layout.ts'
 
-const note = (id: string, kind: 'day' | 'week', offset: number): Layout => ({
+// Most of these tests describe one tree of pages (the main area), so the functions that take a
+// whole layout are used here on trees: each wraps the tree in a layout without drawers.
+const OPEN_PLANNER = OPEN_PLANNER_LAYOUT.main
+const setSplitSizes = (tree: LayoutNode, splitId: string, sizes: number[]) =>
+  frame.setSplitSizes(layoutOf(tree), splitId, sizes).main
+const selectedNote = (node: ResolvedNode, kind: 'day' | 'week') =>
+  frame.selectedNote({ main: node, drawers: {} }, kind)
+
+const note = (id: string, kind: 'day' | 'week', offset: number): LayoutNode => ({
   type: 'panel',
   id,
   panel: { type: 'note', kind, offset },
 })
 
-const row = (id: string, ...children: [Layout, number][]): Layout => ({
+const row = (id: string, ...children: [LayoutNode, number][]): LayoutNode => ({
   type: 'split',
   id,
   direction: 'row',
@@ -28,9 +36,9 @@ const row = (id: string, ...children: [Layout, number][]): Layout => ({
 /** Open planner before the week strip became a panel: the week page, then the day page. */
 const WEEK_AND_DAY = row('pages', [note('week', 'week', 0), 0.45], [note('day', 'day', 0), 0.55])
 
-const strip = (id: string): Layout => ({ type: 'panel', id, panel: { type: 'weekStrip' } })
+const strip = (id: string): LayoutNode => ({ type: 'panel', id, panel: { type: 'weekStrip' } })
 
-const accordion = (id: string, ...children: [Layout, number][]): Layout => ({
+const accordion = (id: string, ...children: [LayoutNode, number][]): LayoutNode => ({
   type: 'accordion',
   id,
   direction: 'column',
@@ -72,7 +80,7 @@ describe('OPEN_PLANNER', () => {
           },
         },
       ],
-    } satisfies ResolvedLayout)
+    } satisfies ResolvedNode)
   })
 })
 
@@ -97,7 +105,7 @@ describe('resolveLayout', () => {
   })
 
   it('gives the week strip the focused day, to show its week', () => {
-    const layout: Layout = {
+    const layout: LayoutNode = {
       type: 'split',
       id: 'c',
       direction: 'column',
@@ -167,7 +175,7 @@ describe('resolveLayout', () => {
   })
 
   it('resolves nested splits and keeps their structure', () => {
-    const layout: Layout = row('outer', [
+    const layout: LayoutNode = row('outer', [
       {
         type: 'split',
         id: 'inner',
@@ -291,7 +299,7 @@ describe('setSplitSizes', () => {
         (sizes) => {
           const layout = row(
             'r',
-            ...sizes.map((_, i): [Layout, number] => [note(`p${i}`, 'day', i), 1]),
+            ...sizes.map((_, i): [LayoutNode, number] => [note(`p${i}`, 'day', i), 1]),
           )
 
           const updated = setSplitSizes(layout, 'r', sizes)
@@ -309,9 +317,9 @@ describe('setSplitSizes', () => {
   it('keeps the requested sizes of a split of more pages than the minimums fit', () => {
     const seven = row(
       'r',
-      ...[0, 1, 2, 3, 4, 5, 6].map((i): [Layout, number] => [note(`p${i}`, 'day', i), 1]),
+      ...[0, 1, 2, 3, 4, 5, 6].map((i): [LayoutNode, number] => [note(`p${i}`, 'day', i), 1]),
     )
-    const sizesOf = (layout: Layout) =>
+    const sizesOf = (layout: LayoutNode) =>
       layout.type === 'split' ? layout.children.map((c) => c.size) : []
 
     const resized = sizesOf(setSplitSizes(seven, 'r', [4, 1, 1, 1, 1, 1, 1]))
@@ -341,7 +349,7 @@ describe('setSplitSizes', () => {
         (panes) => {
           const layout = row(
             'r',
-            ...panes.map(({ strip: isStrip }, i): [Layout, number] => [
+            ...panes.map(({ strip: isStrip }, i): [LayoutNode, number] => [
               isStrip ? strip(`s${i}`) : note(`p${i}`, 'day', i),
               1,
             ]),
@@ -404,7 +412,7 @@ describe('setSplitSizes', () => {
   })
 
   it('lets a week strip be smaller than a page, as its content keeps it readable', () => {
-    const layout: Layout = {
+    const layout: LayoutNode = {
       type: 'split',
       id: 'c',
       direction: 'column',
@@ -424,7 +432,7 @@ describe('setSplitSizes', () => {
   })
 
   it('resizes a week strip like a page, lying across or standing beside pages', () => {
-    const across: Layout = {
+    const across: LayoutNode = {
       type: 'split',
       id: 'c',
       direction: 'column',
@@ -466,5 +474,53 @@ describe('selectedNote', () => {
     )
     expect(selectedNote(layout, 'day')).toBeUndefined()
     expect(selectedNote(layout, 'week')).toBeUndefined()
+  })
+})
+
+describe('a layout with drawers', () => {
+  const drawer = (node: LayoutNode, size = 0.3) => ({ node, size, closeOnBlur: true })
+  const withDrawers = layoutOf(note('main', 'day', 0), {
+    bottom: drawer(row('b', [note('bw', 'week', 0), 1], [note('bd', 'day', 1), 1])),
+    left: drawer(note('l', 'day', -1), 0.2),
+  })
+
+  it('lists the main area, then the drawers top, left, right, bottom', () => {
+    const all = layoutOf(note('m', 'day', 0), {
+      bottom: drawer(note('b', 'day', 1)),
+      right: drawer(note('r', 'day', 2)),
+      left: drawer(note('l', 'day', 3)),
+      top: drawer(note('t', 'day', 4)),
+    })
+
+    expect(frame.treesOf(all).map((tree) => tree.id)).toEqual(['m', 't', 'l', 'r', 'b'])
+  })
+
+  it('resolves every area, keeping each drawer size and close setting', () => {
+    const resolved = frame.resolveLayout(withDrawers, '2026-10-24', ISO_WEEK)
+
+    expect(resolved.main).toMatchObject({ id: 'main', view: { key: '2026-10-24' } })
+    expect(resolved.drawers.left).toMatchObject({
+      size: 0.2,
+      closeOnBlur: true,
+      node: { id: 'l', view: { key: '2026-10-23' } },
+    })
+    expect(resolved.drawers.bottom?.node).toMatchObject({ type: 'split', id: 'b' })
+    expect(resolved.drawers.top).toBeUndefined()
+  })
+
+  it('resizes a split inside a drawer', () => {
+    const resized = frame.setSplitSizes(withDrawers, 'b', [3, 1])
+
+    expect(resized.drawers.bottom?.node).toMatchObject({
+      children: [{ size: 0.75 }, { size: 0.25 }],
+    })
+    expect(resized.main).toEqual(withDrawers.main)
+  })
+
+  it('finds the selected page in a drawer when the main area has none', () => {
+    const layout = layoutOf(note('m', 'day', 1), { left: drawer(note('w', 'week', 0)) })
+    const resolved = frame.resolveLayout(layout, '2026-10-28', ISO_WEEK)
+
+    expect(frame.selectedNote(resolved, 'week')).toMatchObject({ key: '2026-10-26' })
   })
 })

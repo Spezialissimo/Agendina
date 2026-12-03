@@ -1,4 +1,4 @@
-import type { Layout } from '@agendina/core'
+import type { LayoutNode } from '@agendina/core'
 import { screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { Api } from '../api/client.ts'
@@ -96,7 +96,7 @@ describe('new pages start from the template', () => {
   })
 
   it('shows the template on neighbour pages too', async () => {
-    const layout: Layout = {
+    const layout: LayoutNode = {
       type: 'split',
       id: 'pages',
       direction: 'row',

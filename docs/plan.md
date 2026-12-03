@@ -146,7 +146,8 @@ Acceptance criteria (decided 2026-11-10):
 Done (branch `feat/named-layouts`): named layouts (ADR 0005, `packages/core/src/layouts.ts`):
 layout cards in Settings with a miniature of each (choose, Edit, Delete with confirmation, New
 layout; presets offer "Duplicate and edit"), the name edited in the layout editor, Open planner
-as the only preset. Next: a release later, drop the single `layout` setting.
+as the only preset. Done with drawers: the single `layout` setting is dropped (only read from
+settings stored before named layouts), so a layout whose selected page is in a drawer is saved.
 
 Right after it, a small PR: **neighbour pages become editable**. The days and weeks before and
 after the selected one (offset ≠ 0) are no longer read-only, and clicking one no longer selects
@@ -180,7 +181,8 @@ Acceptance criteria (decided 2026-11-11):
 PRs: 1. the week strip panel; 2. accordions; 3. drawers.
 
 Done (branch `feat/week-strip-panel`, ADR 0005): the week strip panel. Done (branch
-`feat/accordions`, ADR 0005): accordions, and the six-page limit removed. Next: drawers.
+`feat/accordions`, ADR 0005): accordions, and the six-page limit removed. Done (branch
+`feat/drawers`, ADR 0005): drawers. Next: Phase 10.
 
 ### Phase 10 — Mobile view and PWA
 Acceptance criteria (to be refined before writing tests):

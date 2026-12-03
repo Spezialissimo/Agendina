@@ -1,24 +1,24 @@
-import { OPEN_PLANNER, type Layout } from '@agendina/core'
+import { OPEN_PLANNER, layoutOf, type Drawers, type Layout, type LayoutNode } from '@agendina/core'
 import { describe, expect, it } from 'vitest'
 import { LayoutSchema } from './layout.ts'
 
-const note = (id: string, kind: 'day' | 'week', offset: number): Layout => ({
+const note = (id: string, kind: 'day' | 'week', offset: number): LayoutNode => ({
   type: 'panel',
   id,
   panel: { type: 'note', kind, offset },
 })
 
-const calendar = (id: string): Layout => ({ type: 'panel', id, panel: { type: 'calendar' } })
-const strip = (id: string): Layout => ({ type: 'panel', id, panel: { type: 'weekStrip' } })
+const calendar = (id: string): LayoutNode => ({ type: 'panel', id, panel: { type: 'calendar' } })
+const strip = (id: string): LayoutNode => ({ type: 'panel', id, panel: { type: 'weekStrip' } })
 
-const row = (id: string, ...children: [Layout, number][]): Layout => ({
+const row = (id: string, ...children: [LayoutNode, number][]): LayoutNode => ({
   type: 'split',
   id,
   direction: 'row',
   children: children.map(([node, size]) => ({ node, size })),
 })
 
-const accordion = (id: string, ...children: [Layout, number][]): Layout => ({
+const accordion = (id: string, ...children: [LayoutNode, number][]): LayoutNode => ({
   type: 'accordion',
   id,
   direction: 'column',
@@ -80,7 +80,7 @@ describe('LayoutSchema', () => {
     ],
     ['not an object', 'open-planner'],
   ])('rejects %s', (_, value) => {
-    expect(LayoutSchema.safeParse(value).success).toBe(false)
+    expect(LayoutSchema.safeParse(layoutOf(value as LayoutNode)).success).toBe(false)
   })
 
   it.each([
@@ -91,19 +91,19 @@ describe('LayoutSchema', () => {
       row('r', [note('a', 'day', -1), 1], [note('b', 'day', 0), 1]),
     ],
   ])('accepts %s', (_, value) => {
-    expect(LayoutSchema.safeParse(value).success).toBe(true)
+    expect(LayoutSchema.safeParse(layoutOf(value)).success).toBe(true)
   })
 
   it('accepts a calendar next to a page to write in, and keeps it as it is', () => {
     const layout = row('r', [calendar('c'), 1], [note('d', 'day', 0), 1])
 
-    expect(LayoutSchema.parse(layout)).toEqual(layout)
+    expect(LayoutSchema.parse(layoutOf(layout))).toEqual(layoutOf(layout))
   })
 
   it('accepts a week strip next to a page to write in, and keeps it as it is', () => {
     const layout = row('r', [strip('s'), 1], [note('d', 'day', 0), 1])
 
-    expect(LayoutSchema.parse(layout)).toEqual(layout)
+    expect(LayoutSchema.parse(layoutOf(layout))).toEqual(layoutOf(layout))
   })
 
   it('accepts an accordion', () => {
@@ -113,7 +113,7 @@ describe('LayoutSchema', () => {
       [accordion('acc', [note('d', 'day', 0), 1], [note('w', 'week', 0), 1]), 3],
     )
 
-    expect(LayoutSchema.parse(layout)).toEqual(layout)
+    expect(LayoutSchema.parse(layoutOf(layout))).toEqual(layoutOf(layout))
   })
 
   it('rejects duplicate ids across an accordion', () => {
@@ -123,14 +123,14 @@ describe('LayoutSchema', () => {
       [accordion('acc', [note('d', 'day', 0), 1], [note('a', 'week', 0), 1]), 3],
     )
 
-    expect(LayoutSchema.safeParse(layout).error?.issues.map((issue) => issue.message)).toEqual([
-      'Invalid layout: duplicate id "a"',
-    ])
+    expect(
+      LayoutSchema.safeParse(layoutOf(layout)).error?.issues.map((issue) => issue.message),
+    ).toEqual(['Invalid layout: duplicate id "a"'])
   })
 
   it('says what is wrong with the pages', () => {
     const result = LayoutSchema.safeParse(
-      row('r', [note('a', 'day', 1), 1], [note('b', 'day', 1), 1]),
+      layoutOf(row('r', [note('a', 'day', 1), 1], [note('b', 'day', 1), 1])),
     )
 
     expect(result.error?.issues.map((issue) => issue.message)).toEqual([
@@ -145,10 +145,55 @@ describe('LayoutSchema', () => {
       1,
     ])
 
-    const result = LayoutSchema.safeParse(layout)
+    const result = LayoutSchema.safeParse(layoutOf(layout))
 
     expect(result.error?.issues.map((issue) => issue.message)).toEqual([
       'Invalid layout: duplicate id "a"',
     ])
+  })
+
+  describe('drawers', () => {
+    const drawer = (node: LayoutNode, size = 0.3) => ({ node, size, closeOnBlur: true })
+    const withDrawers = (drawers: unknown): unknown => ({ main: note('d', 'day', 0), drawers })
+
+    it('reads a layout saved before drawers as a main area without drawers', () => {
+      expect(LayoutSchema.parse(OPEN_PLANNER.main)).toEqual(OPEN_PLANNER)
+    })
+
+    it('accepts a drawer on each edge', () => {
+      const drawers: Drawers = {
+        top: drawer(note('t', 'day', 1)),
+        left: drawer(note('l', 'day', 2)),
+        right: drawer(note('r', 'day', 3)),
+        bottom: drawer(calendar('b')),
+      }
+      const layout: Layout = layoutOf(note('d', 'day', 0), drawers)
+
+      expect(LayoutSchema.parse(layout)).toEqual(layout)
+    })
+
+    it('rejects an id used both in the main area and in a drawer', () => {
+      const result = LayoutSchema.safeParse(withDrawers({ left: drawer(note('d', 'day', 1)) }))
+
+      expect(result.error?.issues.map((issue) => issue.message)).toEqual([
+        'Invalid layout: duplicate id "d"',
+      ])
+    })
+
+    it('rejects a page shown both in the main area and in a drawer', () => {
+      const result = LayoutSchema.safeParse(withDrawers({ left: drawer(note('x', 'day', 0)) }))
+
+      expect(result.error?.issues.map((issue) => issue.message)).toEqual([
+        'Invalid layout: duplicate-page',
+      ])
+    })
+
+    it.each([
+      ['a size below 0.1', { left: drawer(note('x', 'day', 1), 0.05) }],
+      ['a size above 0.45', { left: drawer(note('x', 'day', 1), 0.5) }],
+      ['an unknown edge', { middle: drawer(note('x', 'day', 1)) }],
+    ])('rejects %s', (_, drawers) => {
+      expect(LayoutSchema.safeParse(withDrawers(drawers)).success).toBe(false)
+    })
   })
 })

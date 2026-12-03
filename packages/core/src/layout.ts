@@ -33,7 +33,7 @@ export interface SplitNode {
   id: string
   direction: 'row' | 'column'
   /** Sizes are relative to their siblings. */
-  children: { node: Layout; size: number }[]
+  children: { node: LayoutNode; size: number }[]
 }
 
 /** Panels of which one is open at a time; the others show as title bars. Sizes are kept only so
@@ -43,13 +43,60 @@ export interface AccordionNode {
   id: string
   /** 'column': bars one above the other; 'row': bars side by side (vertical). */
   direction: 'row' | 'column'
-  children: { node: Layout; size: number }[]
+  children: { node: LayoutNode; size: number }[]
 }
 
 export type GroupNode = SplitNode | AccordionNode
 
-/** The pages area below the top bar: a tree of groups whose leaves are panels. */
-export type Layout = PanelNode | GroupNode
+/** A tree of groups whose leaves are panels. */
+export type LayoutNode = PanelNode | GroupNode
+
+export type Edge = 'top' | 'left' | 'right' | 'bottom'
+
+/** Reading order of the drawers. */
+export const DRAWER_EDGES: readonly Edge[] = ['top', 'left', 'right', 'bottom']
+
+/** A tree of pages kept behind a strip at one edge of the pages area. */
+export interface Drawer {
+  node: LayoutNode
+  /** Share of the pages area along the drawer's axis, between MIN and MAX_DRAWER_SIZE. */
+  size: number
+  /** Whether it closes when focus leaves it. */
+  closeOnBlur: boolean
+}
+
+export type Drawers = Partial<Record<Edge, Drawer>>
+
+export const MIN_DRAWER_SIZE = 0.1
+export const MAX_DRAWER_SIZE = 0.45
+export const DEFAULT_DRAWER_SIZE = 0.3
+
+/** The pages area below the top bar: the main area, and up to one drawer on each edge. */
+export interface Layout {
+  main: LayoutNode
+  drawers: Drawers
+}
+
+export function layoutOf(main: LayoutNode, drawers: Drawers = {}): Layout {
+  return { main, drawers }
+}
+
+/**
+ * The trees of a layout, resolved or not: the main area, then the drawers in `DRAWER_EDGES`
+ * order.
+ */
+export function treesOf<Node>(layout: {
+  main: Node
+  drawers: Partial<Record<Edge, { node: Node }>>
+}): Node[] {
+  return [
+    layout.main,
+    ...DRAWER_EDGES.flatMap((edge) => {
+      const drawer = layout.drawers[edge]
+      return drawer === undefined ? [] : [drawer.node]
+    }),
+  ]
+}
 
 export interface NoteView {
   type: 'note'
@@ -74,20 +121,31 @@ export interface WeekStripView {
 
 export type PanelView = NoteView | CalendarView | WeekStripView
 
-export type ResolvedLayout =
+export type ResolvedNode =
   | { type: 'panel'; id: string; view: PanelView }
   | {
       type: 'split'
       id: string
       direction: 'row' | 'column'
-      children: { node: ResolvedLayout; size: number }[]
+      children: { node: ResolvedNode; size: number }[]
     }
   | {
       type: 'accordion'
       id: string
       direction: 'row' | 'column'
-      children: { node: ResolvedLayout; size: number }[]
+      children: { node: ResolvedNode; size: number }[]
     }
+
+export interface ResolvedDrawer {
+  node: ResolvedNode
+  size: number
+  closeOnBlur: boolean
+}
+
+export interface ResolvedLayout {
+  main: ResolvedNode
+  drawers: Partial<Record<Edge, ResolvedDrawer>>
+}
 
 export const MIN_PANE_SIZE = 0.15
 
@@ -98,7 +156,7 @@ export const MIN_PANE_SIZE = 0.15
 export const MIN_STRIP_SIZE = 0.02
 
 /** The default layout: the week strip on top, the week page on the left, the day on the right. */
-export const OPEN_PLANNER: Layout = {
+export const OPEN_PLANNER: Layout = layoutOf({
   type: 'split',
   id: 'planner',
   direction: 'column',
@@ -124,9 +182,20 @@ export const OPEN_PLANNER: Layout = {
       },
     },
   ],
-}
+})
 
 export function resolveLayout(layout: Layout, focus: DayKey, rule: WeekRule): ResolvedLayout {
+  const drawers: ResolvedLayout['drawers'] = {}
+  for (const edge of DRAWER_EDGES) {
+    const drawer = layout.drawers[edge]
+    if (drawer !== undefined) {
+      drawers[edge] = { ...drawer, node: resolveNode(drawer.node, focus, rule) }
+    }
+  }
+  return { main: resolveNode(layout.main, focus, rule), drawers }
+}
+
+export function resolveNode(layout: LayoutNode, focus: DayKey, rule: WeekRule): ResolvedNode {
   if (layout.type === 'panel') {
     const view: PanelView =
       layout.panel.type === 'note'
@@ -137,7 +206,7 @@ export function resolveLayout(layout: Layout, focus: DayKey, rule: WeekRule): Re
   return {
     ...layout,
     children: layout.children.map(({ node, size }) => ({
-      node: resolveLayout(node, focus, rule),
+      node: resolveNode(node, focus, rule),
       size,
     })),
   }
@@ -150,10 +219,24 @@ export function resolveLayout(layout: Layout, focus: DayKey, rule: WeekRule): Re
  * above that floor keep the proportions asked for.
  */
 export function setSplitSizes(layout: Layout, splitId: string, sizes: number[]): Layout {
-  if (!collectSplitIds(layout).includes(splitId)) {
+  const holds = (tree: LayoutNode) => collectSplitIds(tree).includes(splitId)
+  if (!treesOf(layout).some(holds)) throw new Error(`Layout has no split "${splitId}"`)
+  const resize = (tree: LayoutNode) =>
+    holds(tree) ? setNodeSplitSizes(tree, splitId, sizes) : tree
+  const drawers: Drawers = {}
+  for (const edge of DRAWER_EDGES) {
+    const drawer = layout.drawers[edge]
+    if (drawer !== undefined) drawers[edge] = { ...drawer, node: resize(drawer.node) }
+  }
+  return { main: resize(layout.main), drawers }
+}
+
+/** `setSplitSizes` for one tree. */
+export function setNodeSplitSizes(tree: LayoutNode, splitId: string, sizes: number[]): LayoutNode {
+  if (!collectSplitIds(tree).includes(splitId)) {
     throw new Error(`Layout has no split "${splitId}"`)
   }
-  const update = (node: Layout): Layout => {
+  const update = (node: LayoutNode): LayoutNode => {
     if (node.type === 'panel') return node
     if (node.id !== splitId) {
       return {
@@ -173,17 +256,25 @@ export function setSplitSizes(layout: Layout, splitId: string, sizes: number[]):
       children: node.children.map((child, i) => ({ ...child, size: fractions[i] as number })),
     }
   }
-  return update(layout)
+  return update(tree)
 }
 
-/** The selected page of `kind` (offset 0), if the layout shows one. */
+/** The selected page of `kind` (offset 0), if the layout shows one, in any area. */
 export function selectedNote(layout: ResolvedLayout, kind: NoteView['kind']): NoteView | undefined {
-  if (layout.type === 'panel') {
-    const { view } = layout
+  for (const tree of treesOf(layout)) {
+    const found = selectedInNode(tree, kind)
+    if (found !== undefined) return found
+  }
+  return undefined
+}
+
+function selectedInNode(node: ResolvedNode, kind: NoteView['kind']): NoteView | undefined {
+  if (node.type === 'panel') {
+    const { view } = node
     return view.type === 'note' && view.kind === kind && view.selected ? view : undefined
   }
-  for (const child of layout.children) {
-    const found = selectedNote(child.node, kind)
+  for (const child of node.children) {
+    const found = selectedInNode(child.node, kind)
     if (found !== undefined) return found
   }
   return undefined
@@ -197,7 +288,7 @@ function resolveNote(panel: NotePanel, focus: DayKey, rule: WeekRule): NoteView 
 }
 
 /** The least share of a split a node may have. */
-export function minimumSize(node: Layout): number {
+export function minimumSize(node: LayoutNode): number {
   return node.type === 'panel' && node.panel.type === 'weekStrip' ? MIN_STRIP_SIZE : MIN_PANE_SIZE
 }
 
@@ -235,7 +326,7 @@ function clampFractions(sizes: number[], minimums: number[]): number[] {
   }
 }
 
-function collectSplitIds(layout: Layout): string[] {
+function collectSplitIds(layout: LayoutNode): string[] {
   if (layout.type === 'panel') return []
   const own = layout.type === 'split' ? [layout.id] : []
   return [...own, ...layout.children.flatMap((child) => collectSplitIds(child.node))]

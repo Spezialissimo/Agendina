@@ -1,5 +1,4 @@
-import { withLayouts } from '@agendina/contract'
-import type { Layout } from '@agendina/core'
+import type { LayoutNode } from '@agendina/core'
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Api, type FetchFn } from '../api/client.ts'
@@ -194,15 +193,13 @@ describe('focus follows navigation', () => {
         }),
       )
       const saved = await api.settings()
-      await api.saveSettings(
-        withLayouts({
-          ...saved,
-          layouts: {
-            ...saved.layouts,
-            active: { ...saved.layouts.active, desktop: 'open-planner' },
-          },
-        }),
-      )
+      await api.saveSettings({
+        ...saved,
+        layouts: {
+          ...saved.layouts,
+          active: { ...saved.layouts.active, desktop: 'open-planner' },
+        },
+      })
       const { user } = await open('/day/2026-10-28')
       placeCursor(await editor('Week 44'), 0)
 
@@ -269,7 +266,7 @@ describe('focus follows navigation', () => {
     })
 
     it('the selected page, not a neighbour of the same kind', async () => {
-      const layout: Layout = {
+      const layout: LayoutNode = {
         type: 'split',
         id: 'pages',
         direction: 'row',
@@ -301,7 +298,7 @@ describe('focus follows navigation', () => {
     })
 
     it('the week page, in a layout without a day page', async () => {
-      const layout: Layout = {
+      const layout: LayoutNode = {
         type: 'panel',
         id: 'week',
         panel: { type: 'note', kind: 'week', offset: 0 },

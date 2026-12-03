@@ -1,5 +1,11 @@
 import { CLOSED_BAR_SHARE, openChildId, type OpenChildren } from './accordions.ts'
-import type { NoteView, ResolvedLayout } from './layout.ts'
+import {
+  DRAWER_EDGES,
+  type Edge,
+  type NoteView,
+  type ResolvedLayout,
+  type ResolvedNode,
+} from './layout.ts'
 
 export type Direction = 'left' | 'right' | 'up' | 'down'
 
@@ -16,6 +22,9 @@ interface PlacedPage {
   rect: Rect
 }
 
+/** Share of the pages area a closed drawer's strip takes; the pages in it are reached past it. */
+export const DRAWER_STRIP_SHARE = 0.02
+
 // Fractions from sizes are not exact: panels that touch may be a rounding error apart.
 const EPSILON = 1e-9
 
@@ -23,15 +32,17 @@ const EPSILON = 1e-9
  * The note page next to page `from` in `direction` on screen, if there is one: the nearest page
  * on that side that is level with it, the one overlapping it most when several are as near.
  * Panels without a page to write in (the calendar) are passed over. A closed accordion child counts
- * as its bar, so its pages can be reached too.
+ * as its bar, so its pages can be reached too; so does a closed drawer (its strip), unless its
+ * edge is in `openDrawers`.
  */
 export function pageInDirection(
   layout: ResolvedLayout,
   from: Pick<NoteView, 'kind' | 'key'>,
   direction: Direction,
   open: OpenChildren = {},
+  openDrawers: readonly Edge[] = [],
 ): NoteView | undefined {
-  const pages = placePages(layout, { left: 0, top: 0, right: 1, bottom: 1 }, open)
+  const pages = placeAllPages(layout, open, openDrawers)
   const start = pages.find((p) => p.view.kind === from.kind && p.view.key === from.key)
   if (start === undefined) return undefined
 
@@ -50,6 +61,49 @@ export function pageInDirection(
       best = { page, gap, overlap }
   }
   return best?.page.view
+}
+
+/**
+ * Every area's pages. The top and bottom drawers span the full width; the left and right ones sit
+ * between them; the main area has the rest. A closed drawer's pages are placed as if it were open,
+ * moved outwards so that its inner side is on the edge of the pages area.
+ */
+function placeAllPages(
+  layout: ResolvedLayout,
+  open: OpenChildren,
+  openDrawers: readonly Edge[],
+): PlacedPage[] {
+  const { drawers } = layout
+  const isOpen = (edge: Edge) => openDrawers.includes(edge)
+  const size = (edge: Edge) => drawers[edge]?.size ?? 0
+  const thickness = (edge: Edge) =>
+    drawers[edge] === undefined ? 0 : isOpen(edge) ? size(edge) : DRAWER_STRIP_SHARE
+  const top = thickness('top')
+  const bottom = 1 - thickness('bottom')
+  const left = thickness('left')
+  const right = 1 - thickness('right')
+
+  const rects: Record<Edge, Rect> = {
+    top: isOpen('top')
+      ? { left: 0, right: 1, top: 0, bottom: top }
+      : { left: 0, right: 1, top: -size('top'), bottom: 0 },
+    bottom: isOpen('bottom')
+      ? { left: 0, right: 1, top: bottom, bottom: 1 }
+      : { left: 0, right: 1, top: 1, bottom: 1 + size('bottom') },
+    left: isOpen('left')
+      ? { left: 0, right: left, top, bottom }
+      : { left: -size('left'), right: 0, top, bottom },
+    right: isOpen('right')
+      ? { left: right, right: 1, top, bottom }
+      : { left: 1, right: 1 + size('right'), top, bottom },
+  }
+  return [
+    ...placePages(layout.main, { left, top, right, bottom }, open),
+    ...DRAWER_EDGES.flatMap((edge) => {
+      const drawer = drawers[edge]
+      return drawer === undefined ? [] : placePages(drawer.node, rects[edge], open)
+    }),
+  ]
 }
 
 /** How far `to` lies beyond `from` in `direction`; negative when it is not on that side. */
@@ -74,7 +128,7 @@ function levelOverlap(from: Rect, to: Rect, direction: Direction): number {
 }
 
 /** The note pages of `layout` in reading order, each with its place inside `rect`. */
-function placePages(layout: ResolvedLayout, rect: Rect, open: OpenChildren): PlacedPage[] {
+function placePages(layout: ResolvedNode, rect: Rect, open: OpenChildren): PlacedPage[] {
   if (layout.type === 'panel')
     return layout.view.type === 'note' ? [{ view: layout.view, rect }] : []
   const shares =
@@ -99,7 +153,7 @@ function splitShares(children: { size: number }[]): number[] {
 
 /** A bar for each closed child, the rest for the open one. */
 function accordionShares(
-  accordion: Extract<ResolvedLayout, { type: 'accordion' }>,
+  accordion: Extract<ResolvedNode, { type: 'accordion' }>,
   open: OpenChildren,
 ): number[] {
   const { children } = accordion

@@ -1,0 +1,361 @@
+import { activeLayout, type Layout, type LayoutNode } from '@agendina/core'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { Api } from '../api/client.ts'
+import { placeCursor, typeInto } from '../test/editor.ts'
+import { renderApp } from '../test/render.tsx'
+import { settingsWithLayout } from '../test/settings.ts'
+import { startTestServer, type TestServer } from '../test/server.ts'
+import { forgetUnsavedOpenChildren } from './openChildren.ts'
+
+const MONDAY = 'Monday, October 26, 2026'
+const TUESDAY = 'Tuesday, October 27, 2026'
+const WEEK = 'Week 44'
+
+// Keys by physical code, as in pageMoves.test.tsx.
+const LEFT = '{Control>}{Shift>}[KeyH]{/Shift}{/Control}'
+const NEXT_DAY = '{Meta>}{Shift>}[Period]{/Shift}{/Meta}'
+
+const note = (id: string, kind: 'day' | 'week', offset: number): LayoutNode => ({
+  type: 'panel',
+  id,
+  panel: { type: 'note', kind, offset },
+})
+
+/** The week page and the selected day side by side; the day after in a drawer on the left. */
+const withLeftDrawer = (drawer: LayoutNode = note('tomorrow', 'day', 1), closeOnBlur = true) =>
+  ({
+    main: {
+      type: 'split',
+      id: 'pages',
+      direction: 'row',
+      children: [
+        { size: 0.5, node: note('week', 'week', 0) },
+        { size: 0.5, node: note('today', 'day', 0) },
+      ],
+    },
+    drawers: { left: { node: drawer, size: 0.3, closeOnBlur } },
+  }) satisfies Layout
+
+/** Gives a focus change that should not happen the time to happen anyway. */
+const rest = () => new Promise((resolve) => setTimeout(resolve, 50))
+
+describe('drawers', () => {
+  let server: TestServer
+  let api: Api
+
+  beforeEach(async () => {
+    localStorage.clear()
+    forgetUnsavedOpenChildren()
+    server = await startTestServer()
+    await server.signup()
+    api = new Api(server.fetch)
+    await api.saveSettings(settingsWithLayout(withLeftDrawer()))
+  })
+
+  afterEach(async () => {
+    await server.close()
+  })
+
+  /** Today is Monday 26 October 2026 (ISO week 44). */
+  const open = async () => {
+    const view = renderApp(server, '/day/2026-10-26', { now: new Date('2026-10-26T09:00:00') })
+    await screen.findAllByRole('textbox')
+    return view
+  }
+  const openButton = () => screen.getByRole('button', { name: 'Open left drawer' })
+  const closeButton = () => screen.getByRole('button', { name: 'Close left drawer' })
+  /**
+   * Clicks like a person: the mouse moves first. That ends focus mode, whose first click would
+   * only reveal the buttons it hid (see focusMode.test.tsx).
+   */
+  const click = async (user: ReturnType<typeof renderApp>['user'], element: Element) => {
+    fireEvent.mouseMove(document, { clientX: 0, clientY: 100 })
+    fireEvent.mouseMove(document, { clientX: 50, clientY: 100 })
+    await user.click(element)
+  }
+  const expectFocusIn = async (name: string) => {
+    const found = await screen.findByRole('textbox', { name })
+    await waitFor(() => {
+      expect(found).toHaveFocus()
+    })
+  }
+
+  it('shows a closed drawer as a button on its edge, and its pages once opened', async () => {
+    const { user } = await open()
+
+    expect(
+      screen.getByRole('button', { name: 'Open left drawer', expanded: false }),
+    ).toBeInTheDocument()
+    expect(screen.queryByRole('textbox', { name: TUESDAY })).not.toBeInTheDocument()
+
+    await user.click(openButton())
+
+    expect(await screen.findByRole('textbox', { name: TUESDAY })).toBeInTheDocument()
+    expect(
+      screen.getByRole('button', { name: 'Close left drawer', expanded: true }),
+    ).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Open left drawer' })).not.toBeInTheDocument()
+  })
+
+  it('names the pages a drawer button controls only while they are shown', async () => {
+    const { user } = await open()
+    expect(openButton()).not.toHaveAttribute('aria-controls')
+
+    await user.click(openButton())
+    const pages = await screen.findByRole('textbox', { name: TUESDAY })
+
+    const controlled = closeButton().getAttribute('aria-controls') ?? ''
+    expect(document.getElementById(controlled)).toContainElement(pages)
+  })
+
+  it("puts the cursor in the opened drawer's page", async () => {
+    const { user } = await open()
+
+    await user.click(openButton())
+
+    await expectFocusIn(TUESDAY)
+  })
+
+  it('closes a drawer when focus moves to a page outside it', async () => {
+    const { user } = await open()
+    await user.click(openButton())
+    await expectFocusIn(TUESDAY)
+
+    placeCursor(screen.getByRole('textbox', { name: MONDAY }), 0)
+
+    await waitFor(() => {
+      expect(screen.queryByRole('textbox', { name: TUESDAY })).not.toBeInTheDocument()
+    })
+    expect(openButton()).toHaveAttribute('aria-expanded', 'false')
+  })
+
+  it('closes a drawer when a pointer presses a page outside it', async () => {
+    const { user } = await open()
+    await user.click(openButton())
+    await expectFocusIn(TUESDAY)
+
+    await user.click(await screen.findByRole('textbox', { name: WEEK }))
+
+    await waitFor(() => {
+      expect(screen.queryByRole('textbox', { name: TUESDAY })).not.toBeInTheDocument()
+    })
+  })
+
+  it('keeps a drawer open when focus moves to the top bar', async () => {
+    const { user } = await open()
+    await user.click(openButton())
+    await expectFocusIn(TUESDAY)
+
+    act(() => {
+      screen.getByRole('button', { name: 'Settings' }).focus()
+    })
+    await rest()
+
+    expect(screen.getByRole('textbox', { name: TUESDAY })).toBeInTheDocument()
+  })
+
+  it('keeps a drawer set to stay open when focus leaves it', async () => {
+    await api.saveSettings(settingsWithLayout(withLeftDrawer(undefined, false)))
+    const { user } = await open()
+    await user.click(openButton())
+    await expectFocusIn(TUESDAY)
+
+    placeCursor(screen.getByRole('textbox', { name: MONDAY }), 0)
+    await user.click(await screen.findByRole('textbox', { name: WEEK }))
+    await rest()
+
+    expect(screen.getByRole('textbox', { name: TUESDAY })).toBeInTheDocument()
+    expect(closeButton()).toHaveAttribute('aria-expanded', 'true')
+
+    await click(user, closeButton())
+
+    expect(screen.queryByRole('textbox', { name: TUESDAY })).not.toBeInTheDocument()
+  })
+
+  it('keeps a drawer open while its month pop-up is used', async () => {
+    await api.saveSettings(
+      settingsWithLayout(
+        withLeftDrawer({
+          type: 'split',
+          id: 'side',
+          direction: 'column',
+          children: [
+            { size: 0.2, node: { type: 'panel', id: 'strip', panel: { type: 'weekStrip' } } },
+            { size: 0.8, node: note('tomorrow', 'day', 1) },
+          ],
+        }),
+      ),
+    )
+    const { user } = await open()
+    await user.click(openButton())
+    const strip = await screen.findByRole('navigation', { name: 'Week' })
+
+    await user.click(within(strip).getByRole('button', { name: 'Choose a day' }))
+    const month = await screen.findByRole('dialog', { name: 'October 2026' })
+    await user.click(within(month).getByRole('button', { name: 'Next month' }))
+
+    expect(await screen.findByRole('dialog', { name: 'November 2026' })).toBeInTheDocument()
+    expect(screen.getByRole('textbox', { name: TUESDAY })).toBeInTheDocument()
+    expect(closeButton()).toHaveAttribute('aria-expanded', 'true')
+  })
+
+  it.each([
+    ['left', 'vertical'],
+    ['right', 'vertical'],
+    ['top', 'horizontal'],
+    ['bottom', 'horizontal'],
+  ] as const)(
+    'stands a week strip alone in a %s drawer %s, as beside or across the pages',
+    async (edge, orientation) => {
+      await api.saveSettings(
+        settingsWithLayout({
+          main: note('today', 'day', 0),
+          drawers: {
+            [edge]: {
+              node: { type: 'panel', id: 'strip', panel: { type: 'weekStrip' } },
+              size: 0.3,
+              closeOnBlur: true,
+            },
+          },
+        }),
+      )
+      const { user } = await open()
+
+      await user.click(screen.getByRole('button', { name: `Open ${edge} drawer` }))
+
+      expect(await screen.findByRole('navigation', { name: 'Week' })).toHaveAttribute(
+        'data-orientation',
+        orientation,
+      )
+    },
+  )
+
+  it('saves what was typed in a drawer when it closes', async () => {
+    const { user } = await open()
+    await user.click(openButton())
+    typeInto(await screen.findByRole('textbox', { name: TUESDAY }), 'Buy bread')
+
+    await click(user, closeButton())
+
+    // Guards that text typed just before the drawer's page goes away still reaches the server.
+    await waitFor(async () => {
+      expect((await api.getNote('day', '2026-10-27'))?.content).toBe('Buy bread')
+    })
+  })
+
+  it('opens the drawer holding the page a navigation goes to', async () => {
+    await api.saveSettings(
+      settingsWithLayout({
+        main: note('week', 'week', 0),
+        drawers: { left: { node: note('today', 'day', 0), size: 0.3, closeOnBlur: true } },
+      }),
+    )
+    const { user } = await open()
+    expect(screen.queryByRole('textbox', { name: MONDAY })).not.toBeInTheDocument()
+
+    await user.keyboard(NEXT_DAY)
+
+    await expectFocusIn(TUESDAY)
+    expect(closeButton()).toHaveAttribute('aria-expanded', 'true')
+  })
+
+  it('reaches a page in a closed drawer with ⌃⇧H', async () => {
+    const { user } = await open()
+    placeCursor(await screen.findByRole('textbox', { name: WEEK }), 0)
+
+    await user.keyboard(LEFT)
+
+    await expectFocusIn(TUESDAY)
+    expect(closeButton()).toHaveAttribute('aria-expanded', 'true')
+  })
+
+  it('resizes an open drawer with the arrow keys and saves its size', async () => {
+    const { user } = await open()
+    await user.click(openButton())
+    // The cursor goes into the drawer's page once it is shown; the separator is focused after.
+    await expectFocusIn(TUESDAY)
+    const separator = screen.getByRole('separator', { name: 'Resize left drawer' })
+    act(() => {
+      separator.focus()
+    })
+
+    await user.keyboard('{ArrowRight}')
+
+    expect(separator).toHaveAttribute('aria-valuenow', '35')
+    await waitFor(async () => {
+      const { layout } = activeLayout((await api.settings()).layouts, 'desktop')
+      expect(layout.drawers.left?.size).toBe(0.35)
+    })
+  })
+
+  it('starts with every drawer closed after a reload', async () => {
+    const { user, unmount } = await open()
+    await user.click(openButton())
+    await screen.findByRole('textbox', { name: TUESDAY })
+    unmount()
+
+    await open()
+
+    expect(openButton()).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.queryByRole('textbox', { name: TUESDAY })).not.toBeInTheDocument()
+  })
+
+  describe('in another layout', () => {
+    const settingsDialog = () => within(screen.getByRole('dialog', { name: 'Settings' }))
+    const openSettings = async (user: ReturnType<typeof renderApp>['user']) => {
+      await user.click(screen.getByRole('button', { name: 'Settings' }))
+      return settingsDialog()
+    }
+
+    it('starts with the drawers of a layout switched to closed', async () => {
+      const stayOpen = withLeftDrawer(note('tomorrow', 'day', 1), false)
+      const settings = settingsWithLayout(stayOpen)
+      await api.saveSettings({
+        ...settings,
+        layouts: {
+          ...settings.layouts,
+          custom: [
+            { id: 'custom-1', name: 'Mornings', layout: stayOpen },
+            { id: 'custom-2', name: 'Evenings', layout: withLeftDrawer(note('next', 'day', 2)) },
+          ],
+          active: { desktop: 'custom-1', phone: 'custom-1' },
+        },
+      })
+      const { user } = await open()
+      await user.click(openButton())
+      await screen.findByRole('textbox', { name: TUESDAY })
+
+      const dialog = await openSettings(user)
+      await user.click(dialog.getByRole('radio', { name: 'Evenings' }))
+      await user.click(dialog.getByRole('button', { name: 'Close' }))
+
+      expect(await screen.findByRole('button', { name: 'Open left drawer' })).toHaveAttribute(
+        'aria-expanded',
+        'false',
+      )
+      expect(
+        screen.queryByRole('textbox', { name: 'Wednesday, October 28, 2026' }),
+      ).not.toBeInTheDocument()
+    })
+
+    it('starts with a drawer removed and added again in the layout editor closed', async () => {
+      await api.saveSettings(settingsWithLayout(withLeftDrawer(note('tomorrow', 'day', 1), false)))
+      const { user } = await open()
+      await user.click(openButton())
+      await screen.findByRole('textbox', { name: TUESDAY })
+
+      const dialog = await openSettings(user)
+      await user.click(dialog.getByRole('button', { name: 'Edit Custom layout 1' }))
+      await screen.findByRole('region', { name: 'Layout' })
+      await user.click(screen.getByRole('button', { name: 'Remove left drawer' }))
+      await user.click(screen.getByRole('button', { name: 'Add a drawer on the left' }))
+      await user.click(screen.getByRole('button', { name: 'Save layout' }))
+
+      expect(await screen.findByRole('button', { name: 'Open left drawer' })).toHaveAttribute(
+        'aria-expanded',
+        'false',
+      )
+    })
+  })
+})

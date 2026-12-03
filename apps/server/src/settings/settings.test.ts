@@ -1,15 +1,13 @@
 import { DEFAULT_SETTINGS, MeResponse, SettingsResponse } from '@agendina/contract'
 import {
   DEFAULT_LAYOUTS,
-  MAX_CUSTOM_LAYOUTS,
   OPEN_PLANNER,
   OPEN_PLANNER_ID,
   US_WEEK,
   activeLayout,
-  adoptLegacyLayout,
   allLayouts,
-  setSplitSizes,
-  type Layout,
+  layoutOf,
+  type LayoutNode,
   type Layouts,
 } from '@agendina/core'
 import { testDatabases } from '@agendina/db/testing'
@@ -17,7 +15,7 @@ import { describe, expect, it } from 'vitest'
 import { FEATURES } from '../entitlements.ts'
 import { PASSWORD, sessionCookie, useSignedInServer } from '../testing.ts'
 
-const layout: Layout = {
+const layout: LayoutNode = {
   type: 'split',
   id: 'pages',
   direction: 'row',
@@ -33,6 +31,16 @@ const layout: Layout = {
   ],
 }
 
+/** The default settings, showing `main` as the one custom layout. */
+const withCustomLayout = (main: unknown) => ({
+  ...DEFAULT_SETTINGS,
+  layouts: {
+    ...DEFAULT_LAYOUTS,
+    custom: [{ id: 'custom-1', name: 'Custom layout 1', layout: main }],
+    active: { desktop: 'custom-1', phone: OPEN_PLANNER_ID },
+  },
+})
+
 describe.each(testDatabases())('settings on $kind', ({ create }) => {
   const t = useSignedInServer(create)
 
@@ -46,23 +54,20 @@ describe.each(testDatabases())('settings on $kind', ({ create }) => {
 
   it('returns the defaults until the user saves something', async () => {
     expect(await getSettings()).toEqual(DEFAULT_SETTINGS)
-    expect(DEFAULT_SETTINGS.layout).toEqual(OPEN_PLANNER)
   })
 
   it('saves settings, normalizing key bindings', async () => {
     const res = await putSettings({
       weekRule: US_WEEK,
       keymap: { 'focus.nextDay': ['shift+mod+ArrowRight', 'Mod+KeyJ'], 'palette.open': [] },
-      layout,
+      layouts: DEFAULT_LAYOUTS,
     })
 
     expect(res.status).toBe(200)
     expect(await getSettings()).toEqual({
       weekRule: US_WEEK,
       keymap: { 'focus.nextDay': ['Mod+Shift+ArrowRight', 'Mod+KeyJ'], 'palette.open': [] },
-      layout,
-      // Left out of the request: Open planner, with the sizes of the layout sent.
-      layouts: adoptLegacyLayout(DEFAULT_LAYOUTS, layout),
+      layouts: DEFAULT_LAYOUTS,
       // Left out of the request: the default.
       focusMode: DEFAULT_SETTINGS.focusMode,
     })
@@ -100,35 +105,35 @@ describe.each(testDatabases())('settings on $kind', ({ create }) => {
     ],
     [
       'a layout with duplicate ids',
-      {
-        ...DEFAULT_SETTINGS,
-        layout: {
-          ...layout,
-          children: layout.children.map((c) => ({ ...c, node: { ...c.node, id: 'same' } })),
-        },
-      },
+      withCustomLayout({
+        ...layout,
+        children: layout.children.map((c) => ({ ...c, node: { ...c.node, id: 'same' } })),
+      }),
     ],
     [
       'a layout without a page to write in',
-      {
-        ...DEFAULT_SETTINGS,
-        layout: { type: 'panel', id: 'p', panel: { type: 'note', kind: 'day', offset: -1 } },
-      },
+      withCustomLayout({
+        type: 'panel',
+        id: 'p',
+        panel: { type: 'note', kind: 'day', offset: -1 },
+      }),
     ],
     [
       'a layout with two editors for the same page',
-      {
-        ...DEFAULT_SETTINGS,
-        layout: {
-          ...layout,
-          children: layout.children.map((c) => ({
-            ...c,
-            node: { ...c.node, panel: { type: 'note', kind: 'day', offset: 0 } },
-          })),
-        },
-      },
+      withCustomLayout({
+        ...layout,
+        children: layout.children.map((c) => ({
+          ...c,
+          node: { ...c.node, panel: { type: 'note', kind: 'day', offset: 0 } },
+        })),
+      }),
     ],
     ['a missing field', { weekRule: US_WEEK, keymap: {} }],
+    // As the release before named layouts sent them.
+    [
+      'a single layout without named layouts',
+      { weekRule: US_WEEK, keymap: {}, layout, focusMode: DEFAULT_SETTINGS.focusMode },
+    ],
   ])('rejects %s and keeps the previous settings', async (_, body) => {
     const res = await putSettings(body)
 
@@ -156,7 +161,7 @@ describe.each(testDatabases())('settings on $kind', ({ create }) => {
 
   it('keeps settings saved before focus mode existed, with its defaults', async () => {
     await putSettings({ ...DEFAULT_SETTINGS, weekRule: US_WEEK })
-    const older = { weekRule: US_WEEK, keymap: {}, layout: DEFAULT_SETTINGS.layout }
+    const older = { weekRule: US_WEEK, keymap: {}, layout: OPEN_PLANNER.main }
     await t.handle.db
       .updateTable('user_settings')
       .set({ value: JSON.stringify(older) })
@@ -189,15 +194,15 @@ describe.each(testDatabases())('settings on $kind', ({ create }) => {
   })
 
   describe('named layouts', () => {
-    const dayOnly: Layout = {
+    const dayOnly: LayoutNode = {
       type: 'panel',
       id: 'd',
       panel: { type: 'note', kind: 'day', offset: 0 },
     }
     const layouts: Layouts = {
       custom: [
-        { id: 'custom-1', name: 'Mornings', layout: dayOnly },
-        { id: 'custom-2', name: 'Custom layout 2', layout },
+        { id: 'custom-1', name: 'Mornings', layout: layoutOf(dayOnly) },
+        { id: 'custom-2', name: 'Custom layout 2', layout: layoutOf(layout) },
       ],
       presetSizes: { [OPEN_PLANNER_ID]: { pages: [0.6, 0.4] } },
       active: { desktop: 'custom-2', phone: 'custom-1' },
@@ -209,8 +214,21 @@ describe.each(testDatabases())('settings on $kind', ({ create }) => {
 
       const saved = await getSettings()
       expect(saved.layouts).toEqual(layouts)
-      // What the previous release reads while a deploy rolls out (ADR 0012).
-      expect(saved.layout).toEqual(layout)
+      expect(saved).not.toHaveProperty('layout')
+    })
+
+    it('saves a layout whose only selected page is in a drawer', async () => {
+      const next: LayoutNode = {
+        type: 'panel',
+        id: 'next',
+        panel: { type: 'note', kind: 'week', offset: 1 },
+      }
+      const inDrawer = layoutOf(next, { left: { node: dayOnly, size: 0.3, closeOnBlur: true } })
+
+      const res = await putSettings(withCustomLayout(inDrawer))
+
+      expect(res.status).toBe(200)
+      expect(activeLayout((await getSettings()).layouts, 'desktop').layout).toEqual(inDrawer)
     })
 
     it('shows the same active layout to every device', async () => {
@@ -237,113 +255,50 @@ describe.each(testDatabases())('settings on $kind', ({ create }) => {
 
       const saved = await getSettings()
       expect(names(saved.layouts)).toEqual(['Open planner', 'Custom layout 1'])
-      expect(activeLayout(saved.layouts, 'desktop').layout).toEqual(dayOnly)
-      expect(saved.layout).toEqual(dayOnly)
+      expect(activeLayout(saved.layouts, 'desktop').layout).toEqual(layoutOf(dayOnly))
+      expect(saved).not.toHaveProperty('layout')
     })
 
-    // A tab opened before the deploy keeps running the previous release and saving its settings.
-    describe('saved by the previous release, without named layouts', () => {
-      const legacy = (single: Layout) => {
-        // As JSON drops it: the previous release sends no `layouts`.
-        return { ...DEFAULT_SETTINGS, layout: single, layouts: undefined }
-      }
-      const twoDays: Layout = {
-        type: 'split',
-        id: 'days',
+    it('reads settings stored by the release before drawers, with the single layout next to the named ones', async () => {
+      const accordion: LayoutNode = {
+        type: 'accordion',
+        id: 'acc',
         direction: 'column',
         children: [
           { size: 0.5, node: dayOnly },
           {
             size: 0.5,
-            node: { type: 'panel', id: 'd1', panel: { type: 'note', kind: 'day', offset: 1 } },
+            node: { type: 'panel', id: 'w', panel: { type: 'note', kind: 'week', offset: 0 } },
           },
         ],
       }
-
-      it('keeps the named layouts and resizes the active one', async () => {
-        await putSettings({ ...DEFAULT_SETTINGS, layouts })
-        const resized = setSplitSizes(layout, 'pages', [0.5, 0.5])
-
-        expect((await putSettings(legacy(resized))).status).toBe(200)
-
-        const saved = await getSettings()
-        expect(names(saved.layouts)).toEqual(names(layouts))
-        expect(activeLayout(saved.layouts, 'desktop')).toMatchObject({
-          id: 'custom-2',
-          layout: resized,
+      const keymap = { 'planner.nextDay': ['Mod+Shift+KeyJ'] }
+      await putSettings(DEFAULT_SETTINGS)
+      await t.handle.db
+        .updateTable('user_settings')
+        .set({
+          value: JSON.stringify({
+            weekRule: US_WEEK,
+            keymap,
+            focusMode: DEFAULT_SETTINGS.focusMode,
+            layout,
+            layouts: {
+              custom: [{ id: 'custom-3', name: 'Stacked', layout: accordion }],
+              presetSizes: {},
+              active: { desktop: 'custom-3', phone: OPEN_PLANNER_ID },
+            },
+          }),
         })
-        expect(activeLayout(saved.layouts, 'phone').id).toBe('custom-1')
-      })
+        .execute()
 
-      it('adds an edited Open planner as a new custom layout', async () => {
-        await putSettings({
-          ...DEFAULT_SETTINGS,
-          layouts: { ...layouts, active: { ...layouts.active, desktop: OPEN_PLANNER_ID } },
-        })
-
-        await putSettings(legacy(twoDays))
-
-        const saved = await getSettings()
-        expect(names(saved.layouts)).toEqual([...names(layouts), 'Custom layout 3'])
-        expect(saved.layout).toEqual(twoDays)
-      })
-
-      // E.g. the tab still shows Evenings, but another tab has switched to Mornings since.
-      it('resizes the layout it shows, leaving the active one as it is', async () => {
-        await putSettings({
-          ...DEFAULT_SETTINGS,
-          layouts: {
-            ...DEFAULT_LAYOUTS,
-            custom: [
-              { id: 'custom-1', name: 'Mornings', layout: dayOnly },
-              { id: 'custom-2', name: 'Evenings', layout: twoDays },
-            ],
-            active: { desktop: 'custom-1', phone: 'custom-1' },
-          },
-        })
-        const resized = setSplitSizes(twoDays, 'days', [0.7, 0.3])
-
-        await putSettings({ ...legacy(resized), weekRule: US_WEEK })
-
-        const saved = await getSettings()
-        expect(saved.weekRule).toEqual(US_WEEK)
-        expect(allLayouts(saved.layouts).map((l) => [l.name, l.layout])).toEqual([
-          ['Open planner', OPEN_PLANNER],
-          ['Mornings', dayOnly],
-          ['Evenings', resized],
-        ])
-        expect(activeLayout(saved.layouts, 'desktop').name).toBe('Mornings')
-      })
-
-      it('keeps every layout when there is no room for the one it sends', async () => {
-        const full: Layouts = {
-          ...DEFAULT_LAYOUTS,
-          custom: Array.from({ length: MAX_CUSTOM_LAYOUTS }, (_, i) => ({
-            id: `custom-${String(i + 1)}`,
-            name: `Custom layout ${String(i + 1)}`,
-            layout: dayOnly,
-          })),
-          active: { desktop: 'custom-1', phone: OPEN_PLANNER_ID },
-        }
-        await putSettings({ ...DEFAULT_SETTINGS, layouts: full })
-
-        const res = await putSettings({ ...legacy(twoDays), weekRule: US_WEEK })
-
-        expect(res.status).toBe(200)
-        const saved = await getSettings()
-        expect(saved.layouts).toEqual(full)
-        expect(saved.weekRule).toEqual(US_WEEK)
-      })
-
-      it('starts from the defaults when nothing was stored', async () => {
-        await putSettings(legacy(setSplitSizes(OPEN_PLANNER, 'pages', [0.3, 0.7])))
-
-        expect((await getSettings()).layouts).toEqual({
-          ...DEFAULT_LAYOUTS,
-          // Every split of the preset, also the one around the week strip and the pages.
-          presetSizes: { [OPEN_PLANNER_ID]: { planner: [0.1, 0.9], pages: [0.3, 0.7] } },
-        })
-      })
+      const saved = await getSettings()
+      expect(saved.layouts.custom).toEqual([
+        { id: 'custom-3', name: 'Stacked', layout: { main: accordion, drawers: {} } },
+      ])
+      expect(saved.layouts.active).toEqual({ desktop: 'custom-3', phone: OPEN_PLANNER_ID })
+      expect(saved.keymap).toEqual(keymap)
+      expect(saved.weekRule).toEqual(US_WEEK)
+      expect(saved).not.toHaveProperty('layout')
     })
 
     it.each<[string, Layouts]>([
@@ -351,7 +306,10 @@ describe.each(testDatabases())('settings on $kind', ({ create }) => {
         'an active layout that does not exist',
         { ...layouts, active: { desktop: 'custom-9', phone: 'custom-1' } },
       ],
-      ['a blank name', { ...layouts, custom: [{ id: 'custom-1', name: '', layout: dayOnly }] }],
+      [
+        'a blank name',
+        { ...layouts, custom: [{ id: 'custom-1', name: '', layout: layoutOf(dayOnly) }] },
+      ],
     ])('rejects %s and keeps the previous layouts', async (_, invalid) => {
       await putSettings({ ...DEFAULT_SETTINGS, layouts })
 

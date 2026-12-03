@@ -4,10 +4,9 @@ import {
   UserSettings,
   type SettingsResponse,
 } from '@agendina/contract'
-import { adoptLegacyLayout } from '@agendina/core'
 import type { Database } from '@agendina/db'
 import { Hono } from 'hono'
-import { parse, readJson, requireUser, type AppEnv } from '../http.ts'
+import { readJson, requireUser, type AppEnv } from '../http.ts'
 
 export function settingsRoutes() {
   const routes = new Hono<AppEnv>()
@@ -19,12 +18,8 @@ export function settingsRoutes() {
 
   routes.put('/settings', async (c) => {
     const user = requireUser(c)
-    const update = await readJson(c, SettingsUpdate)
+    const settings: UserSettings = await readJson(c, SettingsUpdate)
     const db = c.get('db')
-    const layouts =
-      update.layouts ?? adoptLegacyLayout((await loadSettings(db, user.id)).layouts, update.layout)
-    // Validated again: the layouts may have been merged with the stored ones.
-    const settings = parse(UserSettings, { ...update, layouts })
     const value = JSON.stringify(settings)
     const updatedAt = c.get('now')().toISOString()
     await db

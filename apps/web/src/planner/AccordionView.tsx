@@ -1,16 +1,16 @@
-import { openChildId, type OpenChildren, type ResolvedLayout, type WeekRule } from '@agendina/core'
+import { openChildId, type OpenChildren, type ResolvedNode, type WeekRule } from '@agendina/core'
 import type { ReactNode } from 'react'
 import { useLocale } from '../app/AppProviders.tsx'
 import { usePlannerContext } from './PlannerContext.tsx'
 import { pageLabel } from './weeks.ts'
 
-type Accordion = Extract<ResolvedLayout, { type: 'accordion' }>
+type Accordion = Extract<ResolvedNode, { type: 'accordion' }>
 
 interface Props {
   accordion: Accordion
   open: OpenChildren
   onOpen: (accordionId: string, childId: string) => void
-  renderChild: (node: ResolvedLayout) => ReactNode
+  renderChild: (node: ResolvedNode) => ReactNode
 }
 
 /** One child open in the accordion's room; each other one a title bar in its place, to open it. */
@@ -59,7 +59,7 @@ function slotName(accordionId: string, childId: string): string {
 }
 
 /** What a closed child shows on its bar: its pages' names. */
-function title(node: ResolvedLayout, locale: string, rule: WeekRule): string {
+function title(node: ResolvedNode, locale: string, rule: WeekRule): string {
   if (node.type !== 'panel')
     return node.children.map((c) => title(c.node, locale, rule)).join(' · ')
   const { view } = node

@@ -1,7 +1,23 @@
 import { DEFAULT_SETTINGS, UserSettings } from '@agendina/contract'
-import type { Layout } from '@agendina/core'
+import {
+  DEFAULT_LAYOUTS,
+  adoptLegacyLayout,
+  layoutOf,
+  saveEditedLayout,
+  type Layout,
+  type LayoutNode,
+} from '@agendina/core'
 
 /** The default settings showing `layout` on the desktop, as a custom layout unless a preset. */
-export function settingsWithLayout(layout: Layout, settings: Partial<UserSettings> = {}) {
-  return UserSettings.parse({ ...DEFAULT_SETTINGS, ...settings, layout, layouts: undefined })
+export function settingsWithLayout(
+  layout: Layout | LayoutNode,
+  settings: Partial<UserSettings> = {},
+) {
+  const whole = 'type' in layout ? layoutOf(layout) : layout
+  // A preset's arrangement keeps the preset, with the sizes of `layout`.
+  const layouts =
+    Object.keys(whole.drawers).length === 0
+      ? adoptLegacyLayout(DEFAULT_LAYOUTS, whole.main)
+      : saveEditedLayout(DEFAULT_LAYOUTS, { editing: undefined, layout: whole, screen: 'desktop' })
+  return UserSettings.parse({ ...DEFAULT_SETTINGS, ...settings, layouts })
 }

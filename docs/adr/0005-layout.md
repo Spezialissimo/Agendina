@@ -95,7 +95,8 @@ active layout per type of screen (desktop, phone), so every desktop shows the sa
   arrangement (the active one first), and an arrangement no layout has becomes a new custom
   layout (dropped at the limit); no layout's arrangement is ever replaced. The server validates
   the merged result before storing it. Drop `layout` a release later, once no tab can still run
-  the old code.
+  the old code. Dropped with drawers (2026-12): the server no longer writes or accepts `layout`;
+  it is only read from settings stored before named layouts, taken into the default layouts.
 
 Refinement (editable neighbours, 2026-11): neighbours are no longer read-only. Every note page
 is written in where it is, and clicking one no longer selects its day. Offset 0 is still the
@@ -147,8 +148,38 @@ drawers-and-accordions design (`docs/superpowers/specs/2026-11-27-drawers-and-ac
 - No compatibility with the previous release was kept, by decision: a layout with an accordion
   is not readable by it.
 
-Still to come: drawers (an edge area pushing the other pages, in the design above), more
-presets, and, with the accordions, one visible panel on mobile (Phase 10).
+Refinement (drawers, 2026-12): a layout has up to four drawers, one per screen edge, each hidden
+behind a » strip that pushes the other pages aside (same design document).
+
+- The layout is `{ main, drawers }`: `main` is the tree above (type `LayoutNode`, resolved
+  `ResolvedNode`), `drawers` maps an edge (`top`, `left`, `right`, `bottom`) to
+  `{ node, size, closeOnBlur }`, `node` being a tree of its own. A bare tree, as saved before
+  drawers, is read as `{ main: tree, drawers: {} }`; this reads the user's own saved data, it is
+  not support for the previous release.
+- Rules: every page appears once in the whole layout, drawers included; at least one selected
+  page, at most one per kind; the main area always holds a panel (a layout cannot be all
+  drawers); no nested drawers. Removing the last page of a drawer removes the drawer. The
+  editor operations in `core` take the whole layout and act on whichever area holds the page.
+- `size` is the drawer's share of the pages area along its axis, between `MIN_DRAWER_SIZE` 0.1
+  and `MAX_DRAWER_SIZE` 0.45 (two open drawers on opposite edges leave the main area at least
+  0.1); a new drawer gets `DEFAULT_DRAWER_SIZE` 0.3.
+- Geometry (decided 2026-12-02): top and bottom drawers span the full width of the pages area;
+  left and right ones sit between them. Reading order: main, then top, left, right, bottom.
+- `closeOnBlur` (default true, a checkbox in the editor) closes the drawer when focus or a
+  pointer press lands in the pages outside it (the main area or another drawer). Pop-ups,
+  dialogs and the top bar do not close it. The drawer button stays visible in focus mode, like
+  accordion bars.
+- Which drawers are open is never saved: they start closed on load, kept in memory only.
+  Navigation (and the page moves) opens the drawer holding the selected page at once; only the
+  » button slides it (View Transitions through `slide.ts`, the `layout-slot` class shared with
+  the accordions; no slide with `prefers-reduced-motion`) (decided 2026-12-02).
+- For page moves, a closed drawer is a strip of `DRAWER_STRIP_SHARE` 0.02 at its edge, its pages
+  laid out as if open just beyond the screen edge. The side arrows move a page inside its own
+  area; dragging can move it between areas.
+- The single legacy `layout` setting was dropped with drawers: clients send only `layouts`, and a
+  stored `layout` is read only to adopt settings saved before named layouts (ADR 0012).
+
+Still to come: more presets and, with the accordions, one visible panel on mobile (Phase 10).
 
 ## Consequences
 

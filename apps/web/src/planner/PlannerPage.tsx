@@ -1,14 +1,18 @@
-import { DEFAULT_FOCUS_MODE, withLayouts, type NoteKind } from '@agendina/contract'
+import { DEFAULT_FOCUS_MODE, type NoteKind } from '@agendina/contract'
 import {
   activeLayout,
+  treesOf,
   addDays,
   allLayouts,
   canAddLayout,
+  drawerWithPage,
+  drawerWithWeekStrip,
   isDayKey,
   nextLayoutName,
   pageInDirection,
   panelsOf,
   resolveKeymap,
+  resizeDrawer,
   resizeLayout,
   resolveLayout,
   revealPage,
@@ -17,12 +21,14 @@ import {
   weekStart,
   type DayKey,
   type Direction,
+  type Edge,
   type Layout,
   type NoteView,
   type ResolvedLayout,
+  type ResolvedNode,
 } from '@agendina/core'
 import { useQueryClient } from '@tanstack/react-query'
-import { useCallback, useEffect, useMemo, useState, type ContextType } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ContextType } from 'react'
 import { Navigate, useNavigate, useParams } from 'react-router'
 import { useApi, useToday } from '../app/AppProviders.tsx'
 import { SettingsIcon, SignOutIcon } from '../app/icons.tsx'
@@ -33,6 +39,7 @@ import { toggleAtCursor } from '../editor/checkboxes.ts'
 import { applyToFocusedEditor, focusedEditor } from '../editor/focusedEditor.ts'
 import { addColumn, addRow } from '../editor/tables.ts'
 import { SettingsDialog } from '../settings/SettingsDialog.tsx'
+import { DrawerFrame } from './DrawerFrame.tsx'
 import { LayoutEditor } from './LayoutEditor.tsx'
 import { LayoutView } from './LayoutView.tsx'
 import { TemplateDialog } from '../templates/TemplateDialog.tsx'
@@ -57,11 +64,23 @@ function accordionChild(
   layout: ResolvedLayout,
   accordionId: string,
   childId: string,
-): ResolvedLayout | undefined {
+): ResolvedNode | undefined {
+  for (const tree of treesOf(layout)) {
+    const found = accordionChildIn(tree, accordionId, childId)
+    if (found !== undefined) return found
+  }
+  return undefined
+}
+
+function accordionChildIn(
+  layout: ResolvedNode,
+  accordionId: string,
+  childId: string,
+): ResolvedNode | undefined {
   if (layout.type === 'panel') return undefined
   for (const { node } of layout.children) {
     if (layout.type === 'accordion' && layout.id === accordionId && node.id === childId) return node
-    const found = accordionChild(node, accordionId, childId)
+    const found = accordionChildIn(node, accordionId, childId)
     if (found !== undefined) return found
   }
   return undefined
@@ -78,8 +97,16 @@ function focusAccordionChild(accordionId: string, childId: string): void {
   child?.querySelector<HTMLElement>(FOCUSABLE)?.focus()
 }
 
+/** Focuses the first focusable element in the pages of the open drawer on `edge`. */
+function focusDrawer(edge: Edge): void {
+  document
+    .querySelector(`[data-drawer="${edge}"] > .drawer-pages`)
+    ?.querySelector<HTMLElement>(FOCUSABLE)
+    ?.focus()
+}
+
 /** The first note page in `layout`, in reading order. */
-function firstNotePage(layout: ResolvedLayout): NoteView | undefined {
+function firstNotePage(layout: ResolvedNode): NoteView | undefined {
   if (layout.type === 'panel') return layout.view.type === 'note' ? layout.view : undefined
   for (const { node } of layout.children) {
     const found = firstNotePage(node)
@@ -87,6 +114,14 @@ function firstNotePage(layout: ResolvedLayout): NoteView | undefined {
   }
   return undefined
 }
+
+/** The drawers open in layout `layout`. */
+interface OpenEdges {
+  layout: string | undefined
+  edges: readonly Edge[]
+}
+
+const NONE_OPEN: OpenEdges = { layout: undefined, edges: [] }
 
 export function PlannerPage() {
   const { day } = useParams()
@@ -135,6 +170,44 @@ function Planner({ focus }: { focus: DayKey }) {
   )
   const layout = active?.layout
   const openChildren = useOpenChildren(active?.id ?? '')
+  // The drawers on show: in memory only, so every drawer starts closed. They belong to the layout
+  // they were opened in: another layout starts with its drawers closed. Edges without a drawer in
+  // the active layout are ignored. Also kept in a ref, which handlers read at call time: a key
+  // pressed again before React renders must see the drawer the first press opened.
+  const activeId = active?.id
+  const [openEdges, setOpenEdges] = useState<OpenEdges>(NONE_OPEN)
+  const openEdgesNow = useRef<OpenEdges>(NONE_OPEN)
+  const setOpenEdgesNow = useCallback(
+    (edges: readonly Edge[]) => {
+      const next = { layout: activeId, edges }
+      openEdgesNow.current = next
+      setOpenEdges(next)
+    },
+    [activeId],
+  )
+  /** The edges open in the active layout, at call time. */
+  const openEdgesOf = useCallback(
+    (open: OpenEdges) => (open.layout === activeId ? open.edges : []),
+    [activeId],
+  )
+  const openDrawers = useMemo(
+    () => openEdgesOf(openEdges).filter((edge) => layout?.drawers[edge] !== undefined),
+    [openEdgesOf, openEdges, layout],
+  )
+  const openDrawer = useCallback(
+    (edge: Edge | undefined) => {
+      const open = openEdgesOf(openEdgesNow.current)
+      if (edge !== undefined && !open.includes(edge)) setOpenEdgesNow([...open, edge])
+    },
+    [openEdgesOf, setOpenEdgesNow],
+  )
+  const closeDrawer = useCallback(
+    (edge: Edge) => {
+      const open = openEdgesOf(openEdgesNow.current)
+      if (open.includes(edge)) setOpenEdgesNow(open.filter((e) => e !== edge))
+    },
+    [openEdgesOf, setOpenEdgesNow],
+  )
   const hasWeekStrip =
     layout !== undefined && panelsOf(layout).some(({ panel }) => panel.type === 'weekStrip')
   // The month closes with the strip it pops up from, so that it is not open when a strip is back.
@@ -177,15 +250,19 @@ function Planner({ focus }: { focus: DayKey }) {
     const request = pageFocus.get()
     if (request !== undefined && request.day !== currentDay()) pageFocus.cancel(request.id)
   }, [pageFocus, focus, currentDay])
-  /** Opens the accordion children around `page`, read and written at call time. */
+  /**
+   * Opens the accordion children around `page`, read and written at call time, and the drawer
+   * holding it, at once.
+   */
   const reveal = useCallback(
     (resolved: ResolvedLayout, page: Pick<NoteView, 'kind' | 'key'>) => {
       if (active === undefined) return
       const open = readOpenChildren(active.id)
       const revealed = revealPage(resolved, page, open)
       if (revealed !== open) writeOpenChildren(active.id, revealed)
+      openDrawer(drawerWithPage(resolved, page))
     },
-    [active],
+    [active, openDrawer],
   )
   const focusAfterNavigation = useCallback(
     (day: DayKey, side?: NoteKind, { moveFocus = true }: { moveFocus?: boolean } = {}) => {
@@ -215,13 +292,21 @@ function Planner({ focus }: { focus: DayKey }) {
         page === undefined
           ? focusTarget(resolved, 'day')
           : (kind === 'day' || kind === 'week') && key !== undefined && isDayKey(key)
-            ? pageInDirection(resolved, { kind, key }, direction, readOpenChildren(active.id))
+            ? pageInDirection(
+                resolved,
+                { kind, key },
+                direction,
+                readOpenChildren(active.id),
+                openEdgesOf(openEdgesNow.current).filter(
+                  (edge) => resolved.drawers[edge] !== undefined,
+                ),
+              )
             : undefined
       if (target === undefined) return
       reveal(resolved, target)
       pageFocus.request(target.kind, target.key, day)
     },
-    [pageFocus, weekRule, currentDay, active, reveal],
+    [pageFocus, weekRule, currentDay, active, reveal, openEdgesOf],
   )
   /**
    * Opens a closed child from its bar. The bar goes away with its focus, so the cursor goes into
@@ -241,26 +326,78 @@ function Planner({ focus }: { focus: DayKey }) {
       const day = currentDay()
       const child = accordionChild(resolveLayout(layout, day, weekRule), accordionId, childId)
       const target =
-        child === undefined ? undefined : (focusTarget(child, 'day') ?? firstNotePage(child))
+        child === undefined
+          ? undefined
+          : (focusTarget({ main: child, drawers: {} }, 'day') ?? firstNotePage(child))
       if (target !== undefined) {
         pageFocus.request(target.kind, target.key, day)
         slide(write)
         return
       }
       // Rendered right away, to focus a control in it.
-      slide(write, () => {
-        focusAccordionChild(accordionId, childId)
+      slide(write, {
+        after: () => {
+          focusAccordionChild(accordionId, childId)
+        },
       })
     },
     [active, layout, weekRule, pageFocus, currentDay],
   )
-  /** Opens the accordion children around the week strip, read and written at call time. */
+  /**
+   * Slides the drawer on `edge` in or out. Opened, its button goes to the far side, so the cursor
+   * goes into the drawer's selected page, or else its first page, unless by touch; a drawer
+   * without a page gets focus on its first control instead.
+   */
+  const toggleDrawer = useCallback(
+    (edge: Edge) => {
+      if (openEdgesOf(openEdgesNow.current).includes(edge)) {
+        slide(
+          () => {
+            closeDrawer(edge)
+          },
+          { edge },
+        )
+        return
+      }
+      const open = () => {
+        openDrawer(edge)
+      }
+      if (layout === undefined || weekRule === undefined || !pageFocus.mayMoveFocus()) {
+        slide(open, { edge })
+        return
+      }
+      const day = currentDay()
+      const drawer = resolveLayout(layout, day, weekRule).drawers[edge]
+      const target =
+        drawer === undefined
+          ? undefined
+          : (focusTarget({ main: drawer.node, drawers: {} }, 'day') ?? firstNotePage(drawer.node))
+      if (target !== undefined) {
+        pageFocus.request(target.kind, target.key, day)
+        slide(open, { edge })
+        return
+      }
+      slide(open, {
+        edge,
+        after: () => {
+          focusDrawer(edge)
+        },
+      })
+    },
+    [layout, weekRule, pageFocus, currentDay, openDrawer, closeDrawer, openEdgesOf],
+  )
+  /**
+   * Opens the accordion children around the week strip, read and written at call time, and the
+   * drawer holding it.
+   */
   const revealStrip = useCallback(() => {
     if (active === undefined || weekRule === undefined) return
+    const resolved = resolveLayout(active.layout, currentDay(), weekRule)
     const open = readOpenChildren(active.id)
-    const revealed = revealWeekStrip(resolveLayout(active.layout, currentDay(), weekRule), open)
+    const revealed = revealWeekStrip(resolved, open)
     if (revealed !== open) writeOpenChildren(active.id, revealed)
-  }, [active, weekRule, currentDay])
+    openDrawer(drawerWithWeekStrip(resolved))
+  }, [active, weekRule, currentDay, openDrawer])
   const pageFocusApi = useMemo<PageFocusApi>(
     () => ({ store: pageFocus, focusAfterNavigation }),
     [pageFocus, focusAfterNavigation],
@@ -431,7 +568,9 @@ function Planner({ focus }: { focus: DayKey }) {
                   ...layoutDraft,
                   screen: 'desktop',
                 })
-                if (layouts !== settings.layouts) update(withLayouts({ ...settings, layouts }))
+                if (layouts !== settings.layouts) update({ ...settings, layouts })
+                // The saved layout may have other drawers on the same edges: all start closed.
+                setOpenEdgesNow([])
                 setLayoutDraft(undefined)
               }}
             />
@@ -439,18 +578,31 @@ function Planner({ focus }: { focus: DayKey }) {
           {settings !== undefined && active !== undefined && live && !editingLayout && (
             <PlannerContext value={plannerContext}>
               <MonthPopupContext value={monthPopup}>
-                <LayoutView
+                <DrawerFrame
                   layout={resolveLayout(active.layout, focus, settings.weekRule)}
-                  open={openChildren}
-                  onOpen={openChild}
-                  onResize={(splitId, sizes) => {
-                    update(
-                      withLayouts({
-                        ...settings,
-                        layouts: resizeLayout(settings.layouts, active.id, splitId, sizes),
-                      }),
-                    )
+                  openDrawers={openDrawers}
+                  onToggle={toggleDrawer}
+                  onClose={closeDrawer}
+                  onResizeDrawer={(edge, size) => {
+                    update({
+                      ...settings,
+                      layouts: resizeDrawer(settings.layouts, active.id, edge, size),
+                    })
                   }}
+                  renderNode={(node, parent) => (
+                    <LayoutView
+                      layout={node}
+                      parent={parent}
+                      open={openChildren}
+                      onOpen={openChild}
+                      onResize={(splitId, sizes) => {
+                        update({
+                          ...settings,
+                          layouts: resizeLayout(settings.layouts, active.id, splitId, sizes),
+                        })
+                      }}
+                    />
+                  )}
                 />
               </MonthPopupContext>
             </PlannerContext>

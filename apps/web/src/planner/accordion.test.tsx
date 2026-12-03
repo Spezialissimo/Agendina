@@ -1,4 +1,4 @@
-import { activeLayout, type Layout } from '@agendina/core'
+import { activeLayout, type LayoutNode } from '@agendina/core'
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { Api } from '../api/client.ts'
@@ -16,14 +16,14 @@ const WEEK = 'Week 44'
 const DOWN = '{Control>}{Shift>}[KeyJ]{/Shift}{/Control}'
 const NEXT_DAY = '{Meta>}{Shift>}[Period]{/Shift}{/Meta}'
 
-const note = (id: string, kind: 'day' | 'week', offset: number): Layout => ({
+const note = (id: string, kind: 'day' | 'week', offset: number): LayoutNode => ({
   type: 'panel',
   id,
   panel: { type: 'note', kind, offset },
 })
 
 /** The day page, and the week page closed under it. */
-const DAY_THEN_WEEK: Layout = {
+const DAY_THEN_WEEK: LayoutNode = {
   type: 'accordion',
   id: 'stack',
   direction: 'column',
@@ -34,7 +34,7 @@ const DAY_THEN_WEEK: Layout = {
 }
 
 /** The week page, and the day page closed under it. */
-const WEEK_THEN_DAY: Layout = {
+const WEEK_THEN_DAY: LayoutNode = {
   type: 'accordion',
   id: 'stack',
   direction: 'column',

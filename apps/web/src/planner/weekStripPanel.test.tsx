@@ -1,4 +1,4 @@
-import type { Layout } from '@agendina/core'
+import type { LayoutNode } from '@agendina/core'
 import { fireEvent, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { Api } from '../api/client.ts'
@@ -6,17 +6,17 @@ import { renderApp } from '../test/render.tsx'
 import { settingsWithLayout } from '../test/settings.ts'
 import { startTestServer, type TestServer } from '../test/server.ts'
 
-const note = (id: string, kind: 'day' | 'week', offset: number): Layout => ({
+const note = (id: string, kind: 'day' | 'week', offset: number): LayoutNode => ({
   type: 'panel',
   id,
   panel: { type: 'note', kind, offset },
 })
-const strip: Layout = { type: 'panel', id: 'strip', panel: { type: 'weekStrip' } }
+const strip: LayoutNode = { type: 'panel', id: 'strip', panel: { type: 'weekStrip' } }
 const split = (
   id: string,
   direction: 'row' | 'column',
-  ...children: [Layout, number][]
-): Layout => ({
+  ...children: [LayoutNode, number][]
+): LayoutNode => ({
   type: 'split',
   id,
   direction,

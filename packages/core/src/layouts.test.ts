@@ -1,6 +1,7 @@
 import fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
-import { OPEN_PLANNER, setSplitSizes, type Layout } from './layout.ts'
+import { OPEN_PLANNER, layoutOf, setSplitSizes, type Layout, type LayoutNode } from './layout.ts'
+import { addDrawer } from './drawers.ts'
 import { arrangeGroup } from './layoutEdit.ts'
 import {
   DEFAULT_LAYOUTS,
@@ -14,32 +15,35 @@ import {
   deleteLayout,
   nextLayoutName,
   renameLayout,
+  resizeDrawer,
   resizeLayout,
   saveEditedLayout,
   selectLayout,
   type Layouts,
 } from './layouts.ts'
 
-const note = (id: string, kind: 'day' | 'week', offset: number): Layout => ({
+const note = (id: string, kind: 'day' | 'week', offset: number): LayoutNode => ({
   type: 'panel',
   id,
   panel: { type: 'note', kind, offset },
 })
 
-const split = (id: string, ...children: [Layout, number][]): Layout => ({
+const split = (id: string, ...children: [LayoutNode, number][]): LayoutNode => ({
   type: 'split',
   id,
   direction: 'column',
   children: children.map(([node, size]) => ({ node, size })),
 })
 
-const DAY_ONLY = note('day', 'day', 0)
-const TWO_DAYS = split('days', [note('d0', 'day', 0), 0.5], [note('d1', 'day', 1), 0.5])
-const THREE_DAYS = split(
-  'days',
-  [note('d0', 'day', 0), 0.4],
-  [note('d1', 'day', 1), 0.3],
-  [note('d2', 'day', 2), 0.3],
+const DAY_ONLY = layoutOf(note('day', 'day', 0))
+const TWO_DAYS = layoutOf(split('days', [note('d0', 'day', 0), 0.5], [note('d1', 'day', 1), 0.5]))
+const THREE_DAYS = layoutOf(
+  split(
+    'days',
+    [note('d0', 'day', 0), 0.4],
+    [note('d1', 'day', 1), 0.3],
+    [note('d2', 'day', 2), 0.3],
+  ),
 )
 
 /** Names in the order the layout list shows them. */
@@ -241,19 +245,19 @@ describe('active layout per screen', () => {
 
 describe('a single layout saved by the previous release', () => {
   it('is Open planner when it is the default one', () => {
-    expect(adoptLegacyLayout(DEFAULT_LAYOUTS, OPEN_PLANNER)).toEqual(DEFAULT_LAYOUTS)
+    expect(adoptLegacyLayout(DEFAULT_LAYOUTS, OPEN_PLANNER.main)).toEqual(DEFAULT_LAYOUTS)
   })
 
   it('keeps its sizes on Open planner when only the splitter moved', () => {
     const resized = setSplitSizes(OPEN_PLANNER, 'pages', [0.3, 0.7])
-    const layouts = adoptLegacyLayout(DEFAULT_LAYOUTS, resized)
+    const layouts = adoptLegacyLayout(DEFAULT_LAYOUTS, resized.main)
 
     expect(names(layouts)).toEqual(['Open planner'])
     expect(activeLayout(layouts, 'desktop').layout).toEqual(resized)
   })
 
   it('becomes "Custom layout 1", active on the desktop, when it was edited', () => {
-    const layouts = adoptLegacyLayout(DEFAULT_LAYOUTS, DAY_ONLY)
+    const layouts = adoptLegacyLayout(DEFAULT_LAYOUTS, DAY_ONLY.main)
 
     expect(names(layouts)).toEqual(['Open planner', 'Custom layout 1'])
     expect(activeLayout(layouts, 'desktop').layout).toEqual(DAY_ONLY)
@@ -263,7 +267,7 @@ describe('a single layout saved by the previous release', () => {
   it('tells a split from an accordion with the same pages', () => {
     const folded = arrangeGroup(OPEN_PLANNER, 'pages', { type: 'accordion', direction: 'row' })
 
-    const layouts = adoptLegacyLayout(DEFAULT_LAYOUTS, folded)
+    const layouts = adoptLegacyLayout(DEFAULT_LAYOUTS, folded.main)
 
     expect(names(layouts)).toEqual(['Open planner', 'Custom layout 1'])
     expect(activeLayout(layouts, 'desktop').layout).toEqual(folded)
@@ -274,12 +278,14 @@ describe('a single layout saved by the previous release', () => {
     const { layouts, id } = create(create(DEFAULT_LAYOUTS, DAY_ONLY).layouts, TWO_DAYS)
 
     it('changes nothing when it is the active layout as it is', () => {
-      expect(adoptLegacyLayout(layouts, activeLayout(layouts, 'desktop').layout)).toEqual(layouts)
+      expect(adoptLegacyLayout(layouts, activeLayout(layouts, 'desktop').layout.main)).toEqual(
+        layouts,
+      )
     })
 
     it('replaces the active custom layout, keeping the others', () => {
       const resized = setSplitSizes(TWO_DAYS, 'days', [0.7, 0.3])
-      const adopted = adoptLegacyLayout(layouts, resized)
+      const adopted = adoptLegacyLayout(layouts, resized.main)
 
       expect(names(adopted)).toEqual(names(layouts))
       expect(activeLayout(adopted, 'desktop')).toMatchObject({ id, layout: resized })
@@ -288,7 +294,7 @@ describe('a single layout saved by the previous release', () => {
     it('switches back to Open planner when it was reset to it', () => {
       const adopted = adoptLegacyLayout(
         selectLayout(layouts, 'desktop', OPEN_PLANNER_ID),
-        setSplitSizes(OPEN_PLANNER, 'pages', [0.6, 0.4]),
+        setSplitSizes(OPEN_PLANNER, 'pages', [0.6, 0.4]).main,
       )
 
       expect(names(adopted)).toEqual(names(layouts))
@@ -300,7 +306,7 @@ describe('a single layout saved by the previous release', () => {
     it('becomes a new custom layout when Open planner was active and got edited', () => {
       const adopted = adoptLegacyLayout(
         selectLayout(layouts, 'desktop', OPEN_PLANNER_ID),
-        THREE_DAYS,
+        THREE_DAYS.main,
       )
 
       expect(names(adopted)).toEqual([...names(layouts), 'Custom layout 3'])
@@ -312,7 +318,7 @@ describe('a single layout saved by the previous release', () => {
       const dayOnlyActive = selectLayout(layouts, 'desktop', allLayouts(layouts)[1]?.id ?? '')
       const resized = setSplitSizes(TWO_DAYS, 'days', [0.7, 0.3])
 
-      const adopted = adoptLegacyLayout(dayOnlyActive, resized)
+      const adopted = adoptLegacyLayout(dayOnlyActive, resized.main)
 
       expect(names(adopted)).toEqual(names(layouts))
       expect(activeLayout(adopted, 'desktop').layout).toEqual(DAY_ONLY)
@@ -320,7 +326,7 @@ describe('a single layout saved by the previous release', () => {
     })
 
     it('becomes a new custom layout when it was edited, keeping the active one as it is', () => {
-      const adopted = adoptLegacyLayout(layouts, THREE_DAYS)
+      const adopted = adoptLegacyLayout(layouts, THREE_DAYS.main)
 
       expect(names(adopted)).toEqual([...names(layouts), 'Custom layout 3'])
       expect(allLayouts(adopted).find((l) => l.id === id)?.layout).toEqual(TWO_DAYS)
@@ -330,7 +336,7 @@ describe('a single layout saved by the previous release', () => {
     it('is dropped when there is no room for another layout', () => {
       const full = fill(layouts)
 
-      expect(adoptLegacyLayout(full, THREE_DAYS)).toEqual(full)
+      expect(adoptLegacyLayout(full, THREE_DAYS.main)).toEqual(full)
     })
   })
 })
@@ -398,7 +404,7 @@ describe('any sequence of changes', () => {
 
   const apply = (layouts: Layouts, s: Step): Layouts => {
     if (s.op === 'create') return create(layouts, s.tree).layouts
-    if (s.op === 'adopt') return adoptLegacyLayout(layouts, s.tree)
+    if (s.op === 'adopt') return adoptLegacyLayout(layouts, s.tree.main)
     if (s.op === 'editPreset') {
       return saveEditedLayout(layouts, {
         editing: OPEN_PLANNER_ID,
@@ -433,5 +439,53 @@ describe('any sequence of changes', () => {
         expect(ids).toContain(layouts.active.phone)
       }),
     )
+  })
+})
+
+describe('layouts with drawers', () => {
+  const withLeft = (size: number, closeOnBlur = true) =>
+    layoutOf(note('m', 'day', 0), { left: { node: note('l', 'day', 1), size, closeOnBlur } })
+
+  it('keeps the sizes of splits inside drawers as preset sizes would', () => {
+    const base = layoutOf(note('m', 'day', 0), {
+      left: {
+        node: split('side', [note('l0', 'day', 1), 0.5], [note('l1', 'day', 2), 0.5]),
+        size: 0.3,
+        closeOnBlur: true,
+      },
+    })
+    const { layouts, id } = create(DEFAULT_LAYOUTS, base)
+
+    const resized = resizeLayout(layouts, id, 'side', [3, 1])
+
+    expect(activeLayout(resized, 'desktop').layout.drawers.left?.node).toMatchObject({
+      children: [{ size: 0.75 }, { size: 0.25 }],
+    })
+  })
+
+  it('tells layouts apart by their drawers when adopting a layout from the previous release', () => {
+    const { layouts } = create(DEFAULT_LAYOUTS, withLeft(0.3))
+
+    const adopted = adoptLegacyLayout(layouts, note('m', 'day', 0))
+
+    expect(names(adopted)).toEqual(['Open planner', 'Custom layout 1', 'Custom layout 2'])
+  })
+})
+
+describe('resizing a drawer', () => {
+  const withDrawer: Layouts = {
+    ...DEFAULT_LAYOUTS,
+    custom: [{ id: 'custom-1', name: 'Mine', layout: addDrawer(OPEN_PLANNER, 'left') }],
+  }
+
+  it('saves the drawer size of a custom layout', () => {
+    const resized = resizeDrawer(withDrawer, 'custom-1', 'left', 0.2)
+
+    expect(resized.custom[0]?.layout.drawers.left?.size).toBe(0.2)
+  })
+
+  it('never changes a preset, or a drawer that does not exist', () => {
+    expect(resizeDrawer(withDrawer, OPEN_PLANNER_ID, 'left', 0.2)).toBe(withDrawer)
+    expect(resizeDrawer(withDrawer, 'custom-1', 'top', 0.2)).toBe(withDrawer)
   })
 })
