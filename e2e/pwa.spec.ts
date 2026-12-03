@@ -6,9 +6,13 @@ import { enter, enterAs, revealButtons } from './helpers.ts'
 // One browser is enough to check the worker; the others share its build, except where engines
 // differ. Chromium routes /api past the worker, so elsewhere the export depends on the navigation
 // fallback's denylist, and a save sent as the page closes passes through the worker.
+const OFFLINE_START = 'opens without a connection, saying it is offline'
 const EXPORT = 'lets the export through to the server'
 const SAVE_ON_CLOSE = 'saves a change made just as the page closes'
+// Keyed by the title constants the tests use, so a renamed test keeps its engines.
 const ENGINES: Record<string, string[]> = {
+  // Not Firefox: Playwright's setOffline does not cut the worker's own network there.
+  [OFFLINE_START]: ['chromium', 'webkit'],
   [EXPORT]: ['chromium', 'firefox'],
   [SAVE_ON_CLOSE]: ['chromium', 'firefox', 'webkit'],
 }
@@ -48,13 +52,14 @@ test('links a manifest an installer accepts', async ({ page }) => {
   expect(sizes).toContain('512x512')
 })
 
-test('opens without a connection, saying it is offline', async ({ page, context }) => {
+test(OFFLINE_START, async ({ page, context }) => {
   await enterControlled(page)
 
   await context.setOffline(true)
   await page.reload()
 
   await expect(page.getByText("You're offline")).toBeVisible()
+  expect(await page.evaluate<boolean>('navigator.serviceWorker.controller !== null')).toBe(true)
   await expect(page.getByRole('button', { name: 'Sign in' })).toHaveCount(0)
 
   // Back online, it loads by itself.

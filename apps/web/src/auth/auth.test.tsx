@@ -1,5 +1,5 @@
 import { screen } from '@testing-library/react'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { renderApp } from '../test/render.tsx'
 import { PASSWORD, startTestServer, type TestServer } from '../test/server.ts'
 
@@ -198,5 +198,24 @@ describe('starting without a connection', () => {
 
     expect(screen.queryByRole('button', { name: 'Sign in' })).not.toBeInTheDocument()
     expect(screen.queryByLabelText('Password')).not.toBeInTheDocument()
+  })
+})
+
+describe('when the server fails', () => {
+  it('says it could not reach the server, not that it is offline', async () => {
+    const server = await startTestServer()
+    // A closed database makes the real server answer the session check with a 500.
+    await server.close()
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    try {
+      renderApp(server, '/')
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        'Agendina could not reach its server.',
+      )
+      expect(screen.queryByText(/You're offline/)).not.toBeInTheDocument()
+    } finally {
+      consoleError.mockRestore()
+    }
   })
 })
