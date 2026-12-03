@@ -181,12 +181,13 @@ behind a » strip that pushes the other pages aside (same design document).
 
 - Phone journal (decided 2026-12). Presets are per screen: `PHONE_JOURNAL` is offered on the phone
   only and Open planner on the desktop only. A screen's active layout falls back to its
-  default when nothing is stored (the phone's default is Phone journal), so `active.phone` is
-  not written: the previous release, still serving during a deploy (ADR 0012), would reject the
-  key. A preset never resizes a drawer by itself; sizes stay what the layout says. The one
+  default when the stored id is not among that screen's layouts (the stored `open-planner` is not
+  offered on the phone, which shows its default, Phone journal), so `active.phone` is not
+  written: the previous release, still serving during a deploy (ADR 0012), would reject the
+  value (the id). A preset never resizes a drawer by itself; sizes stay what the layout says. The one
   exception is the fit: an open drawer holding only the week strip is never smaller than its
-  content (`drawerTracks`, `min-content`), so the strip is not cut or covered by the drawer's
-  button on any phone, upright or sideways. Picking a day (strip, month pop-up, calendar, Today)
+  content (`drawerTracks`, `min-content`), on every screen and not only the phone, so the strip is
+  not cut or covered by the drawer's button on any phone, upright or sideways. Picking a day (strip, month pop-up, calendar, Today)
   closes a close-on-blur drawer on any screen, unless the drawer holds the selected page; the
   arrows keep it open and the editor is not focused, so the phone's keyboard stays down.
 

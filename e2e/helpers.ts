@@ -43,6 +43,14 @@ export function checkbox(page: Page, label: string) {
 }
 
 /**
+ * The first page of the planner. Pages render only once the settings and live updates are ready,
+ * so this tells a ready planner on every screen (the phone's week strip is in a closed drawer).
+ */
+function plannerReady(page: Page) {
+  return page.locator('.planner [data-page-kind]').first()
+}
+
+/**
  * Signs in to this project's server, creating the account if the instance is new. Specs of one
  * project run in parallel on the same server, so two may race to create it: the loser signs in
  * (it sees "Signup is closed", or, once `enterAs` opened signup, "already exists").
@@ -51,8 +59,7 @@ export async function enter(page: Page) {
   await page.goto('/')
   const welcome = page.getByRole('heading', { name: 'Welcome to Agendina' })
   const signIn = page.getByRole('button', { name: 'Sign in' })
-  // The phone keeps the week strip in a closed drawer, so wait for the planner itself.
-  const planner = page.locator('.planner')
+  const planner = plannerReady(page)
   await expect(welcome.or(signIn)).toBeVisible()
   if (await welcome.isVisible()) {
     await page.getByLabel('Email').fill(EMAIL)
@@ -91,7 +98,7 @@ export async function enterAs(page: Page, email: string) {
     )
   }
   await page.goto('/')
-  await expect(page.locator('.planner')).toBeVisible()
+  await expect(plannerReady(page)).toBeVisible()
 }
 
 /**

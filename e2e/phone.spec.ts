@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { addDays } from '@agendina/core'
-import { dayPage, enter, localToday, savedOnServer } from './helpers.ts'
+import { checkbox, dayPage, enter, localToday, savedOnServer } from './helpers.ts'
 
 async function expectFillsScreen(page: Page, dialog: Locator) {
   await expect(dialog).toBeVisible()
@@ -12,6 +12,19 @@ async function expectFillsScreen(page: Page, dialog: Locator) {
   expect(Math.abs(box?.y ?? 1)).toBeLessThanOrEqual(1)
   expect(Math.abs((box?.width ?? 0) - (viewport?.width ?? 0))).toBeLessThanOrEqual(1)
   expect(Math.abs((box?.height ?? 0) - (viewport?.height ?? 0))).toBeLessThanOrEqual(1)
+}
+
+// `overflow-x: hidden` on the page would hide an overflowing strip rather than fix it.
+function offendersWiderThanScreen(page: Page) {
+  return page.evaluate<string[]>(`(() => {
+    const out = []
+    for (const el of document.querySelectorAll('.planner *')) {
+      const box = el.getBoundingClientRect()
+      if (box.width > 0 && box.right > window.innerWidth + 1)
+        out.push(el.tagName.toLowerCase() + '.' + String(el.className) + ' right=' + Math.round(box.right))
+    }
+    return out
+  })()`)
 }
 
 test.beforeEach(async ({ page }) => {
@@ -49,17 +62,21 @@ test('does not scroll sideways, and nothing is wider than the screen', async ({ 
   const innerWidth = page.viewportSize()?.width ?? 0
   expect(scrollWidth).toBeLessThanOrEqual(innerWidth)
 
-  // `overflow-x: hidden` on the page would hide an overflowing strip rather than fix it.
-  const offenders = await page.evaluate<string[]>(`(() => {
-    const out = []
-    for (const el of document.querySelectorAll('.planner *')) {
-      const box = el.getBoundingClientRect()
-      if (box.width > 0 && box.right > window.innerWidth + 1)
-        out.push(el.tagName.toLowerCase() + '.' + String(el.className) + ' right=' + Math.round(box.right))
-    }
-    return out
-  })()`)
-  expect(offenders).toEqual([])
+  expect(await offendersWiderThanScreen(page)).toEqual([])
+})
+
+test('does not put the open week strip past the screen edge, upright and sideways', async ({
+  page,
+}) => {
+  await page.getByRole('button', { name: 'Open top drawer' }).click()
+  await expect(page.getByRole('navigation', { name: 'Week' })).toBeVisible()
+  expect(await offendersWiderThanScreen(page)).toEqual([])
+
+  const size = page.viewportSize()
+  expect(size).not.toBeNull()
+  await page.setViewportSize({ width: size?.height ?? 0, height: size?.width ?? 0 })
+  await expect(page.getByRole('navigation', { name: 'Week' })).toBeVisible()
+  expect(await offendersWiderThanScreen(page)).toEqual([])
 })
 
 test('gives buttons room for a finger', async ({ page }) => {
@@ -78,14 +95,27 @@ test('writes in the day, ticks the week, and changes day from the strip', async 
   await page.keyboard.type('Phone note')
   await savedOnServer(page, `day/${today}`, /Phone note/)
 
-  await page.getByRole('button', { name: /^Week \d/ }).click()
-  await page.getByRole('button', { name: 'Open top drawer' }).click()
+  // While typing, focus mode hides the buttons and the first tap only brings them back (it is
+  // swallowed); a tap on the page header does that without pressing anything.
+  await page.locator('.page-header').first().tap()
+  await page.getByRole('button', { name: /^Week \d/ }).tap()
+  const weekPage = page.locator('[data-page-kind="week"]')
+  const week = weekPage.getByRole('textbox')
+  await expect(week).toBeVisible()
+  const weekKey = await weekPage.getAttribute('data-page-key')
+  await week.click()
+  await page.keyboard.type('- [ ] Phone task')
+  await savedOnServer(page, `week/${weekKey}`, /- \[ \] Phone task/)
+  await checkbox(page, 'Phone task').tap()
+  await savedOnServer(page, `week/${weekKey}`, /- \[x\] Phone task/)
+
+  await page.getByRole('button', { name: 'Open top drawer' }).tap()
   const strip = page.getByRole('navigation', { name: 'Week' })
   await expect(strip).toBeVisible()
   // On the last day of the week, tomorrow is on the next page of the strip; the arrows keep it open.
   const day = strip.locator(`a[href="/day/${tomorrow}"]`)
   if ((await day.count()) === 0) {
-    await page.getByRole('button', { name: 'Next week' }).click()
+    await page.getByRole('button', { name: 'Next week' }).tap()
     await expect(strip).toBeVisible()
   }
   await day.tap()
@@ -93,6 +123,11 @@ test('writes in the day, ticks the week, and changes day from the strip', async 
   await expect(strip).toBeHidden()
   await expect(page).toHaveURL(new RegExp(`/day/${tomorrow}$`))
   await expect(dayPage(page, tomorrow)).toBeVisible()
+  // Not focused means the phone's keyboard stays down. Two frames let a focus that is on its way
+  // land first, so the check cannot pass before it could fail.
+  await page.evaluate(
+    'new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))',
+  )
   expect(
     await page.evaluate<boolean>("document.activeElement?.closest('.cm-editor') != null"),
   ).toBe(false)
