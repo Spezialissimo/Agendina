@@ -115,7 +115,7 @@ export function WeekStrip({ view, orientation }: Props) {
               >
                 <span className="week-day-name">{weekday}</span>
                 <span className="week-day-date">{date}</span>
-                {notes && <span className="written-dot" aria-hidden="true" />}
+                {notes && !phone && <span className="written-dot" aria-hidden="true" />}
               </Link>
             </li>
           )

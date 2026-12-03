@@ -219,6 +219,14 @@ describe('the phone', () => {
     expect(screen.getByRole('button', { name: WEEK })).toHaveAttribute('aria-expanded', 'false')
   })
 
+  it('shows no written dot on the phone, but still says the day is written', async () => {
+    await api.saveNote('day', '2026-10-27', 'written', 0)
+    await open()
+
+    const tuesday = await strip().findByRole('link', { name: 'Tue 27, written' })
+    expect(tuesday.querySelector('.written-dot')).toBeNull()
+  })
+
   it('has no focus mode in Settings', async () => {
     const { user } = await open()
 
