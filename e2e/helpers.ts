@@ -51,7 +51,8 @@ export async function enter(page: Page) {
   await page.goto('/')
   const welcome = page.getByRole('heading', { name: 'Welcome to Agendina' })
   const signIn = page.getByRole('button', { name: 'Sign in' })
-  const planner = page.getByRole('navigation', { name: 'Week' })
+  // The phone keeps the week strip in a closed drawer, so wait for the planner itself.
+  const planner = page.locator('.planner')
   await expect(welcome.or(signIn)).toBeVisible()
   if (await welcome.isVisible()) {
     await page.getByLabel('Email').fill(EMAIL)
@@ -90,7 +91,7 @@ export async function enterAs(page: Page, email: string) {
     )
   }
   await page.goto('/')
-  await expect(page.getByRole('navigation', { name: 'Week' })).toBeVisible()
+  await expect(page.locator('.planner')).toBeVisible()
 }
 
 /**

@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { enter } from './helpers.ts'
+import { addDays } from '@agendina/core'
+import { dayPage, enter, localToday, savedOnServer } from './helpers.ts'
 
 async function expectFillsScreen(page: Page, dialog: Locator) {
   await expect(dialog).toBeVisible()
@@ -66,4 +67,66 @@ test('gives buttons room for a finger', async ({ page }) => {
     const box = await page.getByRole('button', { name }).boundingBox()
     expect(box?.height, name).toBeGreaterThanOrEqual(44)
   }
+})
+
+test('writes in the day, ticks the week, and changes day from the strip', async ({ page }) => {
+  const today = localToday()
+  const tomorrow = addDays(today, 1)
+  const editor = dayPage(page, today)
+  await expect(editor).toBeVisible()
+  await editor.click()
+  await page.keyboard.type('Phone note')
+  await savedOnServer(page, `day/${today}`, /Phone note/)
+
+  await page.getByRole('button', { name: /^Week \d/ }).click()
+  await page.getByRole('button', { name: 'Open top drawer' }).click()
+  const strip = page.getByRole('navigation', { name: 'Week' })
+  await expect(strip).toBeVisible()
+  // On the last day of the week, tomorrow is on the next page of the strip; the arrows keep it open.
+  const day = strip.locator(`a[href="/day/${tomorrow}"]`)
+  if ((await day.count()) === 0) {
+    await page.getByRole('button', { name: 'Next week' }).click()
+    await expect(strip).toBeVisible()
+  }
+  await day.tap()
+
+  await expect(strip).toBeHidden()
+  await expect(page).toHaveURL(new RegExp(`/day/${tomorrow}$`))
+  await expect(dayPage(page, tomorrow)).toBeVisible()
+  expect(
+    await page.evaluate<boolean>("document.activeElement?.closest('.cm-editor') != null"),
+  ).toBe(false)
+})
+
+test('shows the whole week strip in the open drawer, upright and sideways', async ({ page }) => {
+  await page.getByRole('button', { name: 'Open top drawer' }).click()
+  const strip = page.getByRole('navigation', { name: 'Week' })
+  await expect(strip).toBeVisible()
+
+  async function expectDaysInsideDrawer() {
+    await expect(page.locator('.planner')).toHaveAttribute('data-screen', 'phone')
+    const drawer = await page.locator('.drawer[data-drawer="top"]').boundingBox()
+    expect(drawer).not.toBeNull()
+    const days = strip.locator('.week-day')
+    await expect(days).toHaveCount(7)
+    for (const day of await days.all()) {
+      const box = await day.boundingBox()
+      expect(box).not.toBeNull()
+      expect(box?.x ?? 0).toBeGreaterThanOrEqual((drawer?.x ?? 0) - 1)
+      expect(box?.y ?? 0).toBeGreaterThanOrEqual((drawer?.y ?? 0) - 1)
+      expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(
+        (drawer?.x ?? 0) + (drawer?.width ?? 0) + 1,
+      )
+      expect((box?.y ?? 0) + (box?.height ?? 0)).toBeLessThanOrEqual(
+        (drawer?.y ?? 0) + (drawer?.height ?? 0) + 1,
+      )
+    }
+  }
+
+  await expectDaysInsideDrawer()
+  const size = page.viewportSize()
+  expect(size).not.toBeNull()
+  await page.setViewportSize({ width: size?.height ?? 0, height: size?.width ?? 0 })
+  await expect(strip).toBeVisible()
+  await expectDaysInsideDrawer()
 })
