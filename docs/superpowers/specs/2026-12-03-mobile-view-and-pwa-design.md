@@ -5,7 +5,7 @@ Date: 2026-12-03 · Refines Phase 10 in `docs/plan.md`.
 ## Intent
 
 Agendina on the phone, used every day, installed on the home screen like an app. The phone is
-**its own design, not a shrunken desktop**: one page at a time, a week strip pulled down when
+**its own design, not a shrunken desktop**: one page at a time, a week strip always on top for
 changing day, and none of the desktop's layout machinery. It is built from what Phase 9 added
 (week strip panel, accordions, drawers), so the phone view is a layout, not a special case.
 
@@ -75,7 +75,8 @@ there, fixed on top as one compact row: the week arrows and the seven days (shor
 the written dot), today ringed apart from the selected day's fill. Its week label, "Today" and
 the month button are left out on the phone; Today and "Choose a day…" are in the command palette
 (its button in the top bar), and the month pops up below the strip. The rule below stays, for
-desktop drawers.
+desktop drawers. Focus mode is off on the phone, with no section in its Settings (the stored
+setting still drives the desktop): it faded the strip, and the first tap on a day only ended it.
 
 - **New rule (my call): picking a day inside a drawer set to close on blur closes that drawer,**
   on any screen. Today such a drawer closes only on a press outside it, so the user would have
@@ -91,8 +92,9 @@ desktop drawers.
   button** on the phone only (no ⌘K without a keyboard). We look at it on a real phone and adjust
   later; hiding it while typing is an idea to try then, not part of this phase.
 - **Settings** and the **template editor** pop-ups fill the screen on the phone, same content,
-  scrolling where needed. Phone Settings has **no Layouts section**. Focus mode stays as it is,
-  on the phone too, untested there (it is removed right after this phase, ADR 0013).
+  scrolling where needed. Phone Settings has **no Layouts section**. Focus mode is off on the
+  phone and its Settings have no Focus section (amended 2026-12-03, see "Changing day"); it is
+  removed everywhere right after this phase (ADR 0013).
 - The palette offers no layout commands on the phone (edit layout, choose layout).
 - **Export** stays a download link (`/api/export`); check it works in the installed app on iOS
   and Android, which handle downloads differently from the browser. Dropping it from the phone
@@ -145,8 +147,8 @@ Per CLAUDE.md, test-first:
 - App tests (jsdom, phone injected): the phone shows Phone journal whatever the desktop shows; no
   Layouts section, no layout commands, a palette button; picking a day in the fixed strip shows
   the day without focusing the editor; tapping the week's bar opens the week.
-- Browser tests (Chromium) where real touch, focus or layout matters (drawer close, keyboard not
-  raised).
+- Browser tests (Chromium) where real touch, focus or layout matters (keyboard not raised when
+  changing day in the fixed strip).
 - E2E: Playwright phone projects (an iPhone profile in WebKit, a Pixel profile in Chromium) for
   the phone journeys; in Chromium, the manifest is valid, the service worker installs and the app
   opens offline to the offline screen.

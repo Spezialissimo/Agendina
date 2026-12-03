@@ -2045,9 +2045,10 @@ button.week-grid-row[aria-current] {
   box-shadow: inset 0 0 0 2px var(--accent);
 }
 
-/* Opened from the command palette, the month drops below the strip, in the middle. */
+/* Opened from the command palette, the month drops below the strip, in the middle. Its picker has
+   no button here, so it takes no place (nor gap) in the row. */
 .planner[data-screen='phone'] .week-strip .month-picker {
-  position: static;
+  display: contents;
 }
 
 .planner[data-screen='phone'] .week-strip .month-calendar {

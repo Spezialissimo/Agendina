@@ -541,7 +541,8 @@ function Planner({ focus }: { focus: DayKey }) {
   const busy = paletteOpen || settingsOpen || editingLayout || templateEdit !== undefined
   useShortcuts(keymap, run, !busy)
   const { enabled: focusModeOn, idleMs } = settings?.focusMode ?? DEFAULT_FOCUS_MODE
-  const focusMode = useFocusMode(focusModeOn && !busy, focus, idleMs)
+  // Off on the phone: the fixed week strip would fade, and its first tap would only end it.
+  const focusMode = useFocusMode(focusModeOn && !busy && screen !== 'phone', focus, idleMs)
 
   return (
     <PageFocusContext value={pageFocusApi}>

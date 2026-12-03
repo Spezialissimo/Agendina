@@ -1,7 +1,8 @@
 import { type Layout } from '@agendina/core'
-import { screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { Api } from '../api/client.ts'
+import { placeCursor, typeInto } from '../test/editor.ts'
 import { rest, tap } from '../test/pointer.ts'
 import { renderApp } from '../test/render.tsx'
 import { settingsWithLayout } from '../test/settings.ts'
@@ -137,6 +138,26 @@ describe('the phone', () => {
     })
   })
 
+  it('changes day with one tap after writing: focus mode is off on the phone', async () => {
+    const { router, container } = await open()
+    const day = screen.getByRole('textbox', { name: MONDAY })
+    tap(day)
+    placeCursor(day, 0)
+    typeInto(day, 'Phone note')
+    fireEvent.keyDown(day, { key: 'a' })
+
+    expect(container.querySelector('.planner')).not.toHaveAttribute('data-focus-mode')
+    tap(strip().getByRole('link', { name: /^Tue 27/ }))
+    expect(await screen.findByRole('textbox', { name: TUESDAY })).toBeInTheDocument()
+    expect(router.state.location.pathname).toBe('/day/2026-10-27')
+
+    fireEvent.keyDown(screen.getByRole('textbox', { name: TUESDAY }), { key: 'a' })
+    tap(strip().getByRole('button', { name: 'Next week' }))
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe('/day/2026-11-03')
+    })
+  })
+
   it('opens the week from its bar', async () => {
     await open()
 
@@ -144,6 +165,17 @@ describe('the phone', () => {
 
     expect(await screen.findByRole('textbox', { name: WEEK })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: MONDAY })).toHaveAttribute('aria-expanded', 'false')
+  })
+
+  it('has no focus mode in Settings', async () => {
+    const { user } = await open()
+
+    await user.click(screen.getByRole('button', { name: 'Settings' }))
+
+    const settings = within(screen.getByRole('dialog', { name: 'Settings' }))
+    expect(settings.queryByRole('group', { name: 'Focus' })).not.toBeInTheDocument()
+    expect(settings.queryByRole('checkbox', { name: 'Focus mode' })).not.toBeInTheDocument()
+    expect(settings.getByRole('group', { name: 'Weeks' })).toBeInTheDocument()
   })
 
   it('has no layouts in Settings and no Edit layout command', async () => {

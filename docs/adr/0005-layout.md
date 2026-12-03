@@ -198,7 +198,9 @@ behind a » strip that pushes the other pages aside (same design document).
   out (decided by the screen in `WeekStrip`), Today and "Choose a day…" being in the command
   palette, whose month pops up below the strip. The phone shows no splitter, so it never stores
   sizes for the preset; sizes stored for an earlier shape are ignored (`withSizes`). The
-  pick-closes-drawer rule and the strip-only drawer fit above stay, for desktop drawers.
+  pick-closes-drawer rule and the strip-only drawer fit above stay, for desktop drawers. Focus
+  mode (ADR 0013) is off on the phone and absent from its Settings: it faded the strip, and the
+  first tap on a day only ended it.
 
 Still to come: more presets (Phase 12).
 

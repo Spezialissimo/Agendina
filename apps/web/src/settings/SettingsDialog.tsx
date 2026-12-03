@@ -135,39 +135,41 @@ export function SettingsDialog({
             </select>
           </label>
         </fieldset>
-        <fieldset>
-          <legend>Focus</legend>
-          <label className="settings-check">
-            <input
-              type="checkbox"
-              checked={focusMode.enabled}
-              onChange={(event) => {
-                setFocusMode({ enabled: event.target.checked })
-              }}
-            />
-            Focus mode
-          </label>
-          <p>
-            While you write, everything but the page fades and the buttons hide until you move the
-            mouse.
-          </p>
-          <label>
-            Start after the mouse rests for
-            <select
-              value={focusMode.idleMs}
-              disabled={!focusMode.enabled}
-              onChange={(event) => {
-                setFocusMode({ idleMs: Number(event.target.value) })
-              }}
-            >
-              {restingTimes.map((ms) => (
-                <option key={ms} value={ms}>
-                  {seconds(ms)}
-                </option>
-              ))}
-            </select>
-          </label>
-        </fieldset>
+        {screen === 'desktop' && (
+          <fieldset>
+            <legend>Focus</legend>
+            <label className="settings-check">
+              <input
+                type="checkbox"
+                checked={focusMode.enabled}
+                onChange={(event) => {
+                  setFocusMode({ enabled: event.target.checked })
+                }}
+              />
+              Focus mode
+            </label>
+            <p>
+              While you write, everything but the page fades and the buttons hide until you move the
+              mouse.
+            </p>
+            <label>
+              Start after the mouse rests for
+              <select
+                value={focusMode.idleMs}
+                disabled={!focusMode.enabled}
+                onChange={(event) => {
+                  setFocusMode({ idleMs: Number(event.target.value) })
+                }}
+              >
+                {restingTimes.map((ms) => (
+                  <option key={ms} value={ms}>
+                    {seconds(ms)}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </fieldset>
+        )}
         {screen === 'desktop' && (
           <LayoutSettings
             settings={settings}
