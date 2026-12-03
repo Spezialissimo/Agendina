@@ -1,18 +1,27 @@
 import fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
-import { OPEN_PLANNER, layoutOf, setSplitSizes, type Layout, type LayoutNode } from './layout.ts'
+import {
+  OPEN_PLANNER,
+  PHONE_JOURNAL,
+  layoutOf,
+  setSplitSizes,
+  type Layout,
+  type LayoutNode,
+} from './layout.ts'
 import { addDrawer } from './drawers.ts'
 import { arrangeGroup } from './layoutEdit.ts'
 import {
   DEFAULT_LAYOUTS,
   MAX_CUSTOM_LAYOUTS,
   OPEN_PLANNER_ID,
+  PHONE_JOURNAL_ID,
   PRESETS,
   activeLayout,
   adoptLegacyLayout,
   allLayouts,
   canAddLayout,
   deleteLayout,
+  layoutsFor,
   nextLayoutName,
   renameLayout,
   resizeDrawer,
@@ -47,7 +56,7 @@ const THREE_DAYS = layoutOf(
 )
 
 /** Names in the order the layout list shows them. */
-const names = (layouts: Layouts) => allLayouts(layouts).map((l) => l.name)
+const names = (layouts: Layouts) => layoutsFor(layouts, 'desktop').map((l) => l.name)
 
 /** Saves `tree` as a new layout and returns the result with the new layout's id. */
 const create = (layouts: Layouts, tree: Layout) => {
@@ -56,13 +65,42 @@ const create = (layouts: Layouts, tree: Layout) => {
 }
 
 describe('presets', () => {
-  it('offers Open planner, active on every screen at first', () => {
-    expect(PRESETS.map((p) => p.name)).toEqual(['Open planner'])
+  it('offers Open planner on the desktop and Phone journal on the phone, active at first', () => {
+    expect(PRESETS.map((p) => p.name)).toEqual(['Open planner', 'Phone journal'])
     expect(allLayouts(DEFAULT_LAYOUTS)).toEqual([
       { id: OPEN_PLANNER_ID, name: 'Open planner', preset: true, layout: OPEN_PLANNER },
+      { id: PHONE_JOURNAL_ID, name: 'Phone journal', preset: true, layout: PHONE_JOURNAL },
     ])
     expect(activeLayout(DEFAULT_LAYOUTS, 'desktop').id).toBe(OPEN_PLANNER_ID)
-    expect(activeLayout(DEFAULT_LAYOUTS, 'phone').id).toBe(OPEN_PLANNER_ID)
+    expect(activeLayout(DEFAULT_LAYOUTS, 'phone').id).toBe(PHONE_JOURNAL_ID)
+  })
+
+  it('shows Phone journal on the phone whatever the desktop shows', () => {
+    const { layouts } = create(DEFAULT_LAYOUTS, DAY_ONLY)
+    const byHand = { ...layouts, active: { ...layouts.active, phone: layouts.active.desktop } }
+
+    expect(activeLayout(DEFAULT_LAYOUTS, 'phone').id).toBe(PHONE_JOURNAL_ID)
+    expect(activeLayout(layouts, 'phone').id).toBe(PHONE_JOURNAL_ID)
+    expect(activeLayout(byHand, 'phone').id).toBe(PHONE_JOURNAL_ID)
+  })
+
+  it('offers the phone only phone presets, and the desktop no phone preset', () => {
+    const { layouts } = create(DEFAULT_LAYOUTS, DAY_ONLY)
+
+    expect(layoutsFor(DEFAULT_LAYOUTS, 'phone').map((l) => l.id)).toEqual([PHONE_JOURNAL_ID])
+    expect(layoutsFor(layouts, 'phone').map((l) => l.id)).toEqual([PHONE_JOURNAL_ID])
+    expect(layoutsFor(layouts, 'desktop').map((l) => l.id)).toEqual([
+      OPEN_PLANNER_ID,
+      layouts.custom[0]?.id,
+    ])
+    expect(selectLayout(layouts, 'phone', OPEN_PLANNER_ID)).toBe(layouts)
+    expect(selectLayout(layouts, 'desktop', PHONE_JOURNAL_ID)).toBe(layouts)
+    // The phone never writes its own choice: the previous release rejects an id it does not know.
+    expect(selectLayout(layouts, 'phone', PHONE_JOURNAL_ID)).toBe(layouts)
+  })
+
+  it('keeps the phone setting as stored', () => {
+    expect(DEFAULT_LAYOUTS.active.phone).toBe(OPEN_PLANNER_ID)
   })
 
   it('cannot be renamed or deleted', () => {
@@ -212,12 +250,10 @@ describe('custom layouts', () => {
 
   it('switch the screens showing a deleted layout to the default one', () => {
     const { layouts, id } = create(DEFAULT_LAYOUTS, DAY_ONLY)
-    const onPhoneToo = selectLayout(layouts, 'phone', id)
-    const deleted = deleteLayout(onPhoneToo, id)
+    const deleted = deleteLayout(layouts, id)
 
     expect(names(deleted)).toEqual(['Open planner'])
     expect(activeLayout(deleted, 'desktop').id).toBe(OPEN_PLANNER_ID)
-    expect(activeLayout(deleted, 'phone').id).toBe(OPEN_PLANNER_ID)
   })
 
   it('leave the active layout alone when another one is deleted', () => {
@@ -233,9 +269,10 @@ describe('active layout per screen', () => {
     const { layouts, id } = create(DEFAULT_LAYOUTS, DAY_ONLY)
 
     expect(activeLayout(layouts, 'desktop').id).toBe(id)
-    expect(activeLayout(layouts, 'phone').id).toBe(OPEN_PLANNER_ID)
-    const phone = selectLayout(layouts, 'phone', id)
-    expect(activeLayout(selectLayout(phone, 'desktop', OPEN_PLANNER_ID), 'phone').id).toBe(id)
+    expect(activeLayout(layouts, 'phone').id).toBe(PHONE_JOURNAL_ID)
+    const back = selectLayout(layouts, 'desktop', OPEN_PLANNER_ID)
+    expect(activeLayout(back, 'desktop').id).toBe(OPEN_PLANNER_ID)
+    expect(activeLayout(back, 'phone').id).toBe(PHONE_JOURNAL_ID)
   })
 
   it('ignores a choice of a layout that does not exist', () => {
@@ -261,7 +298,7 @@ describe('a single layout saved by the previous release', () => {
 
     expect(names(layouts)).toEqual(['Open planner', 'Custom layout 1'])
     expect(activeLayout(layouts, 'desktop').layout).toEqual(DAY_ONLY)
-    expect(activeLayout(layouts, 'phone').id).toBe(OPEN_PLANNER_ID)
+    expect(activeLayout(layouts, 'phone').id).toBe(PHONE_JOURNAL_ID)
   })
 
   it('tells a split from an accordion with the same pages', () => {
@@ -315,7 +352,11 @@ describe('a single layout saved by the previous release', () => {
 
     // The tab may show a layout another tab has switched away from since.
     it('resizes the layout it shows, not the active one, when another one is active', () => {
-      const dayOnlyActive = selectLayout(layouts, 'desktop', allLayouts(layouts)[1]?.id ?? '')
+      const dayOnlyActive = selectLayout(
+        layouts,
+        'desktop',
+        layoutsFor(layouts, 'desktop')[1]?.id ?? '',
+      )
       const resized = setSplitSizes(TWO_DAYS, 'days', [0.7, 0.3])
 
       const adopted = adoptLegacyLayout(dayOnlyActive, resized.main)
@@ -433,7 +474,10 @@ describe('any sequence of changes', () => {
         const all = allLayouts(layouts)
         const ids = all.map((l) => l.id)
         expect(new Set(ids).size).toBe(ids.length)
-        expect(all.filter((l) => l.preset).map((l) => l.layout)).toEqual([OPEN_PLANNER])
+        expect(all.filter((l) => l.preset).map((l) => l.layout)).toEqual([
+          OPEN_PLANNER,
+          PHONE_JOURNAL,
+        ])
         expect(all.every((l) => l.name.trim() !== '')).toBe(true)
         expect(ids).toContain(layouts.active.desktop)
         expect(ids).toContain(layouts.active.phone)

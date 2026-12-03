@@ -5,7 +5,7 @@ import {
   OPEN_PLANNER_ID,
   US_WEEK,
   activeLayout,
-  allLayouts,
+  layoutsFor,
   layoutOf,
   type LayoutNode,
   type Layouts,
@@ -207,7 +207,7 @@ describe.each(testDatabases())('settings on $kind', ({ create }) => {
       presetSizes: { [OPEN_PLANNER_ID]: { pages: [0.6, 0.4] } },
       active: { desktop: 'custom-2', phone: 'custom-1' },
     }
-    const names = (saved: Layouts) => allLayouts(saved).map((l) => l.name)
+    const names = (saved: Layouts) => layoutsFor(saved, 'desktop').map((l) => l.name)
 
     it('saves several layouts and the active one per screen', async () => {
       expect((await putSettings({ ...DEFAULT_SETTINGS, layouts })).status).toBe(200)

@@ -3,7 +3,7 @@ import {
   MAX_CUSTOM_LAYOUTS,
   activeLayout,
   addDays,
-  allLayouts,
+  layoutsFor,
   canAddLayout,
   deleteLayout,
   selectLayout,
@@ -229,7 +229,7 @@ function LayoutSettings({
       <legend>Layout</legend>
       <p>Choose which pages are on the screen and how they are arranged.</p>
       <div role="radiogroup" aria-label="Layouts" className="layout-cards">
-        {allLayouts(layouts).map((layout) => (
+        {layoutsFor(layouts, 'desktop').map((layout) => (
           <div
             key={layout.id}
             className="layout-card"

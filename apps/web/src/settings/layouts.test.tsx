@@ -4,7 +4,7 @@ import {
   MAX_CUSTOM_LAYOUTS,
   OPEN_PLANNER,
   activeLayout,
-  allLayouts,
+  layoutsFor,
 } from '@agendina/core'
 import { screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -53,7 +53,7 @@ describe('named layouts', () => {
   }
 
   const savedLayouts = async () => (await api.settings()).layouts
-  const savedNames = async () => allLayouts(await savedLayouts()).map((l) => l.name)
+  const savedNames = async () => layoutsFor(await savedLayouts(), 'desktop').map((l) => l.name)
   const savedActive = async () => activeLayout(await savedLayouts(), 'desktop').name
 
   const start = async () => {

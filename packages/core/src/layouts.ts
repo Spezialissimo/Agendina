@@ -1,6 +1,7 @@
 import {
   DRAWER_EDGES,
   OPEN_PLANNER,
+  PHONE_JOURNAL,
   layoutOf,
   setSplitSizes,
   treesOf,
@@ -38,8 +39,16 @@ export interface NamedLayout extends CustomLayout {
 
 export const OPEN_PLANNER_ID = 'open-planner'
 
-export const PRESETS: readonly CustomLayout[] = [
-  { id: OPEN_PLANNER_ID, name: 'Open planner', layout: OPEN_PLANNER },
+export const PHONE_JOURNAL_ID = 'phone-journal'
+
+/** A layout that ships with the app, for one type of screen. */
+export interface Preset extends CustomLayout {
+  screen: Screen
+}
+
+export const PRESETS: readonly Preset[] = [
+  { id: OPEN_PLANNER_ID, name: 'Open planner', layout: OPEN_PLANNER, screen: 'desktop' },
+  { id: PHONE_JOURNAL_ID, name: 'Phone journal', layout: PHONE_JOURNAL, screen: 'phone' },
 ]
 
 export const MAX_LAYOUT_NAME = 60
@@ -55,23 +64,39 @@ export const DEFAULT_LAYOUTS: Layouts = {
 /** Every layout as the list shows it: the presets with their chosen sizes, then custom ones. */
 export function allLayouts(layouts: Layouts): NamedLayout[] {
   return [
-    ...PRESETS.map((preset) => ({
-      ...preset,
+    ...PRESETS.map(({ id, name, layout }) => ({
+      id,
+      name,
       preset: true,
-      layout: withSizes(preset.layout, layouts.presetSizes[preset.id] ?? {}),
+      layout: withSizes(layout, layouts.presetSizes[id] ?? {}),
     })),
     ...layouts.custom.map((custom) => ({ ...custom, preset: false })),
   ]
 }
 
-/** The layout `screen` shows; the default one if the chosen one no longer exists. */
-export function activeLayout(layouts: Layouts, screen: Screen): NamedLayout {
-  const all = allLayouts(layouts)
-  return all.find((l) => l.id === layouts.active[screen]) ?? (all[0] as NamedLayout)
+/**
+ * The layouts a screen can show: the desktop its presets, then the custom layouts; the phone only
+ * its presets.
+ */
+export function layoutsFor(layouts: Layouts, screen: Screen): NamedLayout[] {
+  const presetIds = PRESETS.filter((p) => p.screen === screen).map((p) => p.id)
+  return allLayouts(layouts).filter((l) =>
+    l.preset ? presetIds.includes(l.id) : screen === 'desktop',
+  )
 }
 
+/** The layout `screen` shows; the first it offers if the chosen one is not among them. */
+export function activeLayout(layouts: Layouts, screen: Screen): NamedLayout {
+  const offered = layoutsFor(layouts, screen)
+  return offered.find((l) => l.id === layouts.active[screen]) ?? (offered[0] as NamedLayout)
+}
+
+/**
+ * Shows layout `id` on `screen`. The phone has no choice to make yet, and never writes its own:
+ * the previous release rejects a stored id it does not know (ADR 0012).
+ */
 export function selectLayout(layouts: Layouts, screen: Screen, id: string): Layouts {
-  if (!allLayouts(layouts).some((l) => l.id === id)) return layouts
+  if (screen === 'phone' || !layoutsFor(layouts, screen).some((l) => l.id === id)) return layouts
   return { ...layouts, active: { ...layouts.active, [screen]: id } }
 }
 
@@ -178,7 +203,7 @@ export function deleteLayout(layouts: Layouts, id: string): Layouts {
 export function adoptLegacyLayout(layouts: Layouts, tree: LayoutNode): Layouts {
   const layout = layoutOf(tree)
   const active = activeLayout(layouts, 'desktop')
-  const all = allLayouts(layouts)
+  const all = layoutsFor(layouts, 'desktop')
   const match = [active, ...all].find((l) => sameLayout(l.layout, layout, false))
   if (match === undefined)
     return canAddLayout(layouts) ? addCustom(layouts, layout, 'desktop') : layouts
