@@ -1,8 +1,8 @@
 import { addDays, weekDays, type DayKey, type WeekStripView } from '@agendina/core'
 import { useQuery } from '@tanstack/react-query'
-import { useContext } from 'react'
+import { useContext, useRef } from 'react'
 import { Link, useNavigate } from 'react-router'
-import { useApi, useLocale, useToday } from '../app/AppProviders.tsx'
+import { useApi, useLocale, useScreen, useToday } from '../app/AppProviders.tsx'
 import { ChevronLeftIcon, ChevronRightIcon } from '../app/icons.tsx'
 import { MonthPicker } from './MonthPicker.tsx'
 import { MonthPopupContext, usePlannerContext } from './PlannerContext.tsx'
@@ -16,7 +16,10 @@ interface Props {
   orientation: 'horizontal' | 'vertical'
 }
 
-/** The week strip panel: the days of the focused week, the week arrows, Today and the month. */
+/**
+ * The week strip panel: the days of the focused week, the week arrows, Today and the month. The
+ * phone keeps it to one row of arrows and days; Today and the month are in its command palette.
+ */
 export function WeekStrip({ view, orientation }: Props) {
   const { focus } = view
   const { weekRule: rule } = usePlannerContext()
@@ -24,6 +27,7 @@ export function WeekStrip({ view, orientation }: Props) {
   const api = useApi()
   const locale = useLocale()
   const today = useToday()
+  const phone = useScreen() === 'phone'
   const navigate = useNavigate()
   const days = weekDays(focus, rule)
   const [first, last] = [days[0] as DayKey, days[6] as DayKey]
@@ -34,19 +38,28 @@ export function WeekStrip({ view, orientation }: Props) {
       return new Set(notes.filter((n) => n.content.trim() !== '').map((n) => n.key))
     },
   })
-  const { focusAfterNavigation } = usePageFocus()
+  const { focusAfterNavigation, closeDrawerAfterPick } = usePageFocus()
+  const strip = useRef<HTMLElement>(null)
+  /** Closes the drawer the strip is in, if picking a day does; returns whether it did. */
+  const picked = () => strip.current !== null && closeDrawerAfterPick(strip.current)
   /** Picking a day writes in that day. */
   const pick = (day: DayKey) => {
     focusAfterNavigation(day, 'day')
     void navigate(`/day/${day}`)
+    picked()
   }
   /**
    * The week arrows and Today keep the side the user was writing on. Pressed with Enter or Space
    * (a click without a press count), the page is opened but focus stays on the button, to press
-   * it again.
+   * it again; unless `closed`, when the button's drawer closed and took it away. The arrows
+   * (`arrow`) keep the page that is open, as a tap never puts the cursor in a page to tell the
+   * side; Today does not keep the open page: it follows the side, else the day.
    */
-  const step = (event: { detail: number }, day: DayKey) => {
-    focusAfterNavigation(day, undefined, { moveFocus: event.detail !== 0 })
+  const step = (event: { detail: number }, day: DayKey, { closed = false, arrow = false } = {}) => {
+    focusAfterNavigation(day, undefined, {
+      moveFocus: closed || event.detail !== 0,
+      keepOpenPage: arrow,
+    })
     void navigate(`/day/${day}`)
   }
   const currentDay = useCurrentDay(focus)
@@ -54,6 +67,7 @@ export function WeekStrip({ view, orientation }: Props) {
   return (
     // Clicks here keep the side the user was writing on, for the week arrows.
     <nav
+      ref={strip}
       className="week-strip"
       aria-label="Week"
       data-orientation={orientation}
@@ -65,15 +79,17 @@ export function WeekStrip({ view, orientation }: Props) {
         aria-label="Previous week"
         title="Previous week"
         onClick={(event) => {
-          step(event, addDays(currentDay(), -7))
+          step(event, addDays(currentDay(), -7), { arrow: true })
         }}
       >
         <ChevronLeftIcon />
       </button>
-      <div className="week-label">
-        <span className="week-number">{weekTitle(focus, rule)}</span>
-        <span className="week-range">{formatRange(first, last, locale)}</span>
-      </div>
+      {!phone && (
+        <div className="week-label">
+          <span className="week-number">{weekTitle(focus, rule)}</span>
+          <span className="week-range">{formatRange(first, last, locale)}</span>
+        </div>
+      )}
       <ol className="week-days">
         {days.map((day) => {
           const weekday = format(day, locale, { weekday: 'short' })
@@ -92,12 +108,15 @@ export function WeekStrip({ view, orientation }: Props) {
                 data-today={day === today || undefined}
                 onClick={(event) => {
                   const plain = !(event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)
-                  if (event.button === 0 && plain) focusAfterNavigation(day, 'day')
+                  if (event.button === 0 && plain) {
+                    focusAfterNavigation(day, 'day')
+                    picked()
+                  }
                 }}
               >
                 <span className="week-day-name">{weekday}</span>
                 <span className="week-day-date">{date}</span>
-                {notes && <span className="written-dot" aria-hidden="true" />}
+                {notes && !phone && <span className="written-dot" aria-hidden="true" />}
               </Link>
             </li>
           )
@@ -109,21 +128,24 @@ export function WeekStrip({ view, orientation }: Props) {
         aria-label="Next week"
         title="Next week"
         onClick={(event) => {
-          step(event, addDays(currentDay(), 7))
+          step(event, addDays(currentDay(), 7), { arrow: true })
         }}
       >
         <ChevronRightIcon />
       </button>
-      <button
-        type="button"
-        className="link"
-        onClick={(event) => {
-          step(event, today)
-        }}
-      >
-        Today
-      </button>
+      {!phone && (
+        <button
+          type="button"
+          className="link"
+          onClick={(event) => {
+            step(event, today, { closed: picked() })
+          }}
+        >
+          Today
+        </button>
+      )}
       <MonthPicker
+        button={!phone}
         focus={focus}
         rule={rule}
         onPick={(day) => {

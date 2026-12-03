@@ -179,7 +179,34 @@ behind a » strip that pushes the other pages aside (same design document).
 - The single legacy `layout` setting was dropped with drawers: clients send only `layouts`, and a
   stored `layout` is read only to adopt settings saved before named layouts (ADR 0012).
 
-Still to come: more presets and, with the accordions, one visible panel on mobile (Phase 10).
+- Phone journal (decided 2026-12). Presets are per screen: `PHONE_JOURNAL` is offered on the phone
+  only and Open planner on the desktop only. A screen's active layout falls back to its
+  default when the stored id is not among that screen's layouts (the stored `open-planner` is not
+  offered on the phone, which shows its default, Phone journal), so `active.phone` is not
+  written: the previous release, still serving during a deploy (ADR 0012), would reject the
+  value (the id). A preset never resizes a drawer by itself; sizes stay what the layout says. The one
+  exception is the fit: an open drawer holding only the week strip is never smaller than its
+  content (`drawerTracks`, `min-content`), on every screen and not only the phone, so the strip is
+  not cut or covered by the drawer's button on any phone, upright or sideways. Picking a day (strip, month pop-up, calendar, Today)
+  closes a close-on-blur drawer on any screen, unless the drawer holds the selected page; the
+  arrows keep it open and the editor is not focused, so the phone's keyboard stays down.
+- Phone journal's strip is fixed (amended 2026-12-03, after trying it on a phone): a drawer was
+  one tap too many before every change of day. `PHONE_JOURNAL` has no drawers; a column split
+  `phone-journal` holds the strip (share `MIN_STRIP_SIZE`, as tall as its content) above the
+  accordion `phone-pages`. On the phone the strip is one row of the week arrows and the days,
+  today bold and thinly underlined apart from the selected day's fill, with no written dot (both
+  amended 2026-12-03); its week label, Today and the month button are left
+  out (decided by the screen in `WeekStrip`), Today and "Choose a day…" being in the command
+  palette, whose month pops up below the strip. The phone shows no splitter, so it never stores
+  sizes for the preset; sizes stored for an earlier shape are ignored (`withSizes`). The
+  pick-closes-drawer rule and the strip-only drawer fit above stay, for desktop drawers. Focus
+  mode (ADR 0013) is off on the phone and absent from its Settings: it faded the strip, and the
+  first tap on a day only ended it. On every screen the week arrows keep the selected page that is
+  open (`keepOpenPage`; amended 2026-12-03, first phone only): a tap never puts the cursor in a
+  page, nor does a reload, so the side the desktop would keep is unknown there. Today, the
+  keyboard shortcuts for the week and picking a day are unchanged. Picking a day opens the day page.
+
+Still to come: more presets (Phase 12).
 
 ## Consequences
 

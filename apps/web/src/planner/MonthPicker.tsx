@@ -19,27 +19,32 @@ export function MonthPicker({
   open,
   setOpen,
   strip,
+  button = true,
 }: Props & {
   open: boolean
   setOpen: (open: boolean) => void
+  /** False: no button, the month pops up only when opened otherwise (the command palette). */
+  button?: boolean
   /** How the week strip with the button lies: the month pops up below or beside it. */
   strip: 'across' | 'standing'
 }) {
   const container = useRef<HTMLDivElement>(null)
   return (
     <div ref={container} className="month-picker">
-      <button
-        type="button"
-        className="icon"
-        aria-label="Choose a day"
-        title="Choose a day"
-        aria-expanded={open}
-        onClick={() => {
-          setOpen(!open)
-        }}
-      >
-        <CalendarIcon />
-      </button>
+      {button && (
+        <button
+          type="button"
+          className="icon"
+          aria-label="Choose a day"
+          title="Choose a day"
+          aria-expanded={open}
+          onClick={() => {
+            setOpen(!open)
+          }}
+        >
+          <CalendarIcon />
+        </button>
+      )}
       {open && (
         <MonthCalendar
           focus={focus}

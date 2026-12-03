@@ -3,7 +3,7 @@ import {
   MAX_CUSTOM_LAYOUTS,
   activeLayout,
   addDays,
-  allLayouts,
+  layoutsFor,
   canAddLayout,
   deleteLayout,
   selectLayout,
@@ -12,7 +12,7 @@ import {
 } from '@agendina/core'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useId, useState, type KeyboardEvent } from 'react'
-import { useApi, useLocale } from '../app/AppProviders.tsx'
+import { useApi, useLocale, useScreen } from '../app/AppProviders.tsx'
 import { AUTH_QUERY, useAuthState } from '../auth/AuthGate.tsx'
 import { format } from '../planner/weeks.ts'
 import { LayoutPreview } from './LayoutPreview.tsx'
@@ -51,6 +51,7 @@ export function SettingsDialog({
   onClose,
 }: Props) {
   const locale = useLocale()
+  const screen = useScreen()
   const titleId = useId()
   const { weekRule, focusMode } = settings
   const setFocusMode = (change: Partial<typeof focusMode>) => {
@@ -134,45 +135,49 @@ export function SettingsDialog({
             </select>
           </label>
         </fieldset>
-        <fieldset>
-          <legend>Focus</legend>
-          <label className="settings-check">
-            <input
-              type="checkbox"
-              checked={focusMode.enabled}
-              onChange={(event) => {
-                setFocusMode({ enabled: event.target.checked })
-              }}
-            />
-            Focus mode
-          </label>
-          <p>
-            While you write, everything but the page fades and the buttons hide until you move the
-            mouse.
-          </p>
-          <label>
-            Start after the mouse rests for
-            <select
-              value={focusMode.idleMs}
-              disabled={!focusMode.enabled}
-              onChange={(event) => {
-                setFocusMode({ idleMs: Number(event.target.value) })
-              }}
-            >
-              {restingTimes.map((ms) => (
-                <option key={ms} value={ms}>
-                  {seconds(ms)}
-                </option>
-              ))}
-            </select>
-          </label>
-        </fieldset>
-        <LayoutSettings
-          settings={settings}
-          onChange={onChange}
-          onEditLayout={onEditLayout}
-          onNewLayout={onNewLayout}
-        />
+        {screen === 'desktop' && (
+          <fieldset>
+            <legend>Focus</legend>
+            <label className="settings-check">
+              <input
+                type="checkbox"
+                checked={focusMode.enabled}
+                onChange={(event) => {
+                  setFocusMode({ enabled: event.target.checked })
+                }}
+              />
+              Focus mode
+            </label>
+            <p>
+              While you write, everything but the page fades and the buttons hide until you move the
+              mouse.
+            </p>
+            <label>
+              Start after the mouse rests for
+              <select
+                value={focusMode.idleMs}
+                disabled={!focusMode.enabled}
+                onChange={(event) => {
+                  setFocusMode({ idleMs: Number(event.target.value) })
+                }}
+              >
+                {restingTimes.map((ms) => (
+                  <option key={ms} value={ms}>
+                    {seconds(ms)}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </fieldset>
+        )}
+        {screen === 'desktop' && (
+          <LayoutSettings
+            settings={settings}
+            onChange={onChange}
+            onEditLayout={onEditLayout}
+            onNewLayout={onNewLayout}
+          />
+        )}
         <fieldset>
           <legend>Templates</legend>
           <p>New pages start from their template.</p>
@@ -229,7 +234,7 @@ function LayoutSettings({
       <legend>Layout</legend>
       <p>Choose which pages are on the screen and how they are arranged.</p>
       <div role="radiogroup" aria-label="Layouts" className="layout-cards">
-        {allLayouts(layouts).map((layout) => (
+        {layoutsFor(layouts, 'desktop').map((layout) => (
           <div
             key={layout.id}
             className="layout-card"

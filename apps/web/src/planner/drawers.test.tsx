@@ -3,6 +3,7 @@ import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { Api } from '../api/client.ts'
 import { placeCursor, typeInto } from '../test/editor.ts'
+import { rest, tap } from '../test/pointer.ts'
 import { renderApp } from '../test/render.tsx'
 import { settingsWithLayout } from '../test/settings.ts'
 import { startTestServer, type TestServer } from '../test/server.ts'
@@ -36,9 +37,6 @@ const withLeftDrawer = (drawer: LayoutNode = note('tomorrow', 'day', 1), closeOn
     },
     drawers: { left: { node: drawer, size: 0.3, closeOnBlur } },
   }) satisfies Layout
-
-/** Gives a focus change that should not happen the time to happen anyway. */
-const rest = () => new Promise((resolve) => setTimeout(resolve, 50))
 
 describe('drawers', () => {
   let server: TestServer
@@ -198,6 +196,188 @@ describe('drawers', () => {
     expect(await screen.findByRole('dialog', { name: 'November 2026' })).toBeInTheDocument()
     expect(screen.getByRole('textbox', { name: TUESDAY })).toBeInTheDocument()
     expect(closeButton()).toHaveAttribute('aria-expanded', 'true')
+  })
+
+  describe('picking a day', () => {
+    const strip: LayoutNode = { type: 'panel', id: 'strip', panel: { type: 'weekStrip' } }
+    const calendar: LayoutNode = { type: 'panel', id: 'calendar', panel: { type: 'calendar' } }
+    /** The day page, with `drawer` on top. */
+    const withTopDrawer = (drawer: LayoutNode, closeOnBlur = true) =>
+      settingsWithLayout({
+        main: note('today', 'day', 0),
+        drawers: { top: { node: drawer, size: 0.3, closeOnBlur } },
+      })
+    const topButton = () => screen.getByRole('button', { name: /top drawer$/ })
+    const openTop = async (user: ReturnType<typeof renderApp>['user']) => {
+      await click(user, screen.getByRole('button', { name: 'Open top drawer' }))
+      await waitFor(() => {
+        expect(topButton()).toHaveAttribute('aria-expanded', 'true')
+      })
+    }
+    const weekStrip = () => within(screen.getByRole('navigation', { name: 'Week' }))
+    const expectClosed = async () => {
+      await waitFor(() => {
+        expect(topButton()).toHaveAttribute('aria-expanded', 'false')
+      })
+    }
+
+    it.each([
+      [
+        'a day of the week strip',
+        () => {
+          tap(weekStrip().getByRole('link', { name: /^Tue 27/ }))
+          return Promise.resolve()
+        },
+        '/day/2026-10-27',
+      ],
+      [
+        "the week strip's Today",
+        async () => {
+          tap(weekStrip().getByRole('button', { name: 'Previous week' }))
+          await screen.findByRole('textbox', { name: 'Monday, October 19, 2026' })
+          tap(weekStrip().getByRole('button', { name: 'Today' }))
+        },
+        '/day/2026-10-26',
+      ],
+      [
+        "a day of the week strip's month",
+        async () => {
+          tap(weekStrip().getByRole('button', { name: 'Choose a day' }))
+          const month = within(await screen.findByRole('dialog', { name: 'October 2026' }))
+          tap(month.getByRole('button', { name: 'October 29, 2026' }))
+        },
+        '/day/2026-10-29',
+      ],
+    ])('closes a close-on-blur drawer when %s is picked in it', async (_, pick, path) => {
+      await api.saveSettings(withTopDrawer(strip))
+      const { user, router } = await open()
+      await openTop(user)
+
+      await pick()
+
+      await waitFor(() => {
+        expect(router.state.location.pathname).toBe(path)
+      })
+      await expectClosed()
+    })
+
+    it('closes a close-on-blur drawer when a day is picked in its calendar panel', async () => {
+      await api.saveSettings(withTopDrawer(calendar))
+      const { user, router } = await open()
+      await openTop(user)
+
+      const month = within(screen.getByRole('region', { name: 'Calendar' }))
+      tap(month.getByRole('button', { name: 'October 29, 2026' }))
+
+      await waitFor(() => {
+        expect(router.state.location.pathname).toBe('/day/2026-10-29')
+      })
+      await expectClosed()
+    })
+
+    it('keeps a close-on-blur drawer open while its arrows browse', async () => {
+      await api.saveSettings(withTopDrawer(strip))
+      const { user, router } = await open()
+      await openTop(user)
+
+      tap(weekStrip().getByRole('button', { name: 'Next week' }))
+
+      await waitFor(() => {
+        expect(router.state.location.pathname).toBe('/day/2026-11-02')
+      })
+      await rest()
+      expect(topButton()).toHaveAttribute('aria-expanded', 'true')
+    })
+
+    /** Presses Next week, then Today, with Enter: each opens its day with focus left on it. */
+    const pressTodayAfterNextWeek = async (user: ReturnType<typeof renderApp>['user']) => {
+      act(() => {
+        weekStrip().getByRole('button', { name: 'Next week' }).focus()
+      })
+      await user.keyboard('{Enter}')
+      await screen.findByRole('textbox', { name: 'Monday, November 2, 2026' })
+      act(() => {
+        weekStrip().getByRole('button', { name: 'Today' }).focus()
+      })
+      await user.keyboard('{Enter}')
+    }
+
+    it('puts the cursor in the day when Today, pressed with Enter, closes its drawer', async () => {
+      await api.saveSettings(withTopDrawer(strip))
+      const { user, router } = await open()
+      await openTop(user)
+
+      await pressTodayAfterNextWeek(user)
+
+      await waitFor(() => {
+        expect(router.state.location.pathname).toBe('/day/2026-10-26')
+      })
+      await expectClosed()
+      await expectFocusIn(MONDAY)
+    })
+
+    it('keeps focus on Today, pressed with Enter, in a drawer that stays open', async () => {
+      await api.saveSettings(withTopDrawer(strip, false))
+      const { user, router } = await open()
+      await openTop(user)
+
+      await pressTodayAfterNextWeek(user)
+
+      await waitFor(() => {
+        expect(router.state.location.pathname).toBe('/day/2026-10-26')
+      })
+      await rest()
+      expect(topButton()).toHaveAttribute('aria-expanded', 'true')
+      expect(weekStrip().getByRole('button', { name: 'Today' })).toHaveFocus()
+    })
+
+    it('keeps a drawer open when it is set to stay open', async () => {
+      await api.saveSettings(withTopDrawer(strip, false))
+      const { user, router } = await open()
+      await openTop(user)
+
+      tap(weekStrip().getByRole('link', { name: /^Tue 27/ }))
+
+      await waitFor(() => {
+        expect(router.state.location.pathname).toBe('/day/2026-10-27')
+      })
+      await rest()
+      expect(topButton()).toHaveAttribute('aria-expanded', 'true')
+    })
+
+    it('keeps a drawer open when it holds the selected page', async () => {
+      await api.saveSettings(
+        settingsWithLayout({
+          main: note('week', 'week', 0),
+          drawers: {
+            top: {
+              node: {
+                type: 'split',
+                id: 'side',
+                direction: 'column',
+                children: [
+                  { size: 0.2, node: strip },
+                  { size: 0.8, node: note('today', 'day', 0) },
+                ],
+              },
+              size: 0.4,
+              closeOnBlur: true,
+            },
+          },
+        }),
+      )
+      const { user, router } = await open()
+      await openTop(user)
+
+      tap(weekStrip().getByRole('link', { name: /^Tue 27/ }))
+
+      await waitFor(() => {
+        expect(router.state.location.pathname).toBe('/day/2026-10-27')
+      })
+      expect(await screen.findByRole('textbox', { name: TUESDAY })).toBeInTheDocument()
+      await rest()
+      expect(topButton()).toHaveAttribute('aria-expanded', 'true')
+    })
   })
 
   it.each([

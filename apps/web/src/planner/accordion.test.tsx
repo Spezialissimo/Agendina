@@ -1,8 +1,9 @@
 import { activeLayout, type LayoutNode } from '@agendina/core'
-import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { act, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { Api } from '../api/client.ts'
 import { placeCursor, typeInto } from '../test/editor.ts'
+import { rest, tap } from '../test/pointer.ts'
 import { renderApp } from '../test/render.tsx'
 import { settingsWithLayout } from '../test/settings.ts'
 import { startTestServer, type TestServer } from '../test/server.ts'
@@ -43,9 +44,6 @@ const WEEK_THEN_DAY: LayoutNode = {
     { size: 0.5, node: note('day', 'day', 0) },
   ],
 }
-
-/** Gives a focus change that should not happen the time to happen anyway. */
-const rest = () => new Promise((resolve) => setTimeout(resolve, 50))
 
 describe('accordions', () => {
   let server: TestServer
@@ -109,6 +107,19 @@ describe('accordions', () => {
     const day = bar(MONDAY)
     const week = screen.getByRole('textbox', { name: WEEK })
     expect(day.compareDocumentPosition(week) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  it('slides a bar into its page: both carry the same transition name', async () => {
+    const { user } = await open()
+    const name = bar(WEEK).style.viewTransitionName
+    expect(name).not.toBe('')
+
+    await user.click(bar(WEEK))
+
+    const page = (await screen.findByRole('textbox', { name: WEEK })).closest<HTMLElement>(
+      '.accordion-child',
+    )
+    expect(page?.style.viewTransitionName).toBe(name)
   })
 
   it('remembers the open page on this device after a reload', async () => {
@@ -192,9 +203,7 @@ describe('accordions', () => {
       name: /^Tue 27/,
     })
 
-    fireEvent.pointerDown(tuesday, { pointerType: 'touch', pointerId: 1 })
-    fireEvent.pointerUp(tuesday, { pointerType: 'touch', pointerId: 1 })
-    fireEvent.click(tuesday, { detail: 1 })
+    tap(tuesday)
 
     expect(await screen.findByRole('textbox', { name: TUESDAY })).toBeInTheDocument()
     await rest()
@@ -202,11 +211,11 @@ describe('accordions', () => {
   })
 
   it.each([
-    ['Next week', '{Enter}', 'Monday, November 2, 2026'],
-    ['Previous week', ' ', 'Monday, October 19, 2026'],
+    ['Next week', '{Enter}', 'Week 45', 'Monday, November 2, 2026'],
+    ['Previous week', ' ', 'Week 43', 'Monday, October 19, 2026'],
   ])(
-    'opens the page %s goes to when pressed with the keyboard, keeping focus on it',
-    async (name, key, page) => {
+    'keeps the open page when %s is pressed with the keyboard, keeping focus on it',
+    async (name, key, page, closedPage) => {
       await api.saveSettings(
         settingsWithLayout({
           type: 'split',
@@ -229,10 +238,77 @@ describe('accordions', () => {
       await user.keyboard(key)
 
       expect(await screen.findByRole('textbox', { name: page })).toBeInTheDocument()
+      expect(screen.queryByRole('textbox', { name: closedPage })).not.toBeInTheDocument()
       await rest()
       expect(button).toHaveFocus()
     },
   )
+
+  it('keeps the week open on Next week when it was opened by a tap, with no cursor in it', async () => {
+    await api.saveSettings(
+      settingsWithLayout({
+        type: 'split',
+        id: 'planner',
+        direction: 'column',
+        children: [
+          { size: 0.1, node: { type: 'panel', id: 'strip', panel: { type: 'weekStrip' } } },
+          { size: 0.9, node: DAY_THEN_WEEK },
+        ],
+      }),
+    )
+    await open()
+    tap(bar(WEEK))
+    expect(await screen.findByRole('textbox', { name: WEEK })).toBeInTheDocument()
+
+    tap(
+      within(screen.getByRole('navigation', { name: 'Week' })).getByRole('button', {
+        name: 'Next week',
+      }),
+    )
+
+    expect(await screen.findByRole('textbox', { name: 'Week 45' })).toBeInTheDocument()
+    expect(
+      screen.queryByRole('textbox', { name: 'Monday, November 2, 2026' }),
+    ).not.toBeInTheDocument()
+  })
+
+  it.each([
+    ['clicked', 'click'],
+    ['pressed with the keyboard', 'keyboard'],
+  ])('opens the day when Today is %s, even with the week open by a tap', async (_, how) => {
+    await api.saveSettings(
+      settingsWithLayout({
+        type: 'split',
+        id: 'planner',
+        direction: 'column',
+        children: [
+          { size: 0.1, node: { type: 'panel', id: 'strip', panel: { type: 'weekStrip' } } },
+          { size: 0.9, node: DAY_THEN_WEEK },
+        ],
+      }),
+    )
+    const { user } = renderApp(server, '/day/2026-11-04', {
+      now: new Date('2026-10-26T09:00:00'),
+    })
+    await screen.findAllByRole('textbox')
+    tap(bar('Week 45'))
+    expect(await screen.findByRole('textbox', { name: 'Week 45' })).toBeInTheDocument()
+    const today = within(screen.getByRole('navigation', { name: 'Week' })).getByRole('button', {
+      name: 'Today',
+    })
+
+    if (how === 'click') {
+      tap(today)
+    } else {
+      act(() => {
+        today.focus()
+      })
+      await user.keyboard('{Enter}')
+    }
+
+    expect(await screen.findByRole('textbox', { name: MONDAY })).toBeInTheDocument()
+    expect(screen.queryByRole('textbox', { name: 'Week 44' })).not.toBeInTheDocument()
+  })
 
   it('⌃⇧J moves into a closed page and opens it', async () => {
     await api.saveSettings(

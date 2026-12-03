@@ -26,6 +26,8 @@ interface Props {
   onToggle: (edge: Edge) => void
   /** Focus or a pointer press landed in the pages outside a drawer that closes then. */
   onClose: (edge: Edge) => void
+  /** Whether the drawers can be resized (a preset's keep the size it ships with). */
+  resizable: boolean
   /** Called with a drawer's new size when the user finishes resizing it. */
   onResizeDrawer: (edge: Edge, size: number) => void
   /** `parent`: how a drawer lies beside the main area (left and right in a row); none for it. */
@@ -46,6 +48,7 @@ export function DrawerFrame({
   openDrawers,
   onToggle,
   onClose,
+  resizable,
   onResizeDrawer,
   renderNode,
 }: Props) {
@@ -92,6 +95,10 @@ export function DrawerFrame({
   const hasDrawers = DRAWER_EDGES.some((edge) => layout.drawers[edge] !== undefined)
   const style = drawerTracks(
     Object.fromEntries(DRAWER_EDGES.filter(isOpen).map((edge) => [edge, sizeOf(edge)])),
+    DRAWER_EDGES.filter((edge) => {
+      const node = layout.drawers[edge]?.node
+      return node?.type === 'panel' && node.view.type === 'weekStrip'
+    }),
   )
 
   return (
@@ -135,7 +142,7 @@ export function DrawerFrame({
                 »
               </span>
             </button>
-            {open && (
+            {open && resizable && (
               <DrawerSeparator
                 edge={edge}
                 size={sizeOf(edge)}
@@ -160,10 +167,15 @@ export function DrawerFrame({
  * The tracks of a `.drawer-frame` grid: each drawer in `open` takes its share of the room, the main
  * area what is left; the other edges take only what they need (a closed strip, or nothing).
  */
-export function drawerTracks(open: Partial<Record<Edge, number>>): CSSProperties {
+export function drawerTracks(
+  open: Partial<Record<Edge, number>>,
+  /** Edges whose drawer is never smaller than its content (a week strip, which must not be cut). */
+  fitContent: readonly Edge[] = [],
+): CSSProperties {
   const track = (edge: Edge) => {
     const size = open[edge]
-    return size === undefined ? 'auto' : `minmax(0, ${String(size)}fr)`
+    if (size === undefined) return 'auto'
+    return `minmax(${fitContent.includes(edge) ? 'min-content' : '0'}, ${String(size)}fr)`
   }
   const rest = (a: Edge, b: Edge) => `minmax(0, ${String(1 - (open[a] ?? 0) - (open[b] ?? 0))}fr)`
   return {

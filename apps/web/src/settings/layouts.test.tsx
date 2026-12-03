@@ -4,7 +4,7 @@ import {
   MAX_CUSTOM_LAYOUTS,
   OPEN_PLANNER,
   activeLayout,
-  allLayouts,
+  layoutsFor,
 } from '@agendina/core'
 import { screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -53,7 +53,8 @@ describe('named layouts', () => {
   }
 
   const savedLayouts = async () => (await api.settings()).layouts
-  const savedNames = async () => allLayouts(await savedLayouts()).map((l) => l.name)
+  const savedDesktopNames = async () =>
+    layoutsFor(await savedLayouts(), 'desktop').map((l) => l.name)
   const savedActive = async () => activeLayout(await savedLayouts(), 'desktop').name
 
   const start = async () => {
@@ -96,6 +97,20 @@ describe('named layouts', () => {
     expect(dialog().getByRole('button', { name: 'Duplicate and edit Open planner' })).toBeVisible()
     expect(dialog().queryByRole('button', { name: 'Edit Open planner' })).not.toBeInTheDocument()
     expect(dialog().queryByRole('button', { name: 'Delete Open planner' })).not.toBeInTheDocument()
+  })
+
+  it('never lists Phone journal among the desktop layouts', async () => {
+    // Even when the desktop was somehow told to show it.
+    await api.saveSettings({
+      ...DEFAULT_SETTINGS,
+      layouts: { ...DEFAULT_LAYOUTS, active: { desktop: 'phone-journal', phone: 'phone-journal' } },
+    })
+    const { user } = await start()
+    expect(weekPage()).toBeInTheDocument()
+    await openSettings(user)
+
+    expect(listed()).toEqual(['Open planner'])
+    expect(chosen()).toBe('Open planner')
   })
 
   describe('editing a preset', () => {
@@ -148,7 +163,11 @@ describe('named layouts', () => {
       expect(listed()).toEqual(['Open planner', 'Custom layout 1', 'Custom layout 2'])
       expect(chosen()).toBe('Custom layout 2')
       await waitFor(async () => {
-        expect(await savedNames()).toEqual(['Open planner', 'Custom layout 1', 'Custom layout 2'])
+        expect(await savedDesktopNames()).toEqual([
+          'Open planner',
+          'Custom layout 1',
+          'Custom layout 2',
+        ])
       })
       expect(await savedActive()).toBe('Custom layout 2')
     })
@@ -190,7 +209,7 @@ describe('named layouts', () => {
       await waitFor(async () => {
         expect(await savedActive()).toBe('Custom layout 1')
       })
-      expect(await savedNames()).toEqual(['Open planner', 'Custom layout 1'])
+      expect(await savedDesktopNames()).toEqual(['Open planner', 'Custom layout 1'])
     })
 
     it('are renamed in the layout editor', async () => {
@@ -207,7 +226,7 @@ describe('named layouts', () => {
       await openSettings(user)
       expect(listed()).toEqual(['Open planner', 'Mornings'])
       await waitFor(async () => {
-        expect(await savedNames()).toEqual(['Open planner', 'Mornings'])
+        expect(await savedDesktopNames()).toEqual(['Open planner', 'Mornings'])
       })
     })
 
@@ -251,7 +270,7 @@ describe('named layouts', () => {
       expect(chosen()).toBe('Custom layout 1')
       // Longer than the delay settings are saved after.
       await new Promise((resolve) => setTimeout(resolve, 600))
-      expect(await savedNames()).toEqual(['Open planner', 'Custom layout 1'])
+      expect(await savedDesktopNames()).toEqual(['Open planner', 'Custom layout 1'])
     })
 
     it('are deleted; deleting the one on show goes back to Open planner', async () => {
@@ -267,7 +286,7 @@ describe('named layouts', () => {
       await closeSettings(user)
       expect(weekPage()).toBeInTheDocument()
       await waitFor(async () => {
-        expect(await savedNames()).toEqual(['Open planner'])
+        expect(await savedDesktopNames()).toEqual(['Open planner'])
       })
     })
   })

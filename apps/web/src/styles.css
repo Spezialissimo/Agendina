@@ -109,6 +109,8 @@ button {
   place-items: center;
   min-height: 100%;
   padding: 1.5rem;
+  /* No flash of the browser's colour on a tap, as in the planner on a phone. */
+  -webkit-tap-highlight-color: transparent;
 }
 
 .auth-card {
@@ -204,9 +206,12 @@ button {
   border-radius: 6px;
 }
 
-.icon:hover {
-  background: var(--chip);
-  color: var(--ink);
+/* Only where there is a pointer to hover: a touch screen keeps :hover on the last button tapped. */
+@media (hover: hover) {
+  .icon:hover {
+    background: var(--chip);
+    color: var(--ink);
+  }
 }
 
 .icon svg {
@@ -613,6 +618,50 @@ button.week-grid-row[aria-current] {
   animation-duration: 240ms;
 }
 
+/* The phone's accordion (AccordionView) moves only by opacity and transform, which the compositor
+   runs without the main thread: the bars and the closing page fade, and the opening page comes in
+   from its bar's side, inside its own frame. */
+::view-transition-group(*.phone-page),
+::view-transition-group(*.phone-bar) {
+  animation-duration: 200ms;
+}
+
+::view-transition-group(*.phone-page) {
+  overflow: clip;
+}
+
+::view-transition-old(*.phone-bar),
+::view-transition-new(*.phone-bar) {
+  animation-duration: 120ms;
+}
+
+/* The closing page is gone before the opening one shows, so their texts do not overlap. */
+::view-transition-old(*.phone-page) {
+  animation-duration: 80ms;
+}
+
+::view-transition-new(*.phone-page) {
+  animation: phone-page-in 180ms cubic-bezier(0.2, 0, 0, 1) 40ms both;
+}
+
+::view-transition-new(*.phone-page.first) {
+  animation-name: phone-first-page-in;
+}
+
+@keyframes phone-page-in {
+  from {
+    opacity: 0;
+    transform: translateY(1.5rem);
+  }
+}
+
+@keyframes phone-first-page-in {
+  from {
+    opacity: 0;
+    transform: translateY(-1.5rem);
+  }
+}
+
 /* While a drawer slides (data-sliding, slide.ts), the main area shows only its new picture, still,
    pinned to the side away from the drawer: the drawer uncovers or covers it as it moves, rather
    than its old and new pictures crossing. */
@@ -632,7 +681,12 @@ button.week-grid-row[aria-current] {
   object-position: left bottom;
 }
 
-.accordion-bar:hover,
+@media (hover: hover) {
+  .accordion-bar:hover {
+    color: var(--ink);
+  }
+}
+
 .accordion-bar:focus-visible {
   color: var(--ink);
 }
@@ -2003,20 +2057,30 @@ button.week-grid-row[aria-current] {
 
 /* The phone view: pop-ups are screens of their own, and nothing scrolls sideways. */
 
-/* The strip is 660 px wide on a desktop: here the days take a row of their own. */
+/* The strip is 660 px wide on a desktop: here it is one low row of the arrows and the days,
+   which share out the width. */
 .planner[data-screen='phone'] .week-strip {
-  flex-wrap: wrap;
-  gap: 0.25rem 0.5rem;
+  position: relative;
+  gap: 0.15rem;
   min-width: 0;
+  padding: 0.15rem max(0.25rem, env(safe-area-inset-left)) 0.5rem
+    max(0.25rem, env(safe-area-inset-right));
 }
 
-.planner[data-screen='phone'] .week-label {
-  min-width: 7rem;
+/* With the strip's own padding, this leaves the same gap above the days as below them. */
+.planner[data-screen='phone'] main.pages {
+  padding-top: 0.375rem;
+}
+
+.planner[data-screen='phone'] .week-strip > .icon {
+  flex: none;
+  width: 2rem;
+  height: 44px;
 }
 
 .planner[data-screen='phone'] .week-days {
-  order: 1;
-  flex-basis: 100%;
+  flex: 1;
+  min-width: 0;
   gap: 0.15rem;
 }
 
@@ -2026,7 +2090,47 @@ button.week-grid-row[aria-current] {
 }
 
 .planner[data-screen='phone'] .week-day {
+  box-sizing: border-box;
   width: auto;
+  min-width: 0;
+  min-height: 44px;
+  align-content: center;
+  padding: 0.1rem 0;
+}
+
+/* A tap shows no flash of the browser's colour: a day picked just takes the selected fill, and the
+   bars and icon buttons darken while pressed instead. */
+.planner[data-screen='phone'] {
+  -webkit-tap-highlight-color: transparent;
+}
+
+.planner[data-screen='phone'] .accordion-bar:active {
+  background: color-mix(in srgb, var(--chip), var(--ink) 12%);
+  color: var(--ink);
+}
+
+.planner[data-screen='phone'] .icon:active {
+  background: var(--chip);
+  color: var(--ink);
+}
+
+/* Today is quietly underlined, apart from the selected day's fill: both show when they differ. */
+.planner[data-screen='phone'] .week-day[data-today] .week-day-date {
+  text-decoration: underline 2px color-mix(in srgb, var(--ink) 45%, transparent);
+  text-underline-offset: 4px;
+}
+
+/* Opened from the command palette, the month drops below the strip, in the middle. Its picker has
+   no button here, so it takes no place (nor gap) in the row. */
+.planner[data-screen='phone'] .week-strip .month-picker {
+  display: contents;
+}
+
+.planner[data-screen='phone'] .week-strip .month-calendar {
+  top: calc(100% + 0.25rem);
+  left: 50%;
+  right: auto;
+  translate: -50% 0;
 }
 
 .planner[data-screen='phone'] .palette-backdrop {

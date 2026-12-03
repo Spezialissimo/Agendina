@@ -2,10 +2,12 @@ import fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
 import { ISO_WEEK, US_WEEK, isDayKey } from './calendar.ts'
 import * as frame from './layout.ts'
+import { layoutProblems } from './layoutEdit.ts'
 import {
   MIN_PANE_SIZE,
   MIN_STRIP_SIZE,
   OPEN_PLANNER as OPEN_PLANNER_LAYOUT,
+  PHONE_JOURNAL,
   layoutOf,
   resolveNode as resolveLayout,
   type LayoutNode,
@@ -237,6 +239,67 @@ describe('resolveLayout', () => {
         },
       ),
     )
+  })
+})
+
+describe('PHONE_JOURNAL', () => {
+  const anyDay = fc
+    .date({
+      min: new Date(Date.UTC(1950, 0, 1)),
+      max: new Date(Date.UTC(2150, 11, 31)),
+      noInvalidDate: true,
+    })
+    .map((d) => d.toISOString().slice(0, 10))
+
+  it('resolves for any focus day and week rule, with a day page and a week page to write in', () => {
+    fc.assert(
+      fc.property(anyDay, fc.constantFrom(ISO_WEEK, US_WEEK), (day, rule) => {
+        const resolved = frame.resolveLayout(PHONE_JOURNAL, day, rule)
+
+        expect(layoutProblems(PHONE_JOURNAL)).toEqual([])
+        expect(frame.selectedNote(resolved, 'day')?.key).toBe(day)
+        const week = frame.selectedNote(resolved, 'week')
+        expect(week !== undefined && isDayKey(week.key)).toBe(true)
+      }),
+    )
+  })
+
+  it('keeps the week strip above an accordion of the day and the week, with no drawers', () => {
+    expect(PHONE_JOURNAL.drawers).toEqual({})
+    expect(PHONE_JOURNAL.main).toEqual({
+      type: 'split',
+      id: 'phone-journal',
+      direction: 'column',
+      children: [
+        // Only as tall as its content: the pages get the rest.
+        {
+          size: MIN_STRIP_SIZE,
+          node: { type: 'panel', id: 'strip', panel: { type: 'weekStrip' } },
+        },
+        {
+          size: 1 - MIN_STRIP_SIZE,
+          node: {
+            type: 'accordion',
+            id: 'phone-pages',
+            direction: 'column',
+            children: [
+              {
+                size: 0.5,
+                node: { type: 'panel', id: 'day', panel: { type: 'note', kind: 'day', offset: 0 } },
+              },
+              {
+                size: 0.5,
+                node: {
+                  type: 'panel',
+                  id: 'week',
+                  panel: { type: 'note', kind: 'week', offset: 0 },
+                },
+              },
+            ],
+          },
+        },
+      ],
+    })
   })
 })
 

@@ -45,6 +45,17 @@ describe('UserSettings', () => {
     expect(settings.layouts.presetSizes['open-planner']?.pages).toEqual(pages)
   })
 
+  it('accepts preset sizes for Phone journal', () => {
+    const layouts = {
+      ...DEFAULT_LAYOUTS,
+      presetSizes: { 'phone-journal': { 'phone-pages': [0.4, 0.6] } },
+    }
+
+    const settings = UserSettings.parse({ ...DEFAULT_SETTINGS, layouts })
+
+    expect(settings.layouts.presetSizes['phone-journal']?.['phone-pages']).toEqual([0.4, 0.6])
+  })
+
   it('keeps custom layouts saved before drawers', () => {
     const before = {
       ...DEFAULT_SETTINGS,

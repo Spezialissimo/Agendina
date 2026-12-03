@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { enter } from './helpers.ts'
+import { addDays } from '@agendina/core'
+import { checkbox, dayPage, enter, localToday, savedOnServer } from './helpers.ts'
 
 async function expectFillsScreen(page: Page, dialog: Locator) {
   await expect(dialog).toBeVisible()
@@ -11,6 +12,19 @@ async function expectFillsScreen(page: Page, dialog: Locator) {
   expect(Math.abs(box?.y ?? 1)).toBeLessThanOrEqual(1)
   expect(Math.abs((box?.width ?? 0) - (viewport?.width ?? 0))).toBeLessThanOrEqual(1)
   expect(Math.abs((box?.height ?? 0) - (viewport?.height ?? 0))).toBeLessThanOrEqual(1)
+}
+
+// `overflow-x: hidden` on the page would hide an overflowing strip rather than fix it.
+function offendersWiderThanScreen(page: Page) {
+  return page.evaluate<string[]>(`(() => {
+    const out = []
+    for (const el of document.querySelectorAll('.planner *')) {
+      const box = el.getBoundingClientRect()
+      if (box.width > 0 && box.right > window.innerWidth + 1)
+        out.push(el.tagName.toLowerCase() + '.' + String(el.className) + ' right=' + Math.round(box.right))
+    }
+    return out
+  })()`)
 }
 
 test.beforeEach(async ({ page }) => {
@@ -48,17 +62,18 @@ test('does not scroll sideways, and nothing is wider than the screen', async ({ 
   const innerWidth = page.viewportSize()?.width ?? 0
   expect(scrollWidth).toBeLessThanOrEqual(innerWidth)
 
-  // `overflow-x: hidden` on the page would hide an overflowing strip rather than fix it.
-  const offenders = await page.evaluate<string[]>(`(() => {
-    const out = []
-    for (const el of document.querySelectorAll('.planner *')) {
-      const box = el.getBoundingClientRect()
-      if (box.width > 0 && box.right > window.innerWidth + 1)
-        out.push(el.tagName.toLowerCase() + '.' + String(el.className) + ' right=' + Math.round(box.right))
-    }
-    return out
-  })()`)
-  expect(offenders).toEqual([])
+  expect(await offendersWiderThanScreen(page)).toEqual([])
+})
+
+test('does not put the week strip past the screen edge, upright and sideways', async ({ page }) => {
+  await expect(page.getByRole('navigation', { name: 'Week' })).toBeVisible()
+  expect(await offendersWiderThanScreen(page)).toEqual([])
+
+  const size = page.viewportSize()
+  expect(size).not.toBeNull()
+  await page.setViewportSize({ width: size?.height ?? 0, height: size?.width ?? 0 })
+  await expect(page.getByRole('navigation', { name: 'Week' })).toBeVisible()
+  expect(await offendersWiderThanScreen(page)).toEqual([])
 })
 
 test('gives buttons room for a finger', async ({ page }) => {
@@ -66,4 +81,201 @@ test('gives buttons room for a finger', async ({ page }) => {
     const box = await page.getByRole('button', { name }).boundingBox()
     expect(box?.height, name).toBeGreaterThanOrEqual(44)
   }
+})
+
+test('writes in the day, ticks the week, and changes day from the strip', async ({ page }) => {
+  const today = localToday()
+  const tomorrow = addDays(today, 1)
+  const editor = dayPage(page, today)
+  await expect(editor).toBeVisible()
+  await editor.click()
+  await page.keyboard.type('Phone note')
+  await savedOnServer(page, `day/${today}`, /Phone note/)
+
+  // While typing, focus mode hides the buttons and the first tap only brings them back (it is
+  // swallowed); a tap on the page header does that without pressing anything.
+  await page.locator('.page-header').first().tap()
+  await page.getByRole('button', { name: /^Week \d/ }).tap()
+  const weekPage = page.locator('[data-page-kind="week"]')
+  const week = weekPage.getByRole('textbox')
+  await expect(week).toBeVisible()
+  const weekKey = await weekPage.getAttribute('data-page-key')
+  await week.click()
+  await page.keyboard.type('- [ ] Phone task')
+  await savedOnServer(page, `week/${weekKey}`, /- \[ \] Phone task/)
+  await checkbox(page, 'Phone task').tap()
+  await savedOnServer(page, `week/${weekKey}`, /- \[x\] Phone task/)
+
+  const strip = page.getByRole('navigation', { name: 'Week' })
+  await expect(strip).toBeVisible()
+  // On the last day of the week, tomorrow is in the next week of the strip.
+  const day = strip.locator(`a[href="/day/${tomorrow}"]`)
+  if ((await day.count()) === 0) {
+    await page.getByRole('button', { name: 'Next week' }).tap()
+  }
+  await day.tap()
+
+  await expect(strip).toBeVisible()
+  await expect(page).toHaveURL(new RegExp(`/day/${tomorrow}$`))
+  await expect(dayPage(page, tomorrow)).toBeVisible()
+  // Not focused means the phone's keyboard stays down. Two frames let a focus that is on its way
+  // land first, so the check cannot pass before it could fail.
+  await page.evaluate(
+    'new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))',
+  )
+  expect(
+    await page.evaluate<boolean>("document.activeElement?.closest('.cm-editor') != null"),
+  ).toBe(false)
+})
+
+test('shows the whole week strip without a tap, upright and sideways', async ({ page }) => {
+  const strip = page.getByRole('navigation', { name: 'Week' })
+
+  async function expectDaysOnScreen() {
+    await expect(page.locator('.planner')).toHaveAttribute('data-screen', 'phone')
+    await expect(strip).toBeVisible()
+    const viewport = page.viewportSize()
+    expect(viewport).not.toBeNull()
+    const days = strip.locator('.week-day')
+    await expect(days).toHaveCount(7)
+    const tops = new Set<number>()
+    for (const day of await days.all()) {
+      const box = await day.boundingBox()
+      expect(box).not.toBeNull()
+      expect(box?.x ?? -1).toBeGreaterThanOrEqual(0)
+      expect(box?.y ?? -1).toBeGreaterThanOrEqual(0)
+      expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual((viewport?.width ?? 0) + 1)
+      expect((box?.y ?? 0) + (box?.height ?? 0)).toBeLessThanOrEqual(viewport?.height ?? 0)
+      expect(box?.height ?? 0).toBeGreaterThanOrEqual(44)
+      tops.add(Math.round(box?.y ?? 0))
+    }
+    // One row.
+    expect(tops.size).toBe(1)
+  }
+
+  await expectDaysOnScreen()
+  const size = page.viewportSize()
+  expect(size).not.toBeNull()
+  await page.setViewportSize({ width: size?.height ?? 0, height: size?.width ?? 0 })
+  await expectDaysOnScreen()
+  // The narrowest phone in common use.
+  await page.setViewportSize({ width: 360, height: 740 })
+  await expectDaysOnScreen()
+  expect(await offendersWiderThanScreen(page)).toEqual([])
+})
+
+test('opens the month from the commands, on the screen, to pick a day', async ({ page }) => {
+  const today = localToday()
+  const nextWeek = addDays(today, 7)
+  await page.getByRole('button', { name: 'Commands' }).tap()
+  await page.getByRole('combobox', { name: 'Search commands' }).fill('Choose a day')
+  await page.keyboard.press('Enter')
+
+  const month = page.locator('.month-calendar[role="dialog"]')
+  await expect(month).toBeVisible()
+  const box = await month.boundingBox()
+  const viewport = page.viewportSize()
+  expect(box?.x ?? -1).toBeGreaterThanOrEqual(0)
+  expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(viewport?.width ?? 0)
+  expect((box?.y ?? 0) + (box?.height ?? 0)).toBeLessThanOrEqual(viewport?.height ?? 0)
+
+  const label = new Intl.DateTimeFormat('en-US', {
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+    timeZone: 'UTC',
+  }).format(new Date(`${nextWeek}T00:00:00Z`))
+  const day = month.getByRole('button', { name: label, exact: true })
+  // Next week may be past the weeks the month shows.
+  if ((await day.count()) === 0) await month.getByRole('button', { name: 'Next month' }).tap()
+  await day.tap()
+
+  await expect(page).toHaveURL(new RegExp(`/day/${nextWeek}$`))
+  await expect(month).toBeHidden()
+})
+
+test('keeps the week open when the arrows change the week', async ({ page }) => {
+  const nextWeek = addDays(localToday(), 7)
+  await page.getByRole('button', { name: /^Week \d/ }).tap()
+  const week = page.locator('[data-page-kind="week"]').getByRole('textbox')
+  await expect(week).toBeVisible()
+  const weekKey = await page.locator('[data-page-kind="week"]').getAttribute('data-page-key')
+
+  await page.getByRole('button', { name: 'Next week' }).tap()
+
+  await expect(page).toHaveURL(new RegExp(`/day/${nextWeek}$`))
+  await expect(page.locator('[data-page-kind="week"]')).not.toHaveAttribute(
+    'data-page-key',
+    weekKey ?? '',
+  )
+  await expect(week).toBeVisible()
+  await expect(page.locator('[data-page-kind="day"]')).toHaveCount(0)
+})
+
+test('marks today with an underline, and taps without a coloured flash', async ({ page }) => {
+  const strip = page.getByRole('navigation', { name: 'Week' })
+  const today = strip.locator('.week-day[data-today]')
+  await expect(today).toHaveCSS('box-shadow', 'none')
+  await expect(today.locator('.week-day-date')).toHaveCSS('text-decoration-line', 'underline')
+
+  const other = strip.locator('.week-day:not([data-today])').first()
+  // The real guard against the flash: a transient highlight cannot be observed after the tap.
+  await expect(other).toHaveCSS('-webkit-tap-highlight-color', 'rgba(0, 0, 0, 0)')
+  for (const button of [
+    page.getByRole('button', { name: /^Week \d/ }),
+    page.getByRole('button', { name: 'Settings' }),
+  ])
+    await expect(button).toHaveCSS('-webkit-tap-highlight-color', 'rgba(0, 0, 0, 0)')
+  const selectedFill = await page.evaluate<string>(
+    `getComputedStyle(document.querySelector('.week-day[aria-current="date"]')).backgroundColor`,
+  )
+  await other.tap()
+
+  await expect(other).toHaveAttribute('aria-current', 'date')
+  await expect(other).toHaveCSS('background-color', selectedFill)
+  await expect(other).toHaveCSS('outline-style', 'none')
+  // Today stays marked while another day is selected.
+  await expect(today.locator('.week-day-date')).toHaveCSS('text-decoration-line', 'underline')
+})
+
+test('leaves a tapped arrow unfilled: no hover stays behind on a touch screen', async ({
+  page,
+}) => {
+  const next = page
+    .getByRole('navigation', { name: 'Week' })
+    .getByRole('button', { name: 'Next week' })
+  await next.tap()
+
+  await expect(page).toHaveURL(new RegExp(`/day/${addDays(localToday(), 7)}$`))
+  await expect(next).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+})
+
+test('shows no coloured flash on the sign-in screen either', async ({ page }) => {
+  await page.getByRole('button', { name: 'Sign out' }).tap()
+
+  const signIn = page.getByRole('button', { name: 'Sign in' })
+  await expect(signIn).toBeVisible()
+  await expect(signIn).toHaveCSS('-webkit-tap-highlight-color', 'rgba(0, 0, 0, 0)')
+})
+
+test('centres the week strip between the top bar and the page', async ({ page }) => {
+  await expect(page.locator('.week-day').first()).toBeVisible()
+  const edges = await page.evaluate<{
+    bar: number
+    top: number
+    bottom: number
+    below: number
+  }>(`(() => {
+    const rect = (selector) => document.querySelector(selector).getBoundingClientRect()
+    return {
+      bar: rect('.topbar').bottom,
+      top: rect('.week-day').top,
+      bottom: rect('.week-day').bottom,
+      below: rect('.planner [data-page-kind]').top,
+    }
+  })()`)
+  const above = edges.top - edges.bar
+  const under = edges.below - edges.bottom
+  expect(Math.abs(above - under)).toBeLessThanOrEqual(3)
+  expect(under).toBeGreaterThanOrEqual(6)
 })

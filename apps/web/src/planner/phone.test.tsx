@@ -1,0 +1,312 @@
+import { type Layout } from '@agendina/core'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { Api } from '../api/client.ts'
+import { placeCursor, typeInto } from '../test/editor.ts'
+import { rest, tap } from '../test/pointer.ts'
+import { renderApp } from '../test/render.tsx'
+import { settingsWithLayout } from '../test/settings.ts'
+import { startTestServer, type TestServer } from '../test/server.ts'
+import { forgetUnsavedOpenChildren } from './openChildren.ts'
+
+const MONDAY = 'Monday, October 26, 2026'
+const TUESDAY = 'Tuesday, October 27, 2026'
+const WEEK = 'Week 44'
+
+/** A desktop layout with only the week page: nothing like Phone journal. */
+const WEEK_ONLY: Layout = {
+  main: { type: 'panel', id: 'week', panel: { type: 'note', kind: 'week', offset: 0 } },
+  drawers: {
+    left: {
+      node: { type: 'panel', id: 'calendar', panel: { type: 'calendar' } },
+      size: 0.3,
+      closeOnBlur: false,
+    },
+  },
+}
+
+describe('the phone', () => {
+  let server: TestServer
+  let api: Api
+
+  beforeEach(async () => {
+    localStorage.clear()
+    forgetUnsavedOpenChildren()
+    server = await startTestServer()
+    await server.signup()
+    api = new Api(server.fetch)
+  })
+
+  afterEach(async () => {
+    await server.close()
+  })
+
+  /** Today is Monday 26 October 2026 (ISO week 44). */
+  const open = async () => {
+    const view = renderApp(server, '/day/2026-10-26', {
+      screen: 'phone',
+      now: new Date('2026-10-26T09:00:00'),
+    })
+    await screen.findByRole('textbox', { name: MONDAY })
+    return view
+  }
+  const strip = () => within(screen.getByRole('navigation', { name: 'Week' }))
+
+  it('shows the week strip, the day page, and the week as a bar', async () => {
+    await open()
+
+    expect(strip().getAllByRole('link')).toHaveLength(7)
+    expect(screen.queryByRole('button', { name: /drawer$/ })).not.toBeInTheDocument()
+    expect(screen.getByRole('textbox', { name: MONDAY })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: WEEK })).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.queryByRole('textbox', { name: WEEK })).not.toBeInTheDocument()
+    // Phone journal keeps its strip as it ships: nothing to drag on a phone.
+    expect(screen.queryByRole('separator')).not.toBeInTheDocument()
+  })
+
+  it('keeps the strip to one compact row: the arrows and the days', async () => {
+    await open()
+
+    expect(
+      strip()
+        .getAllByRole('button')
+        .map((b) => b.getAttribute('aria-label')),
+    ).toEqual(['Previous week', 'Next week'])
+    expect(strip().queryByText(WEEK)).not.toBeInTheDocument()
+    expect(strip().queryByText(/Oct 26/)).not.toBeInTheDocument()
+    expect(strip().queryByRole('button', { name: 'Today' })).not.toBeInTheDocument()
+    expect(strip().queryByRole('button', { name: /Choose a day/ })).not.toBeInTheDocument()
+  })
+
+  it('marks today apart from the selected day', async () => {
+    await open()
+
+    tap(strip().getByRole('link', { name: /^Tue 27/ }))
+
+    await screen.findByRole('textbox', { name: TUESDAY })
+    const today = strip().getByRole('link', { name: /^Mon 26/ })
+    const tuesday = strip().getByRole('link', { name: /^Tue 27/ })
+    expect(today).toHaveAttribute('data-today')
+    expect(today).not.toHaveAttribute('aria-current')
+    expect(tuesday).toHaveAttribute('aria-current', 'date')
+    expect(tuesday).not.toHaveAttribute('data-today')
+  })
+
+  it('opens a day picked in the strip without focusing the editor', async () => {
+    const { router } = await open()
+
+    tap(strip().getByRole('link', { name: /^Tue 27/ }))
+
+    expect(await screen.findByRole('textbox', { name: TUESDAY })).toBeInTheDocument()
+    expect(router.state.location.pathname).toBe('/day/2026-10-27')
+    expect(screen.getByRole('navigation', { name: 'Week' })).toBeInTheDocument()
+    await rest()
+    expect(document.activeElement?.closest('.cm-content')).toBeNull()
+  })
+
+  it('keeps the strip while browsing weeks', async () => {
+    const { router } = await open()
+
+    tap(strip().getByRole('button', { name: 'Next week' }))
+
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe('/day/2026-11-02')
+    })
+    expect(strip().getByRole('link', { name: /^Mon 2/ })).toHaveAttribute('aria-current', 'date')
+    expect(strip().getAllByRole('link')).toHaveLength(7)
+  })
+
+  it('reaches Today and Choose a day from the commands', async () => {
+    const { user, router } = await open()
+    const run = async (command: string) => {
+      await user.click(screen.getByRole('button', { name: 'Commands' }))
+      await user.type(screen.getByRole('combobox', { name: 'Search commands' }), command)
+      await user.keyboard('{Enter}')
+    }
+
+    await run('Choose a day')
+    const month = within(await screen.findByRole('dialog', { name: 'October 2026' }))
+    await user.click(month.getByRole('button', { name: /October 29/ }))
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe('/day/2026-10-29')
+    })
+    expect(screen.queryByRole('dialog', { name: 'October 2026' })).not.toBeInTheDocument()
+
+    await run('Today')
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe('/day/2026-10-26')
+    })
+  })
+
+  it('changes day with one tap after writing: focus mode is off on the phone', async () => {
+    const { router, container } = await open()
+    const day = screen.getByRole('textbox', { name: MONDAY })
+    tap(day)
+    placeCursor(day, 0)
+    typeInto(day, 'Phone note')
+    fireEvent.keyDown(day, { key: 'a' })
+
+    expect(container.querySelector('.planner')).not.toHaveAttribute('data-focus-mode')
+    tap(strip().getByRole('link', { name: /^Tue 27/ }))
+    expect(await screen.findByRole('textbox', { name: TUESDAY })).toBeInTheDocument()
+    expect(router.state.location.pathname).toBe('/day/2026-10-27')
+
+    fireEvent.keyDown(screen.getByRole('textbox', { name: TUESDAY }), { key: 'a' })
+    tap(strip().getByRole('button', { name: 'Next week' }))
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe('/day/2026-11-03')
+    })
+  })
+
+  it('opens the week from its bar', async () => {
+    await open()
+
+    tap(screen.getByRole('button', { name: WEEK }))
+
+    expect(await screen.findByRole('textbox', { name: WEEK })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: MONDAY })).toHaveAttribute('aria-expanded', 'false')
+  })
+
+  // Resizing a slot from a bar to a page runs on the main thread, which stutters on a phone; a
+  // page and a bar that never share a name only fade and move, which the compositor runs alone.
+  it('opens the week by fading its bar out and sliding its page in, not by resizing the bar', async () => {
+    await open()
+    const bar = screen.getByRole('button', { name: WEEK })
+    const barName = bar.style.viewTransitionName
+    expect(barName).not.toBe('')
+    expect(bar.style.viewTransitionClass).toBe('phone-bar')
+
+    tap(bar)
+
+    const page = (await screen.findByRole('textbox', { name: WEEK })).closest<HTMLElement>(
+      '.accordion-child',
+    )
+    expect(page?.style.viewTransitionName).not.toBe('')
+    expect(page?.style.viewTransitionName).not.toBe(barName)
+    expect(page?.style.viewTransitionClass).toMatch(/\bphone-page\b/)
+    // The week, below the day, comes up from below; the day, the first page, comes down.
+    expect(page?.style.viewTransitionClass).toBe('phone-page')
+
+    tap(screen.getByRole('button', { name: MONDAY }))
+
+    const day = (await screen.findByRole('textbox', { name: MONDAY })).closest<HTMLElement>(
+      '.accordion-child',
+    )
+    expect(day?.style.viewTransitionClass).toBe('phone-page first')
+  })
+
+  it.each([
+    ['Next week', '/day/2026-11-02', 'Week 45'],
+    ['Previous week', '/day/2026-10-19', 'Week 43'],
+  ])('keeps the week open when %s changes the week', async (arrow, path, week) => {
+    const { router } = await open()
+    tap(screen.getByRole('button', { name: WEEK }))
+    await screen.findByRole('textbox', { name: WEEK })
+
+    tap(strip().getByRole('button', { name: arrow }))
+
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe(path)
+    })
+    expect(await screen.findByRole('textbox', { name: week })).toBeInTheDocument()
+    expect(screen.getAllByRole('textbox')).toHaveLength(1)
+    expect(screen.getByRole('button', { name: /^Monday/ })).toHaveAttribute(
+      'aria-expanded',
+      'false',
+    )
+  })
+
+  it('keeps the day open when Next week changes the week', async () => {
+    const { router } = await open()
+
+    tap(strip().getByRole('button', { name: 'Next week' }))
+
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe('/day/2026-11-02')
+    })
+    expect(
+      await screen.findByRole('textbox', { name: 'Monday, November 2, 2026' }),
+    ).toBeInTheDocument()
+    expect(screen.getAllByRole('textbox')).toHaveLength(1)
+    expect(screen.getByRole('button', { name: 'Week 45' })).toHaveAttribute(
+      'aria-expanded',
+      'false',
+    )
+  })
+
+  it('opens the day when a day is picked in the strip with the week open', async () => {
+    const { router } = await open()
+    tap(screen.getByRole('button', { name: WEEK }))
+    await screen.findByRole('textbox', { name: WEEK })
+
+    tap(strip().getByRole('link', { name: /^Tue 27/ }))
+
+    expect(await screen.findByRole('textbox', { name: TUESDAY })).toBeInTheDocument()
+    expect(router.state.location.pathname).toBe('/day/2026-10-27')
+    expect(screen.getByRole('button', { name: WEEK })).toHaveAttribute('aria-expanded', 'false')
+  })
+
+  it('opens the day when Today is run after writing in the week', async () => {
+    const { user, router } = await open()
+    tap(strip().getByRole('link', { name: /^Tue 27/ }))
+    await screen.findByRole('textbox', { name: TUESDAY })
+    tap(screen.getByRole('button', { name: WEEK }))
+    const week = await screen.findByRole('textbox', { name: WEEK })
+    tap(week)
+    placeCursor(week, 0)
+    typeInto(week, 'Week note')
+
+    await user.click(screen.getByRole('button', { name: 'Commands' }))
+    await user.type(screen.getByRole('combobox', { name: 'Search commands' }), 'Today')
+    await user.keyboard('{Enter}')
+
+    expect(await screen.findByRole('textbox', { name: MONDAY })).toBeInTheDocument()
+    expect(router.state.location.pathname).toBe('/day/2026-10-26')
+    expect(screen.getByRole('button', { name: WEEK })).toHaveAttribute('aria-expanded', 'false')
+  })
+
+  it('shows no written dot on the phone, but still says the day is written', async () => {
+    await api.saveNote('day', '2026-10-27', 'written', 0)
+    await open()
+
+    const tuesday = await strip().findByRole('link', { name: 'Tue 27, written' })
+    expect(tuesday.querySelector('.written-dot')).toBeNull()
+  })
+
+  it('has no focus mode in Settings', async () => {
+    const { user } = await open()
+
+    await user.click(screen.getByRole('button', { name: 'Settings' }))
+
+    const settings = within(screen.getByRole('dialog', { name: 'Settings' }))
+    expect(settings.queryByRole('group', { name: 'Focus' })).not.toBeInTheDocument()
+    expect(settings.queryByRole('checkbox', { name: 'Focus mode' })).not.toBeInTheDocument()
+    expect(settings.getByRole('group', { name: 'Weeks' })).toBeInTheDocument()
+  })
+
+  it('has no layouts in Settings and no Edit layout command', async () => {
+    const { user } = await open()
+
+    await user.click(screen.getByRole('button', { name: 'Settings' }))
+    const settings = within(screen.getByRole('dialog', { name: 'Settings' }))
+    expect(settings.queryByRole('group', { name: 'Layout' })).not.toBeInTheDocument()
+    expect(settings.queryByRole('radiogroup', { name: 'Layouts' })).not.toBeInTheDocument()
+    await user.click(settings.getByRole('button', { name: 'Close' }))
+
+    await user.click(screen.getByRole('button', { name: 'Commands' }))
+    await user.type(screen.getByRole('combobox', { name: 'Search commands' }), 'edit')
+    expect(screen.getByRole('option', { name: /Edit day template/ })).toBeInTheDocument()
+    expect(screen.queryByRole('option', { name: /Edit layout/ })).not.toBeInTheDocument()
+  })
+
+  it('shows Phone journal even when the desktop shows a custom layout', async () => {
+    await api.saveSettings(settingsWithLayout(WEEK_ONLY))
+
+    await open()
+
+    expect(screen.getByRole('button', { name: WEEK })).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.getByRole('navigation', { name: 'Week' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /drawer$/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: 'Calendar' })).not.toBeInTheDocument()
+  })
+})

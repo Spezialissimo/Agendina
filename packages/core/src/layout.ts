@@ -155,6 +155,38 @@ export const MIN_PANE_SIZE = 0.15
  */
 export const MIN_STRIP_SIZE = 0.02
 
+/**
+ * The phone's layout: the week strip on top, always there, and below it the day and the week
+ * folded into an accordion, one open at a time.
+ */
+export const PHONE_JOURNAL: Layout = layoutOf({
+  type: 'split',
+  id: 'phone-journal',
+  direction: 'column',
+  children: [
+    // As low as it can be: its content keeps it as tall as it needs.
+    { size: MIN_STRIP_SIZE, node: { type: 'panel', id: 'strip', panel: { type: 'weekStrip' } } },
+    {
+      size: 1 - MIN_STRIP_SIZE,
+      node: {
+        type: 'accordion',
+        id: 'phone-pages',
+        direction: 'column',
+        children: [
+          {
+            size: 0.5,
+            node: { type: 'panel', id: 'day', panel: { type: 'note', kind: 'day', offset: 0 } },
+          },
+          {
+            size: 0.5,
+            node: { type: 'panel', id: 'week', panel: { type: 'note', kind: 'week', offset: 0 } },
+          },
+        ],
+      },
+    },
+  ],
+})
+
 /** The default layout: the week strip on top, the week page on the left, the day on the right. */
 export const OPEN_PLANNER: Layout = layoutOf({
   type: 'split',

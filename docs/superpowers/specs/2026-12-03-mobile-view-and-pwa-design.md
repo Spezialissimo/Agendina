@@ -5,14 +5,15 @@ Date: 2026-12-03 · Refines Phase 10 in `docs/plan.md`.
 ## Intent
 
 Agendina on the phone, used every day, installed on the home screen like an app. The phone is
-**its own design, not a shrunken desktop**: one page at a time, a week strip pulled down when
+**its own design, not a shrunken desktop**: one page at a time, a week strip always on top for
 changing day, and none of the desktop's layout machinery. It is built from what Phase 9 added
 (week strip panel, accordions, drawers), so the phone view is a layout, not a special case.
 
 ## Goals
 
-- A phone shows one layout, **Phone journal**: a top drawer holding the week strip, and below it
-  the day page and the week page stacked in an accordion (day first), so one is open at a time.
+- A phone shows one layout, **Phone journal**: the week strip fixed on top as one compact row,
+  and below it the day page and the week page stacked in an accordion (day first), so one is open
+  at a time (amended 2026-12-03 after the device check, see "Changing day").
   Tapping the closed page's title bar opens it: this is the plan's "tapping the week header opens
   the week note".
 - Everything the desktop does besides arranging layouts is available on the phone: writing,
@@ -47,9 +48,9 @@ and all); a desktop window dragged narrow stays a desktop. The screen type is in
 ## The phone layout
 
 - A new preset in `packages/core`, `PHONE_JOURNAL` (id `phone-journal`), data like Open planner:
-  `{ main: accordion(column)[ note(day, 0), note(week, 0) ], drawers: { top: { node: weekStrip,
-size, closeOnBlur: true } } }`. The drawer size is the builder's call: the smallest that fits
-  the strip on a phone.
+  `{ main: split(column)[ weekStrip, accordion(column)[ note(day, 0), note(week, 0) ] ],
+drawers: {} }`, the strip with the least share, as tall as its content (amended 2026-12-03:
+  it was in a top drawer).
 - Presets belong to a screen type. The phone shows only phone presets; desktop Settings lists
   only desktop presets, so Phone journal never appears there, nor in the desktop's fallbacks.
   The split is the client's (`core`); the server's validation stays as it is (my call).
@@ -59,16 +60,25 @@ size, closeOnBlur: true } } }`. The drawer size is the builder's call: the small
   migration. This also keeps the previous release working during a deploy (ADR 0012): its
   `Layouts` validation rejects an `active` id it does not know, so writing `phone-journal` there
   must wait until a release after this one (that is, until a picker needs it).
-- Splitter or drawer sizes the user changes on the phone are kept like any preset's
-  (`presetSizes`, by id). Presets have no drawers today (`resizeDrawer` ignores them): either
-  store the drawer size there too or offer no drawer resize on the phone, builder's call.
+- The phone shows no splitter, so it stores no sizes for its preset (amended 2026-12-03).
 - Which accordion child is open is kept per device, as today (first child, the day, until the
   week is opened). Picking a day reveals the day page, as navigation does today.
 
 ## Changing day
 
-Pull down the top drawer (» strip), tap a day in the strip: the drawer closes by itself and that
-day's page shows, with no keyboard (touch navigation does not focus the editor, as today).
+Tap a day in the strip: that day's page shows, with no keyboard (touch navigation does not focus
+the editor, as today).
+
+Amended 2026-12-03 after the device check: the strip was first in a top drawer (» strip) that
+closed when a day was picked; on a real phone that was one tap too many. The strip is now always
+there, fixed on top as one compact row: the week arrows and the seven days (short weekday and
+date; no written dot, amended again 2026-12-03), today bold with a thin underline under its date,
+apart from the selected day's fill, and no coloured flash on a tap. The arrows keep the page that
+is open, on every screen (the week stays open on the next week); picking a day, Today or "Choose
+a day…" opens the day. Its week label, "Today" and the month button are left out on the phone;
+Today and "Choose a day…" are in the command palette (its button in the top bar), and the month
+pops up below the strip. The rule below stays, for desktop drawers. Focus mode is off on the phone, with no section in its Settings (the stored
+setting still drives the desktop): it faded the strip, and the first tap on a day only ended it.
 
 - **New rule (my call): picking a day inside a drawer set to close on blur closes that drawer,**
   on any screen. Today such a drawer closes only on a press outside it, so the user would have
@@ -84,8 +94,9 @@ day's page shows, with no keyboard (touch navigation does not focus the editor, 
   button** on the phone only (no ⌘K without a keyboard). We look at it on a real phone and adjust
   later; hiding it while typing is an idea to try then, not part of this phase.
 - **Settings** and the **template editor** pop-ups fill the screen on the phone, same content,
-  scrolling where needed. Phone Settings has **no Layouts section**. Focus mode stays as it is,
-  on the phone too, untested there (it is removed right after this phase, ADR 0013).
+  scrolling where needed. Phone Settings has **no Layouts section**. Focus mode is off on the
+  phone and its Settings have no Focus section (amended 2026-12-03, see "Changing day"); it is
+  removed everywhere right after this phase (ADR 0013).
 - The palette offers no layout commands on the phone (edit layout, choose layout).
 - **Export** stays a download link (`/api/export`); check it works in the installed app on iOS
   and Android, which handle downloads differently from the browser. Dropping it from the phone
@@ -136,10 +147,10 @@ Per CLAUDE.md, test-first:
 - `core`: the Phone journal preset resolves and passes `layoutProblems` for any day and week rule;
   the phone/desktop preset split and the `active.phone` fallback.
 - App tests (jsdom, phone injected): the phone shows Phone journal whatever the desktop shows; no
-  Layouts section, no layout commands, a palette button; picking a day in the drawer closes it and
-  shows the day without focusing the editor; tapping the week's bar opens the week.
-- Browser tests (Chromium) where real touch, focus or layout matters (drawer close, keyboard not
-  raised).
+  Layouts section, no layout commands, a palette button; picking a day in the fixed strip shows
+  the day without focusing the editor; tapping the week's bar opens the week.
+- Browser tests (Chromium) where real touch, focus or layout matters (keyboard not raised when
+  changing day in the fixed strip).
 - E2E: Playwright phone projects (an iPhone profile in WebKit, a Pixel profile in Chromium) for
   the phone journeys; in Chromium, the manifest is valid, the service worker installs and the app
   opens offline to the offline screen.
@@ -165,7 +176,7 @@ the phone still shows the desktop layout, then the phone layout, then the instal
 2. **Fitting the phone**: screen detection, full-screen Settings and template editor, the
    palette button, safe areas, tap targets, keyboard check.
 3. **Phone view**: the Phone journal preset and per-screen presets, no Layouts section and no
-   editor or layout commands on the phone, picking a day closes its drawer.
+   editor or layout commands on the phone, the fixed compact week strip.
 4. **Installable app**: manifest, placeholder icon, service worker with its off switch, offline
    screen, ADR.
 
@@ -179,7 +190,7 @@ Then, as its own PR: remove focus mode (ADR 0013).
 
 ## Left to the builder
 
-- The drawer size of Phone journal, how its sizes are kept, title bar and » strip sizes on touch.
+- Title bar and strip sizes on touch.
 - How the offline screen looks, and how the app notices the connection is back.
 - How the service worker is built, within the caching rule above.
 - Test layering per CLAUDE.md.

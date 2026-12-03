@@ -19,14 +19,15 @@ export interface FocusRequest {
 }
 
 /**
- * The selected page of the kind asked for in `layout`, or else the first selected page. Never a
- * neighbour: a navigation is about the day it selects.
+ * The selected page of the kind asked for in `layout`, or else the first selected page; only
+ * among the pages `among` accepts. Never a neighbour: a navigation is about the day it selects.
  */
 export function focusTarget(
   layout: ResolvedLayout,
   side: NoteKind,
+  among: (view: NoteView) => boolean = () => true,
 ): Pick<NoteView, 'kind' | 'key'> | undefined {
-  const selected = treesOf(layout).flatMap(selectedViews)
+  const selected = treesOf(layout).flatMap(selectedViews).filter(among)
   return selected.find((v) => v.kind === side) ?? selected[0]
 }
 
@@ -133,9 +134,20 @@ export interface PageFocusApi {
   /**
    * Opens the accordion children around the page `day` opens, on `side` (by default the side the
    * user was writing on, or else the day page), and asks for focus in it unless `moveFocus` is
-   * false. Call it right before navigating.
+   * false. With `keepOpenPage`, a selected page that is already open wins over the side: no
+   * other accordion child opens. Call it right before navigating.
    */
-  focusAfterNavigation: (day: DayKey, side?: NoteKind, options?: { moveFocus?: boolean }) => void
+  focusAfterNavigation: (
+    day: DayKey,
+    side?: NoteKind,
+    options?: { moveFocus?: boolean; keepOpenPage?: boolean },
+  ) => void
+  /**
+   * After a day was picked from `origin` (not browsed to with an arrow): closes the drawer holding
+   * it when that drawer closes on blur and holds no selected page. Moves no focus. Returns
+   * whether it closed the drawer.
+   */
+  closeDrawerAfterPick: (origin: Element) => boolean
 }
 
 export const PageFocusContext = createContext<PageFocusApi | undefined>(undefined)
