@@ -220,7 +220,9 @@ targets, phone E2E projects on an iPhone and a Pixel). Done (branch `feat/phone-
 Phone journal (ADR 0005, `PHONE_JOURNAL` in `packages/core/src/layout.ts`: the week strip fixed on
 top as a compact row, the day and week in an accordion; picking a day closes a desktop drawer;
 phone journeys in E2E).
-Next: PR 4, installable app.
+Done (branch `feat/pwa`, ADR 0015): installable app (manifest and icons, a service worker that
+caches only the app's own files with an off switch, the offline screen), pending the user's
+try-out on their phone. Next: remove focus mode (ADR 0013).
 
 ### Phase 11 — UX overhaul: settings and layout editor
 Settings has grown one section at a time (weeks, focus, layouts, templates, export) in a single

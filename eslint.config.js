@@ -27,5 +27,9 @@ export default tseslint.config(
     files: ['**/*.js'],
     ...tseslint.configs.disableTypeChecked,
   },
+  {
+    files: ['apps/web/public/sw-*.js'],
+    languageOptions: { globals: { ...globals.serviceworker } },
+  },
   prettier,
 )

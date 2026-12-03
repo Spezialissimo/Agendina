@@ -51,6 +51,11 @@ location / {
 }
 ```
 
+HTTPS is also what makes Agendina installable as an app, opening without a connection: browsers
+only run its service worker over HTTPS (or on `localhost`). Served over plain HTTP, it works as
+before, without install and offline start. Do not let the proxy or a CDN cache `sw.js` for long,
+or installed apps pick up new versions late (ADR 0015).
+
 ## Backups
 
 Two kinds, both worth having:

@@ -1,5 +1,5 @@
 import { screen } from '@testing-library/react'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { renderApp } from '../test/render.tsx'
 import { PASSWORD, startTestServer, type TestServer } from '../test/server.ts'
 
@@ -155,4 +155,67 @@ describe('routing', () => {
       expect(router.state.location.pathname).toBe('/day/2026-10-26')
     },
   )
+})
+
+describe('starting without a connection', () => {
+  let server: TestServer
+
+  beforeEach(async () => {
+    server = await startTestServer()
+    await server.signup()
+    server.setOffline(true)
+  })
+
+  afterEach(async () => {
+    await server.close()
+  })
+
+  it('says it is offline when it starts without a connection', async () => {
+    renderApp(server, '/')
+
+    expect(await screen.findByRole('status')).toHaveTextContent(
+      "You're offline. Agendina will open when the connection is back.",
+    )
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument()
+    expect(screen.queryByText('Agendina could not reach its server.')).not.toBeInTheDocument()
+  })
+
+  it('opens by itself when the connection is back', async () => {
+    renderApp(server, '/')
+    await screen.findByRole('status')
+
+    server.setOffline(false)
+    window.dispatchEvent(new Event('online'))
+
+    expect(
+      await screen.findByRole('region', { name: 'Monday, October 26, 2026' }),
+    ).toBeInTheDocument()
+  })
+
+  it('shows no sign-in form while offline', async () => {
+    renderApp(server, '/')
+    await screen.findByRole('status')
+
+    expect(screen.queryByRole('button', { name: 'Sign in' })).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('Password')).not.toBeInTheDocument()
+  })
+})
+
+describe('when the server fails', () => {
+  it('says it could not reach the server, not that it is offline', async () => {
+    const server = await startTestServer()
+    // A closed database makes the real server answer the session check with a 500.
+    await server.close()
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    try {
+      renderApp(server, '/')
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        'Agendina could not reach its server.',
+      )
+      expect(screen.queryByText(/You're offline/)).not.toBeInTheDocument()
+    } finally {
+      consoleError.mockRestore()
+    }
+  })
 })
