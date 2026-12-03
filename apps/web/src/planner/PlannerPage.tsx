@@ -407,19 +407,21 @@ function Planner({ focus }: { focus: DayKey }) {
   const closeDrawerAfterPick = useCallback(
     (origin: Element) => {
       const edge = DRAWER_EDGES.find((e) => origin.closest(`[data-drawer="${e}"]`) !== null)
+      // From the render, not at call time: closeOnBlur and panel offsets do not depend on the day.
       const drawer = edge === undefined ? undefined : layout?.drawers[edge]
-      if (edge === undefined || drawer?.closeOnBlur !== true) return
+      if (edge === undefined || drawer?.closeOnBlur !== true) return false
       // The picked day's page is in the drawer: it stays open to show it.
       const holdsSelectedPage = panelsOf({ main: drawer.node, drawers: {} }).some(
         ({ panel }) => panel.type === 'note' && panel.offset === 0,
       )
-      if (holdsSelectedPage) return
+      if (holdsSelectedPage) return false
       slide(
         () => {
           closeDrawer(edge)
         },
         { edge },
       )
+      return true
     },
     [layout, closeDrawer],
   )

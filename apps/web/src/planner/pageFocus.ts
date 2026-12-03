@@ -138,9 +138,10 @@ export interface PageFocusApi {
   focusAfterNavigation: (day: DayKey, side?: NoteKind, options?: { moveFocus?: boolean }) => void
   /**
    * After a day was picked from `origin` (not browsed to with an arrow): closes the drawer holding
-   * it when that drawer closes on blur and holds no selected page. Moves no focus.
+   * it when that drawer closes on blur and holds no selected page. Moves no focus. Returns
+   * whether it closed the drawer.
    */
-  closeDrawerAfterPick: (origin: Element) => void
+  closeDrawerAfterPick: (origin: Element) => boolean
 }
 
 export const PageFocusContext = createContext<PageFocusApi | undefined>(undefined)

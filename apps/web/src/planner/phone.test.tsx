@@ -1,7 +1,8 @@
 import { type Layout } from '@agendina/core'
-import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { Api } from '../api/client.ts'
+import { rest, tap } from '../test/pointer.ts'
 import { renderApp } from '../test/render.tsx'
 import { settingsWithLayout } from '../test/settings.ts'
 import { startTestServer, type TestServer } from '../test/server.ts'
@@ -21,16 +22,6 @@ const WEEK_ONLY: Layout = {
       closeOnBlur: false,
     },
   },
-}
-
-/** Gives a focus change that should not happen the time to happen anyway. */
-const rest = () => new Promise((resolve) => setTimeout(resolve, 50))
-
-/** A tap: the press is a touch, which never raises the on-screen keyboard. */
-const tap = (element: Element) => {
-  fireEvent.pointerDown(element, { pointerType: 'touch', pointerId: 1 })
-  fireEvent.pointerUp(element, { pointerType: 'touch', pointerId: 1 })
-  fireEvent.click(element, { detail: 1 })
 }
 
 describe('the phone', () => {

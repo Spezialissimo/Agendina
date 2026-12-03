@@ -3,6 +3,7 @@ import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { Api } from '../api/client.ts'
 import { placeCursor, typeInto } from '../test/editor.ts'
+import { rest, tap } from '../test/pointer.ts'
 import { renderApp } from '../test/render.tsx'
 import { settingsWithLayout } from '../test/settings.ts'
 import { startTestServer, type TestServer } from '../test/server.ts'
@@ -36,9 +37,6 @@ const withLeftDrawer = (drawer: LayoutNode = note('tomorrow', 'day', 1), closeOn
     },
     drawers: { left: { node: drawer, size: 0.3, closeOnBlur } },
   }) satisfies Layout
-
-/** Gives a focus change that should not happen the time to happen anyway. */
-const rest = () => new Promise((resolve) => setTimeout(resolve, 50))
 
 describe('drawers', () => {
   let server: TestServer
@@ -217,15 +215,6 @@ describe('drawers', () => {
       })
     }
     const weekStrip = () => within(screen.getByRole('navigation', { name: 'Week' }))
-    /**
-     * A tap, e.g. on a touchscreen laptop: it leaves the cursor where it is, so no focus moving
-     * into the pages closes the drawer instead.
-     */
-    const tap = (element: Element) => {
-      fireEvent.pointerDown(element, { pointerType: 'touch', pointerId: 1 })
-      fireEvent.pointerUp(element, { pointerType: 'touch', pointerId: 1 })
-      fireEvent.click(element, { detail: 1 })
-    }
     const expectClosed = async () => {
       await waitFor(() => {
         expect(topButton()).toHaveAttribute('aria-expanded', 'false')
@@ -298,6 +287,48 @@ describe('drawers', () => {
       })
       await rest()
       expect(topButton()).toHaveAttribute('aria-expanded', 'true')
+    })
+
+    /** Presses Next week, then Today, with Enter: each opens its day with focus left on it. */
+    const pressTodayAfterNextWeek = async (user: ReturnType<typeof renderApp>['user']) => {
+      act(() => {
+        weekStrip().getByRole('button', { name: 'Next week' }).focus()
+      })
+      await user.keyboard('{Enter}')
+      await screen.findByRole('textbox', { name: 'Monday, November 2, 2026' })
+      act(() => {
+        weekStrip().getByRole('button', { name: 'Today' }).focus()
+      })
+      await user.keyboard('{Enter}')
+    }
+
+    it('puts the cursor in the day when Today, pressed with Enter, closes its drawer', async () => {
+      await api.saveSettings(withTopDrawer(strip))
+      const { user, router } = await open()
+      await openTop(user)
+
+      await pressTodayAfterNextWeek(user)
+
+      await waitFor(() => {
+        expect(router.state.location.pathname).toBe('/day/2026-10-26')
+      })
+      await expectClosed()
+      await expectFocusIn(MONDAY)
+    })
+
+    it('keeps focus on Today, pressed with Enter, in a drawer that stays open', async () => {
+      await api.saveSettings(withTopDrawer(strip, false))
+      const { user, router } = await open()
+      await openTop(user)
+
+      await pressTodayAfterNextWeek(user)
+
+      await waitFor(() => {
+        expect(router.state.location.pathname).toBe('/day/2026-10-26')
+      })
+      await rest()
+      expect(topButton()).toHaveAttribute('aria-expanded', 'true')
+      expect(weekStrip().getByRole('button', { name: 'Today' })).toHaveFocus()
     })
 
     it('keeps a drawer open when it is set to stay open', async () => {

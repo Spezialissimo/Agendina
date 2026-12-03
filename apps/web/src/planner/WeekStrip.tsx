@@ -36,9 +36,8 @@ export function WeekStrip({ view, orientation }: Props) {
   })
   const { focusAfterNavigation, closeDrawerAfterPick } = usePageFocus()
   const strip = useRef<HTMLElement>(null)
-  const picked = () => {
-    if (strip.current !== null) closeDrawerAfterPick(strip.current)
-  }
+  /** Closes the drawer the strip is in, if picking a day does; returns whether it did. */
+  const picked = () => strip.current !== null && closeDrawerAfterPick(strip.current)
   /** Picking a day writes in that day. */
   const pick = (day: DayKey) => {
     focusAfterNavigation(day, 'day')
@@ -48,10 +47,10 @@ export function WeekStrip({ view, orientation }: Props) {
   /**
    * The week arrows and Today keep the side the user was writing on. Pressed with Enter or Space
    * (a click without a press count), the page is opened but focus stays on the button, to press
-   * it again.
+   * it again; unless `closed`, when the button's drawer closed and took it away.
    */
-  const step = (event: { detail: number }, day: DayKey) => {
-    focusAfterNavigation(day, undefined, { moveFocus: event.detail !== 0 })
+  const step = (event: { detail: number }, day: DayKey, { closed = false } = {}) => {
+    focusAfterNavigation(day, undefined, { moveFocus: closed || event.detail !== 0 })
     void navigate(`/day/${day}`)
   }
   const currentDay = useCurrentDay(focus)
@@ -127,8 +126,7 @@ export function WeekStrip({ view, orientation }: Props) {
         type="button"
         className="link"
         onClick={(event) => {
-          step(event, today)
-          picked()
+          step(event, today, { closed: picked() })
         }}
       >
         Today

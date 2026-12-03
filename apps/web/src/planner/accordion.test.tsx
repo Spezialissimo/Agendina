@@ -1,8 +1,9 @@
 import { activeLayout, type LayoutNode } from '@agendina/core'
-import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { act, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { Api } from '../api/client.ts'
 import { placeCursor, typeInto } from '../test/editor.ts'
+import { rest, tap } from '../test/pointer.ts'
 import { renderApp } from '../test/render.tsx'
 import { settingsWithLayout } from '../test/settings.ts'
 import { startTestServer, type TestServer } from '../test/server.ts'
@@ -43,9 +44,6 @@ const WEEK_THEN_DAY: LayoutNode = {
     { size: 0.5, node: note('day', 'day', 0) },
   ],
 }
-
-/** Gives a focus change that should not happen the time to happen anyway. */
-const rest = () => new Promise((resolve) => setTimeout(resolve, 50))
 
 describe('accordions', () => {
   let server: TestServer
@@ -192,9 +190,7 @@ describe('accordions', () => {
       name: /^Tue 27/,
     })
 
-    fireEvent.pointerDown(tuesday, { pointerType: 'touch', pointerId: 1 })
-    fireEvent.pointerUp(tuesday, { pointerType: 'touch', pointerId: 1 })
-    fireEvent.click(tuesday, { detail: 1 })
+    tap(tuesday)
 
     expect(await screen.findByRole('textbox', { name: TUESDAY })).toBeInTheDocument()
     await rest()
