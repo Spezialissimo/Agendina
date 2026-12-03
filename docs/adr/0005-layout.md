@@ -194,13 +194,16 @@ behind a » strip that pushes the other pages aside (same design document).
   one tap too many before every change of day. `PHONE_JOURNAL` has no drawers; a column split
   `phone-journal` holds the strip (share `MIN_STRIP_SIZE`, as tall as its content) above the
   accordion `phone-pages`. On the phone the strip is one row of the week arrows and the days,
-  today ringed apart from the selected day; its week label, Today and the month button are left
+  today bold and thinly underlined apart from the selected day's fill, with no written dot (both
+  amended 2026-12-03); its week label, Today and the month button are left
   out (decided by the screen in `WeekStrip`), Today and "Choose a day…" being in the command
   palette, whose month pops up below the strip. The phone shows no splitter, so it never stores
   sizes for the preset; sizes stored for an earlier shape are ignored (`withSizes`). The
   pick-closes-drawer rule and the strip-only drawer fit above stay, for desktop drawers. Focus
   mode (ADR 0013) is off on the phone and absent from its Settings: it faded the strip, and the
-  first tap on a day only ended it.
+  first tap on a day only ended it. On the phone the arrows keep the selected page that is open
+  (`keepOpenPage`): a tap never puts the cursor in a page, so the side the desktop keeps is
+  unknown there. Picking a day opens the day page.
 
 Still to come: more presets (Phase 12).
 
