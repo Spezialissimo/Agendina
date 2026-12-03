@@ -28,6 +28,14 @@ export function CalendarIcon() {
   )
 }
 
+export function CommandIcon() {
+  return (
+    <Icon>
+      <path d="M9 6a3 3 0 1 0-3 3h12a3 3 0 1 0-3-3v12a3 3 0 1 0 3-3H6a3 3 0 1 0 3 3z" />
+    </Icon>
+  )
+}
+
 export function SettingsIcon() {
   return (
     <Icon>

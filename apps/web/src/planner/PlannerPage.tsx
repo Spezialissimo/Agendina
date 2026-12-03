@@ -31,7 +31,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useMemo, useRef, useState, type ContextType } from 'react'
 import { Navigate, useNavigate, useParams } from 'react-router'
 import { useApi, useScreen, useToday } from '../app/AppProviders.tsx'
-import { SettingsIcon, SignOutIcon } from '../app/icons.tsx'
+import { CommandIcon, SettingsIcon, SignOutIcon } from '../app/icons.tsx'
 import { CommandPalette } from '../commands/CommandPalette.tsx'
 import { COMMANDS, type CommandId } from '../commands/registry.ts'
 import { useShortcuts } from '../commands/useShortcuts.ts'
@@ -523,6 +523,19 @@ function Planner({ focus }: { focus: DayKey }) {
         <header className="topbar">
           <span className="brand">Agendina</span>
           <div className="topbar-actions" hidden={editingLayout}>
+            {screen === 'phone' && (
+              <button
+                type="button"
+                className="icon"
+                aria-label="Commands"
+                title="Commands"
+                onClick={() => {
+                  run('palette.open')
+                }}
+              >
+                <CommandIcon />
+              </button>
+            )}
             <button
               type="button"
               className="icon"
