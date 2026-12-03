@@ -193,3 +193,41 @@ test('opens the month from the commands, on the screen, to pick a day', async ({
   await expect(page).toHaveURL(new RegExp(`/day/${nextWeek}$`))
   await expect(month).toBeHidden()
 })
+
+test('keeps the week open when the arrows change the week', async ({ page }) => {
+  const nextWeek = addDays(localToday(), 7)
+  await page.getByRole('button', { name: /^Week \d/ }).tap()
+  const week = page.locator('[data-page-kind="week"]').getByRole('textbox')
+  await expect(week).toBeVisible()
+  const weekKey = await page.locator('[data-page-kind="week"]').getAttribute('data-page-key')
+
+  await page.getByRole('button', { name: 'Next week' }).tap()
+
+  await expect(page).toHaveURL(new RegExp(`/day/${nextWeek}$`))
+  await expect(page.locator('[data-page-kind="week"]')).not.toHaveAttribute(
+    'data-page-key',
+    weekKey ?? '',
+  )
+  await expect(week).toBeVisible()
+  await expect(page.locator('[data-page-kind="day"]')).toHaveCount(0)
+})
+
+test('marks today with an underline, and taps a day without a coloured flash', async ({ page }) => {
+  const strip = page.getByRole('navigation', { name: 'Week' })
+  const today = strip.locator('.week-day[data-today]')
+  await expect(today).toHaveCSS('box-shadow', 'none')
+  await expect(today.locator('.week-day-date')).toHaveCSS('text-decoration-line', 'underline')
+
+  const other = strip.locator('.week-day:not([data-today])').first()
+  await expect(other).toHaveCSS('-webkit-tap-highlight-color', 'rgba(0, 0, 0, 0)')
+  const selectedFill = await page.evaluate<string>(
+    `getComputedStyle(document.querySelector('.week-day[aria-current="date"]')).backgroundColor`,
+  )
+  await other.tap()
+
+  await expect(other).toHaveAttribute('aria-current', 'date')
+  await expect(other).toHaveCSS('background-color', selectedFill)
+  await expect(other).toHaveCSS('outline-style', 'none')
+  // Today stays marked while another day is selected.
+  await expect(today.locator('.week-day-date')).toHaveCSS('text-decoration-line', 'underline')
+})

@@ -2039,10 +2039,15 @@ button.week-grid-row[aria-current] {
   padding: 0.1rem 0;
 }
 
-/* Today stands out from the selected day, which keeps its fill: both show when they differ. */
-.planner[data-screen='phone'] .week-day[data-today] {
-  color: var(--accent);
-  box-shadow: inset 0 0 0 2px var(--accent);
+/* A tap shows no flash of colour: the day picked just takes the selected fill. */
+.planner[data-screen='phone'] {
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Today is quietly underlined, apart from the selected day's fill: both show when they differ. */
+.planner[data-screen='phone'] .week-day[data-today] .week-day-date {
+  text-decoration: underline 2px color-mix(in srgb, var(--ink) 45%, transparent);
+  text-underline-offset: 4px;
 }
 
 /* Opened from the command palette, the month drops below the strip, in the middle. Its picker has
