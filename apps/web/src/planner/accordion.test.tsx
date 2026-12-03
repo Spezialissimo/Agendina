@@ -109,6 +109,19 @@ describe('accordions', () => {
     expect(day.compareDocumentPosition(week) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 
+  it('slides a bar into its page: both carry the same transition name', async () => {
+    const { user } = await open()
+    const name = bar(WEEK).style.viewTransitionName
+    expect(name).not.toBe('')
+
+    await user.click(bar(WEEK))
+
+    const page = (await screen.findByRole('textbox', { name: WEEK })).closest<HTMLElement>(
+      '.accordion-child',
+    )
+    expect(page?.style.viewTransitionName).toBe(name)
+  })
+
   it('remembers the open page on this device after a reload', async () => {
     const { user, unmount } = await open()
     await user.click(bar(WEEK))

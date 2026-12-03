@@ -1,6 +1,6 @@
 import { openChildId, type OpenChildren, type ResolvedNode, type WeekRule } from '@agendina/core'
-import type { ReactNode } from 'react'
-import { useLocale } from '../app/AppProviders.tsx'
+import type { CSSProperties, ReactNode } from 'react'
+import { useLocale, useScreen } from '../app/AppProviders.tsx'
 import { usePlannerContext } from './PlannerContext.tsx'
 import { pageLabel } from './weeks.ts'
 
@@ -18,14 +18,19 @@ export function AccordionView({ accordion, open, onOpen, renderChild }: Props) {
   const locale = useLocale()
   const { weekRule } = usePlannerContext()
   const openId = openChildId(accordion, open)
+  const phone = useScreen() === 'phone'
   return (
     <div className={`accordion accordion-${accordion.direction}`}>
-      {accordion.children.map(({ node }) =>
+      {accordion.children.map(({ node }, index) =>
         node.id === openId ? (
           <div
             key={node.id}
             className="accordion-child"
-            style={{ viewTransitionName: slotName(accordion.id, node.id) }}
+            style={
+              phone
+                ? pageMotion(accordion.id, node.id, index)
+                : { viewTransitionName: slotName(accordion.id, node.id) }
+            }
             data-accordion={accordion.id}
             data-accordion-child={node.id}
           >
@@ -36,7 +41,11 @@ export function AccordionView({ accordion, open, onOpen, renderChild }: Props) {
             key={node.id}
             type="button"
             className="accordion-bar"
-            style={{ viewTransitionName: slotName(accordion.id, node.id) }}
+            style={
+              phone
+                ? barMotion(accordion.id, node.id)
+                : { viewTransitionName: slotName(accordion.id, node.id) }
+            }
             aria-expanded="false"
             onClick={() => {
               onOpen(accordion.id, node.id)
@@ -56,6 +65,25 @@ export function AccordionView({ accordion, open, onOpen, renderChild }: Props) {
  */
 function slotName(accordionId: string, childId: string): string {
   return `accordion-${accordionId}-${childId}`.replace(/[^\w-]/g, '_')
+}
+
+/**
+ * On the phone, a page and its bar have names of their own, so that neither grows into the other:
+ * resizing a slot runs on the main thread and stutters there. The bars fade, and the page opening
+ * fades in sliding from the side its bar was on (the first page from above, the others from below).
+ */
+function pageMotion(accordionId: string, childId: string, index: number): CSSProperties {
+  return {
+    viewTransitionName: `${slotName(accordionId, childId)}-page`,
+    viewTransitionClass: index === 0 ? 'phone-page first' : 'phone-page',
+  }
+}
+
+function barMotion(accordionId: string, childId: string): CSSProperties {
+  return {
+    viewTransitionName: `${slotName(accordionId, childId)}-bar`,
+    viewTransitionClass: 'phone-bar',
+  }
 }
 
 /** What a closed child shows on its bar: its pages' names. */

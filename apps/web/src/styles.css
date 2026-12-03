@@ -613,6 +613,46 @@ button.week-grid-row[aria-current] {
   animation-duration: 240ms;
 }
 
+/* The phone's accordion (AccordionView) moves only by opacity and transform, which the compositor
+   runs without the main thread: the bars and the closing page fade, and the opening page comes in
+   from its bar's side, inside its own frame. */
+::view-transition-group(*.phone-page),
+::view-transition-group(*.phone-bar) {
+  animation-duration: 200ms;
+}
+
+::view-transition-group(*.phone-page) {
+  overflow: clip;
+}
+
+::view-transition-old(*.phone-page),
+::view-transition-old(*.phone-bar),
+::view-transition-new(*.phone-bar) {
+  animation-duration: 120ms;
+}
+
+::view-transition-new(*.phone-page) {
+  animation: phone-page-in 200ms cubic-bezier(0.2, 0, 0, 1) both;
+}
+
+::view-transition-new(*.phone-page.first) {
+  animation-name: phone-first-page-in;
+}
+
+@keyframes phone-page-in {
+  from {
+    opacity: 0;
+    transform: translateY(1.5rem);
+  }
+}
+
+@keyframes phone-first-page-in {
+  from {
+    opacity: 0;
+    transform: translateY(-1.5rem);
+  }
+}
+
 /* While a drawer slides (data-sliding, slide.ts), the main area shows only its new picture, still,
    pinned to the side away from the drawer: the drawer uncovers or covers it as it moves, rather
    than its old and new pictures crossing. */

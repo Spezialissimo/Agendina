@@ -167,6 +167,25 @@ describe('the phone', () => {
     expect(screen.getByRole('button', { name: MONDAY })).toHaveAttribute('aria-expanded', 'false')
   })
 
+  // Resizing a slot from a bar to a page runs on the main thread, which stutters on a phone; a
+  // page and a bar that never share a name only fade and move, which the compositor runs alone.
+  it('opens the week by fading its bar out and sliding its page in, not by resizing the bar', async () => {
+    await open()
+    const bar = screen.getByRole('button', { name: WEEK })
+    const barName = bar.style.viewTransitionName
+    expect(barName).not.toBe('')
+    expect(bar.style.viewTransitionClass).toBe('phone-bar')
+
+    tap(bar)
+
+    const page = (await screen.findByRole('textbox', { name: WEEK })).closest<HTMLElement>(
+      '.accordion-child',
+    )
+    expect(page?.style.viewTransitionName).not.toBe('')
+    expect(page?.style.viewTransitionName).not.toBe(barName)
+    expect(page?.style.viewTransitionClass).toMatch(/\bphone-page\b/)
+  })
+
   it.each([
     ['Next week', '/day/2026-11-02', 'Week 45'],
     ['Previous week', '/day/2026-10-19', 'Week 43'],
