@@ -1,9 +1,10 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createContext, useContext, useState, type ReactNode } from 'react'
-import type { Platform } from '@agendina/core'
+import type { Platform, Screen } from '@agendina/core'
 import { Api } from '../api/client.ts'
 import { UI_LOCALE } from '../locale.ts'
 import { dayKeyFromDate } from '../time.ts'
+import { screenOf } from './screen.ts'
 
 interface Environment {
   api: Api
@@ -12,6 +13,8 @@ interface Environment {
   locale: string
   /** Decides whether `Mod` means Cmd or Ctrl. */
   platform: Platform
+  /** Phone or desktop, by the device's screen rather than the window. */
+  screen: Screen
   /**
    * The router's current path, read at call time. React renders a navigation slightly later, so
    * handlers that run right after one (e.g. a shortcut pressed just after clicking a day) must
@@ -27,6 +30,7 @@ export function AppProviders({
   now = () => new Date(),
   locale = UI_LOCALE,
   platform = detectPlatform(),
+  screen = screenOf(window.screen),
   currentPath = () => window.location.pathname,
   children,
 }: Partial<Environment> & { children: ReactNode }) {
@@ -36,7 +40,14 @@ export function AppProviders({
         defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false } },
       }),
   )
-  const [environment] = useState<Environment>(() => ({ api, now, locale, platform, currentPath }))
+  const [environment] = useState<Environment>(() => ({
+    api,
+    now,
+    locale,
+    platform,
+    screen,
+    currentPath,
+  }))
   return (
     <EnvironmentContext value={environment}>
       <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
@@ -54,6 +65,7 @@ export const useApi = () => useEnvironment().api
 export const useLocale = () => useEnvironment().locale
 export const useToday = () => dayKeyFromDate(useEnvironment().now())
 export const usePlatform = () => useEnvironment().platform
+export const useScreen = () => useEnvironment().screen
 export const useCurrentPath = () => useEnvironment().currentPath
 
 function detectPlatform(): Platform {

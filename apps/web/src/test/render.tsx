@@ -1,5 +1,5 @@
 import { render } from '@testing-library/react'
-import type { Platform } from '@agendina/core'
+import type { Platform, Screen } from '@agendina/core'
 import userEvent from '@testing-library/user-event'
 import { RouterProvider, createMemoryRouter } from 'react-router'
 import { Api } from '../api/client.ts'
@@ -16,7 +16,8 @@ export function renderApp(
     now = new Date('2026-10-26T10:00:00'),
     locale = UI_LOCALE,
     platform = 'mac',
-  }: { now?: Date; locale?: string; platform?: Platform } = {},
+    screen = 'desktop',
+  }: { now?: Date; locale?: string; platform?: Platform; screen?: Screen } = {},
 ) {
   const router = createMemoryRouter(routes, { initialEntries: [path] })
   const user = userEvent.setup()
@@ -26,6 +27,7 @@ export function renderApp(
       now={() => now}
       locale={locale}
       platform={platform}
+      screen={screen}
       currentPath={() => router.state.location.pathname}
     >
       <RouterProvider router={router} />
