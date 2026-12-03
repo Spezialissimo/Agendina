@@ -465,8 +465,8 @@ function Planner({ focus }: { focus: DayKey }) {
 
   const run = useCallback(
     (id: CommandId) => {
-      const go = (day: DayKey) => {
-        focusAfterNavigation(day)
+      const go = (day: DayKey, keepOpenPage = false) => {
+        focusAfterNavigation(day, undefined, { keepOpenPage })
         void navigate(`/day/${day}`)
       }
       switch (id) {
@@ -477,10 +477,10 @@ function Planner({ focus }: { focus: DayKey }) {
           go(addDays(currentDay(), 1))
           break
         case 'focus.previousWeek':
-          go(addDays(currentDay(), -7))
+          go(addDays(currentDay(), -7), true)
           break
         case 'focus.nextWeek':
-          go(addDays(currentDay(), 7))
+          go(addDays(currentDay(), 7), true)
           break
         case 'focus.today':
           go(today)

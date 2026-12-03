@@ -273,6 +273,33 @@ describe('accordions', () => {
   })
 
   it.each([
+    [
+      'next',
+      '{Meta>}{Alt>}{Shift>}[Period]{/Shift}{/Alt}{/Meta}',
+      'Week 45',
+      'Monday, November 2, 2026',
+    ],
+    [
+      'previous',
+      '{Meta>}{Alt>}{Shift>}[Comma]{/Shift}{/Alt}{/Meta}',
+      'Week 43',
+      'Monday, October 19, 2026',
+    ],
+  ])(
+    'keeps the open week when the %s week shortcut is pressed, though it was never focused',
+    async (_, keys, page, closedPage) => {
+      const { user } = await open()
+      tap(bar(WEEK))
+      expect(await screen.findByRole('textbox', { name: WEEK })).toBeInTheDocument()
+
+      await user.keyboard(keys)
+
+      expect(await screen.findByRole('textbox', { name: page })).toBeInTheDocument()
+      expect(screen.queryByRole('textbox', { name: closedPage })).not.toBeInTheDocument()
+    },
+  )
+
+  it.each([
     ['clicked', 'click'],
     ['pressed with the keyboard', 'keyboard'],
   ])('opens the day when Today is %s, even with the week open by a tap', async (_, how) => {

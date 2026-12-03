@@ -201,10 +201,10 @@ behind a » strip that pushes the other pages aside (same design document).
   sizes for the preset; sizes stored for an earlier shape are ignored (`withSizes`). The
   pick-closes-drawer rule and the strip-only drawer fit above stay, for desktop drawers. Focus
   mode (ADR 0013) is off on the phone and absent from its Settings: it faded the strip, and the
-  first tap on a day only ended it. On every screen the week arrows keep the selected page that is
-  open (`keepOpenPage`; amended 2026-12-03, first phone only): a tap never puts the cursor in a
-  page, nor does a reload, so the side the desktop would keep is unknown there. Today, the
-  keyboard shortcuts for the week and picking a day are unchanged. Picking a day opens the day page.
+  first tap on a day only ended it. On every screen the week arrows and the previous/next-week
+  shortcuts keep the selected page that is open (`keepOpenPage`; amended 2026-12-03, first phone
+  only, the shortcuts added later): a tap never puts the cursor in a page, nor does a reload, so
+  the side the desktop would keep is unknown there. Today and picking a day are unchanged. Picking a day opens the day page.
 
 Still to come: more presets (Phase 12).
 
