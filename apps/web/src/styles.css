@@ -2039,8 +2039,9 @@ button.week-grid-row[aria-current] {
   padding: 0.1rem 0;
 }
 
-/* A tap shows no flash of colour: the day picked just takes the selected fill. */
-.planner[data-screen='phone'] {
+/* A tap on the strip shows no flash of colour: the day picked just takes the selected fill. The
+   other buttons keep it, as their only feedback on a press. */
+.planner[data-screen='phone'] .week-strip :is(a, button) {
   -webkit-tap-highlight-color: transparent;
 }
 

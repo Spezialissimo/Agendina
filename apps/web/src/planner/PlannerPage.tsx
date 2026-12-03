@@ -279,14 +279,18 @@ function Planner({ focus }: { focus: DayKey }) {
         keepOpenPage = false,
       }: { moveFocus?: boolean; keepOpenPage?: boolean } = {},
     ) => {
-      if (layout === undefined || weekRule === undefined || active === undefined) return
+      if (layout === undefined || weekRule === undefined) return
       const resolved = resolveLayout(layout, day, weekRule)
       const preferred = side ?? pageFocus.side ?? 'day'
-      const open = readOpenChildren(active.id)
+      const open = keepOpenPage && active !== undefined ? readOpenChildren(active.id) : undefined
       const target =
-        (keepOpenPage
-          ? focusTarget(resolved, preferred, (page) => revealPage(resolved, page, open) === open)
-          : undefined) ?? focusTarget(resolved, preferred)
+        (open === undefined
+          ? undefined
+          : focusTarget(
+              resolved,
+              preferred,
+              (page) => revealPage(resolved, page, open) === open,
+            )) ?? focusTarget(resolved, preferred)
       if (target === undefined) return
       // Opened even by touch, which leaves the cursor where it is.
       reveal(resolved, target)

@@ -188,6 +188,24 @@ describe('the phone', () => {
     )
   })
 
+  it('keeps the day open when Next week changes the week', async () => {
+    const { router } = await open()
+
+    tap(strip().getByRole('button', { name: 'Next week' }))
+
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe('/day/2026-11-02')
+    })
+    expect(
+      await screen.findByRole('textbox', { name: 'Monday, November 2, 2026' }),
+    ).toBeInTheDocument()
+    expect(screen.getAllByRole('textbox')).toHaveLength(1)
+    expect(screen.getByRole('button', { name: 'Week 45' })).toHaveAttribute(
+      'aria-expanded',
+      'false',
+    )
+  })
+
   it('opens the day when a day is picked in the strip with the week open', async () => {
     const { router } = await open()
     tap(screen.getByRole('button', { name: WEEK }))

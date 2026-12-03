@@ -219,6 +219,7 @@ test('marks today with an underline, and taps a day without a coloured flash', a
   await expect(today.locator('.week-day-date')).toHaveCSS('text-decoration-line', 'underline')
 
   const other = strip.locator('.week-day:not([data-today])').first()
+  // The real guard against the flash: a transient highlight cannot be observed after the tap.
   await expect(other).toHaveCSS('-webkit-tap-highlight-color', 'rgba(0, 0, 0, 0)')
   const selectedFill = await page.evaluate<string>(
     `getComputedStyle(document.querySelector('.week-day[aria-current="date"]')).backgroundColor`,
