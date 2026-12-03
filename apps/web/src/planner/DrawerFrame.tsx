@@ -26,6 +26,8 @@ interface Props {
   onToggle: (edge: Edge) => void
   /** Focus or a pointer press landed in the pages outside a drawer that closes then. */
   onClose: (edge: Edge) => void
+  /** Whether the drawers can be resized (a preset's keep the size it ships with). */
+  resizable: boolean
   /** Called with a drawer's new size when the user finishes resizing it. */
   onResizeDrawer: (edge: Edge, size: number) => void
   /** `parent`: how a drawer lies beside the main area (left and right in a row); none for it. */
@@ -46,6 +48,7 @@ export function DrawerFrame({
   openDrawers,
   onToggle,
   onClose,
+  resizable,
   onResizeDrawer,
   renderNode,
 }: Props) {
@@ -135,7 +138,7 @@ export function DrawerFrame({
                 »
               </span>
             </button>
-            {open && (
+            {open && resizable && (
               <DrawerSeparator
                 edge={edge}
                 size={sizeOf(edge)}

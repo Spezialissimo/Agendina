@@ -41,7 +41,8 @@ describe('commands', () => {
         screen: 'phone',
         now: new Date('2026-10-26T09:00:00'),
       })
-      await screen.findByRole('navigation', { name: 'Week' })
+      // Phone journal keeps the week strip in a drawer: the day page shows it is loaded.
+      await screen.findByRole('textbox', { name: 'Wednesday, October 28, 2026' })
 
       await view.user.click(screen.getByRole('button', { name: 'Commands' }))
 
@@ -53,7 +54,8 @@ describe('commands', () => {
         screen: 'phone',
         now: new Date('2026-10-26T09:00:00'),
       })
-      await screen.findByRole('navigation', { name: 'Week' })
+      // Phone journal keeps the week strip in a drawer: the day page shows it is loaded.
+      await screen.findByRole('textbox', { name: 'Wednesday, October 28, 2026' })
       await view.user.click(screen.getByRole('button', { name: 'Commands' }))
 
       await view.user.click(

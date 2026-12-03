@@ -42,7 +42,8 @@ describe('planner', () => {
   describe('pages', () => {
     it('tells the planner which screen it is on', async () => {
       const { unmount } = renderApp(server, '/day/2026-10-26', { screen: 'phone' })
-      await screen.findByRole('textbox', { name: 'Week 44' })
+      // Phone journal shows the day page, with the week closed under it.
+      await screen.findByRole('textbox', { name: 'Monday, October 26, 2026' })
       expect(document.querySelector('.planner')).toHaveAttribute('data-screen', 'phone')
       unmount()
 

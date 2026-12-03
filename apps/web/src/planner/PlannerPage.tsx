@@ -1,13 +1,14 @@
 import { DEFAULT_FOCUS_MODE, type NoteKind } from '@agendina/contract'
 import {
+  DRAWER_EDGES,
   activeLayout,
   treesOf,
   addDays,
-  allLayouts,
   canAddLayout,
   drawerWithPage,
   drawerWithWeekStrip,
   isDayKey,
+  layoutsFor,
   nextLayoutName,
   pageInDirection,
   panelsOf,
@@ -166,8 +167,8 @@ function Planner({ focus }: { focus: DayKey }) {
   const weekRule = settings?.weekRule
   const layouts = settings?.layouts
   const active = useMemo(
-    () => (layouts === undefined ? undefined : activeLayout(layouts, 'desktop')),
-    [layouts],
+    () => (layouts === undefined ? undefined : activeLayout(layouts, screen)),
+    [layouts, screen],
   )
   const layout = active?.layout
   const openChildren = useOpenChildren(active?.id ?? '')
@@ -217,21 +218,25 @@ function Planner({ focus }: { focus: DayKey }) {
     () => ({ open: calendarOpen, setOpen: setCalendarOpen }),
     [calendarOpen],
   )
-  // A preset is edited as a new copy, for which there must be room.
+  // A preset is edited as a new copy, for which there must be room. Layouts are made on the
+  // desktop only: the phone shows its preset.
   const canEditLayout =
-    layouts !== undefined && active !== undefined && (!active.preset || canAddLayout(layouts))
+    screen === 'desktop' &&
+    layouts !== undefined &&
+    active !== undefined &&
+    (!active.preset || canAddLayout(layouts))
   /** Opens the layout editor on layout `id`, or on a new layout made from the one on show. */
   const startLayoutEdit = useCallback(
     (id: string | undefined) => {
-      if (layouts === undefined || active === undefined) return
-      const edited = allLayouts(layouts).find((l) => l.id === id)
+      if (screen !== 'desktop' || layouts === undefined || active === undefined) return
+      const edited = layoutsFor(layouts, 'desktop').find((l) => l.id === id)
       setLayoutDraft({
         editing: id,
         layout: (edited ?? active).layout,
         name: edited !== undefined && !edited.preset ? edited.name : nextLayoutName(layouts),
       })
     },
-    [layouts, active],
+    [screen, layouts, active],
   )
   const editTemplate = useCallback(
     (kind: NoteKind) => {
@@ -399,9 +404,28 @@ function Planner({ focus }: { focus: DayKey }) {
     if (revealed !== open) writeOpenChildren(active.id, revealed)
     openDrawer(drawerWithWeekStrip(resolved))
   }, [active, weekRule, currentDay, openDrawer])
+  const closeDrawerAfterPick = useCallback(
+    (origin: Element) => {
+      const edge = DRAWER_EDGES.find((e) => origin.closest(`[data-drawer="${e}"]`) !== null)
+      const drawer = edge === undefined ? undefined : layout?.drawers[edge]
+      if (edge === undefined || drawer?.closeOnBlur !== true) return
+      // The picked day's page is in the drawer: it stays open to show it.
+      const holdsSelectedPage = panelsOf({ main: drawer.node, drawers: {} }).some(
+        ({ panel }) => panel.type === 'note' && panel.offset === 0,
+      )
+      if (holdsSelectedPage) return
+      slide(
+        () => {
+          closeDrawer(edge)
+        },
+        { edge },
+      )
+    },
+    [layout, closeDrawer],
+  )
   const pageFocusApi = useMemo<PageFocusApi>(
-    () => ({ store: pageFocus, focusAfterNavigation }),
-    [pageFocus, focusAfterNavigation],
+    () => ({ store: pageFocus, focusAfterNavigation, closeDrawerAfterPick }),
+    [pageFocus, focusAfterNavigation, closeDrawerAfterPick],
   )
 
   const signOut = useCallback(async () => {
@@ -597,6 +621,7 @@ function Planner({ focus }: { focus: DayKey }) {
                   openDrawers={openDrawers}
                   onToggle={toggleDrawer}
                   onClose={closeDrawer}
+                  resizable={!active.preset}
                   onResizeDrawer={(edge, size) => {
                     update({
                       ...settings,

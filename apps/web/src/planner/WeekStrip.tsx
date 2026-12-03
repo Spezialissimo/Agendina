@@ -1,6 +1,6 @@
 import { addDays, weekDays, type DayKey, type WeekStripView } from '@agendina/core'
 import { useQuery } from '@tanstack/react-query'
-import { useContext } from 'react'
+import { useContext, useRef } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { useApi, useLocale, useToday } from '../app/AppProviders.tsx'
 import { ChevronLeftIcon, ChevronRightIcon } from '../app/icons.tsx'
@@ -34,11 +34,16 @@ export function WeekStrip({ view, orientation }: Props) {
       return new Set(notes.filter((n) => n.content.trim() !== '').map((n) => n.key))
     },
   })
-  const { focusAfterNavigation } = usePageFocus()
+  const { focusAfterNavigation, closeDrawerAfterPick } = usePageFocus()
+  const strip = useRef<HTMLElement>(null)
+  const picked = () => {
+    if (strip.current !== null) closeDrawerAfterPick(strip.current)
+  }
   /** Picking a day writes in that day. */
   const pick = (day: DayKey) => {
     focusAfterNavigation(day, 'day')
     void navigate(`/day/${day}`)
+    picked()
   }
   /**
    * The week arrows and Today keep the side the user was writing on. Pressed with Enter or Space
@@ -54,6 +59,7 @@ export function WeekStrip({ view, orientation }: Props) {
   return (
     // Clicks here keep the side the user was writing on, for the week arrows.
     <nav
+      ref={strip}
       className="week-strip"
       aria-label="Week"
       data-orientation={orientation}
@@ -92,7 +98,10 @@ export function WeekStrip({ view, orientation }: Props) {
                 data-today={day === today || undefined}
                 onClick={(event) => {
                   const plain = !(event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)
-                  if (event.button === 0 && plain) focusAfterNavigation(day, 'day')
+                  if (event.button === 0 && plain) {
+                    focusAfterNavigation(day, 'day')
+                    picked()
+                  }
                 }}
               >
                 <span className="week-day-name">{weekday}</span>
@@ -119,6 +128,7 @@ export function WeekStrip({ view, orientation }: Props) {
         className="link"
         onClick={(event) => {
           step(event, today)
+          picked()
         }}
       >
         Today

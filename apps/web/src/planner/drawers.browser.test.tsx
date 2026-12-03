@@ -41,6 +41,7 @@ async function show(layout: ResolvedLayout, openDrawers: readonly Edge[]) {
         openDrawers={openDrawers}
         onToggle={() => undefined}
         onClose={() => undefined}
+        resizable
         onResizeDrawer={() => undefined}
         renderNode={(node) => (
           <section className="page" aria-label={node.id} style={{ flex: 1, minWidth: 0 }} />

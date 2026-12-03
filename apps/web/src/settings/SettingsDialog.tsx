@@ -12,7 +12,7 @@ import {
 } from '@agendina/core'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useId, useState, type KeyboardEvent } from 'react'
-import { useApi, useLocale } from '../app/AppProviders.tsx'
+import { useApi, useLocale, useScreen } from '../app/AppProviders.tsx'
 import { AUTH_QUERY, useAuthState } from '../auth/AuthGate.tsx'
 import { format } from '../planner/weeks.ts'
 import { LayoutPreview } from './LayoutPreview.tsx'
@@ -51,6 +51,7 @@ export function SettingsDialog({
   onClose,
 }: Props) {
   const locale = useLocale()
+  const screen = useScreen()
   const titleId = useId()
   const { weekRule, focusMode } = settings
   const setFocusMode = (change: Partial<typeof focusMode>) => {
@@ -167,12 +168,14 @@ export function SettingsDialog({
             </select>
           </label>
         </fieldset>
-        <LayoutSettings
-          settings={settings}
-          onChange={onChange}
-          onEditLayout={onEditLayout}
-          onNewLayout={onNewLayout}
-        />
+        {screen === 'desktop' && (
+          <LayoutSettings
+            settings={settings}
+            onChange={onChange}
+            onEditLayout={onEditLayout}
+            onNewLayout={onNewLayout}
+          />
+        )}
         <fieldset>
           <legend>Templates</legend>
           <p>New pages start from their template.</p>

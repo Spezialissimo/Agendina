@@ -99,6 +99,20 @@ describe('named layouts', () => {
     expect(dialog().queryByRole('button', { name: 'Delete Open planner' })).not.toBeInTheDocument()
   })
 
+  it('never lists Phone journal among the desktop layouts', async () => {
+    // Even when the desktop was somehow told to show it.
+    await api.saveSettings({
+      ...DEFAULT_SETTINGS,
+      layouts: { ...DEFAULT_LAYOUTS, active: { desktop: 'phone-journal', phone: 'phone-journal' } },
+    })
+    const { user } = await start()
+    expect(weekPage()).toBeInTheDocument()
+    await openSettings(user)
+
+    expect(listed()).toEqual(['Open planner'])
+    expect(chosen()).toBe('Open planner')
+  })
+
   describe('editing a preset', () => {
     it('names the copy "Custom layout 1" unless named otherwise', async () => {
       const { user } = await start()

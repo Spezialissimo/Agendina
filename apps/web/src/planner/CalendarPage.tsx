@@ -1,5 +1,5 @@
 import type { CalendarView } from '@agendina/core'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { MonthGrid, monthOf, type Month } from './MonthPicker.tsx'
 import { usePlannerContext } from './PlannerContext.tsx'
@@ -12,7 +12,8 @@ import { usePageFocus } from './pageFocus.ts'
 export function CalendarPage({ view }: { view: CalendarView }) {
   const navigate = useNavigate()
   const { weekRule } = usePlannerContext()
-  const { focusAfterNavigation } = usePageFocus()
+  const { focusAfterNavigation, closeDrawerAfterPick } = usePageFocus()
+  const page = useRef<HTMLElement>(null)
   const [browsed, setBrowsed] = useState<{ from: string; month: Month }>({
     from: view.focus,
     month: monthOf(view.focus),
@@ -21,7 +22,7 @@ export function CalendarPage({ view }: { view: CalendarView }) {
   const month = browsed.from === view.focus ? browsed.month : monthOf(view.focus)
 
   return (
-    <section className="page calendar-page" aria-label="Calendar">
+    <section ref={page} className="page calendar-page" aria-label="Calendar">
       <div className="month-calendar">
         <MonthGrid
           focus={view.focus}
@@ -34,6 +35,7 @@ export function CalendarPage({ view }: { view: CalendarView }) {
             // Picking a day writes in that day, as in the week strip.
             focusAfterNavigation(day, 'day')
             void navigate(`/day/${day}`)
+            if (page.current !== null) closeDrawerAfterPick(page.current)
           }}
         />
       </div>
