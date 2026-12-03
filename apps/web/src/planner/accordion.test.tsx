@@ -272,6 +272,44 @@ describe('accordions', () => {
     ).not.toBeInTheDocument()
   })
 
+  it.each([
+    ['clicked', 'click'],
+    ['pressed with the keyboard', 'keyboard'],
+  ])('opens the day when Today is %s, even with the week open by a tap', async (_, how) => {
+    await api.saveSettings(
+      settingsWithLayout({
+        type: 'split',
+        id: 'planner',
+        direction: 'column',
+        children: [
+          { size: 0.1, node: { type: 'panel', id: 'strip', panel: { type: 'weekStrip' } } },
+          { size: 0.9, node: DAY_THEN_WEEK },
+        ],
+      }),
+    )
+    const { user } = renderApp(server, '/day/2026-11-04', {
+      now: new Date('2026-10-26T09:00:00'),
+    })
+    await screen.findAllByRole('textbox')
+    tap(bar('Week 45'))
+    expect(await screen.findByRole('textbox', { name: 'Week 45' })).toBeInTheDocument()
+    const today = within(screen.getByRole('navigation', { name: 'Week' })).getByRole('button', {
+      name: 'Today',
+    })
+
+    if (how === 'click') {
+      tap(today)
+    } else {
+      act(() => {
+        today.focus()
+      })
+      await user.keyboard('{Enter}')
+    }
+
+    expect(await screen.findByRole('textbox', { name: MONDAY })).toBeInTheDocument()
+    expect(screen.queryByRole('textbox', { name: 'Week 44' })).not.toBeInTheDocument()
+  })
+
   it('⌃⇧J moves into a closed page and opens it', async () => {
     await api.saveSettings(
       settingsWithLayout({

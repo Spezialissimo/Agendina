@@ -74,11 +74,10 @@ closed when a day was picked; on a real phone that was one tap too many. The str
 there, fixed on top as one compact row: the week arrows and the seven days (short weekday and
 date; no written dot, amended again 2026-12-03), today bold with a thin underline under its date,
 apart from the selected day's fill, and no coloured flash on a tap. The arrows keep the page that
-is open, on every screen (the week stays open on the next week); picking a day, Today or "Choose a day…" opens the
-day. Its week label, "Today" and
-the month button are left out on the phone; Today and "Choose a day…" are in the command palette
-(its button in the top bar), and the month pops up below the strip. The rule below stays, for
-desktop drawers. Focus mode is off on the phone, with no section in its Settings (the stored
+is open, on every screen (the week stays open on the next week); picking a day, Today or "Choose
+a day…" opens the day. Its week label, "Today" and the month button are left out on the phone;
+Today and "Choose a day…" are in the command palette (its button in the top bar), and the month
+pops up below the strip. The rule below stays, for desktop drawers. Focus mode is off on the phone, with no section in its Settings (the stored
 setting still drives the desktop): it faded the strip, and the first tap on a day only ended it.
 
 - **New rule (my call): picking a day inside a drawer set to close on blur closes that drawer,**

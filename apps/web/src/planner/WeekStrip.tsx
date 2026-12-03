@@ -53,7 +53,7 @@ export function WeekStrip({ view, orientation }: Props) {
    * (a click without a press count), the page is opened but focus stays on the button, to press
    * it again; unless `closed`, when the button's drawer closed and took it away. The arrows
    * (`arrow`) keep the page that is open, as a tap never puts the cursor in a page to tell the
-   * side; Today opens the day.
+   * side; Today does not keep the open page: it follows the side, else the day.
    */
   const step = (event: { detail: number }, day: DayKey, { closed = false, arrow = false } = {}) => {
     focusAfterNavigation(day, undefined, {
