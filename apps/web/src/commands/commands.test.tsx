@@ -35,6 +35,52 @@ describe('commands', () => {
     return view
   }
 
+  describe('palette button', () => {
+    it('opens the command palette from a button on the phone', async () => {
+      const view = renderApp(server, '/day/2026-10-28', {
+        screen: 'phone',
+        now: new Date('2026-10-26T09:00:00'),
+      })
+      await screen.findByRole('navigation', { name: 'Week' })
+
+      await view.user.click(screen.getByRole('button', { name: 'Commands' }))
+
+      expect(screen.getByRole('dialog', { name: 'Commands' })).toBeInTheDocument()
+    })
+
+    it('closes the palette from a Close button on the phone, which has no Escape key', async () => {
+      const view = renderApp(server, '/day/2026-10-28', {
+        screen: 'phone',
+        now: new Date('2026-10-26T09:00:00'),
+      })
+      await screen.findByRole('navigation', { name: 'Week' })
+      await view.user.click(screen.getByRole('button', { name: 'Commands' }))
+
+      await view.user.click(
+        within(screen.getByRole('dialog', { name: 'Commands' })).getByRole('button', {
+          name: 'Close',
+        }),
+      )
+
+      expect(screen.queryByRole('dialog', { name: 'Commands' })).not.toBeInTheDocument()
+    })
+
+    it('has no Close button on the desktop palette', async () => {
+      const view = await open('/day/2026-10-28')
+      await view.user.keyboard('{Meta>}k{/Meta}')
+
+      const dialog = await screen.findByRole('dialog', { name: 'Commands' })
+
+      expect(within(dialog).queryByRole('button', { name: 'Close' })).not.toBeInTheDocument()
+    })
+
+    it('has no palette button on the desktop', async () => {
+      await open('/day/2026-10-28')
+
+      expect(screen.queryByRole('button', { name: 'Commands' })).not.toBeInTheDocument()
+    })
+  })
+
   // Keys are given by physical code ([Period]), as the app matches KeyboardEvent.code; user-event's
   // default key map has no code for "." and ",".
   describe('keyboard shortcuts', () => {

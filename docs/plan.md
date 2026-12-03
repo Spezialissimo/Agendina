@@ -210,6 +210,10 @@ Acceptance criteria (decided 2026-12-03):
 PRs: 1. docs; 2. fitting the phone; 3. Phone journal; 4. installable app. Real-device checks on
 production after each merge. Right after it: remove focus mode (ADR 0013).
 
+Done (PR #68): docs. Done (branch `feat/phone-fit`): fitting the phone (screen detection, a
+palette button, full-screen Settings, template editor and palette, safe areas, finger-sized
+targets, phone E2E projects on an iPhone and a Pixel). Next: PR 3, Phone journal.
+
 ### Phase 11 — UX overhaul: settings and layout editor
 Settings has grown one section at a time (weeks, focus, layouts, templates, export) in a single
 pop-up, and the layout editor one feature at a time (splits, accordions, drawers, named

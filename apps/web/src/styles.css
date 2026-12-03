@@ -167,6 +167,9 @@ button {
   display: grid;
   grid-template-rows: auto 1fr;
   height: 100%;
+  /* The notch and the home bar; zero on a desktop. */
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom)
+    env(safe-area-inset-left);
 }
 
 .topbar {
@@ -1996,4 +1999,115 @@ button.week-grid-row[aria-current] {
 
 .editor .cm-table-widget .cm-checkbox {
   margin: 0;
+}
+
+/* The phone view: pop-ups are screens of their own, and nothing scrolls sideways. */
+
+/* The strip is 660 px wide on a desktop: here the days take a row of their own. */
+.planner[data-screen='phone'] .week-strip {
+  flex-wrap: wrap;
+  gap: 0.25rem 0.5rem;
+  min-width: 0;
+}
+
+.planner[data-screen='phone'] .week-label {
+  min-width: 7rem;
+}
+
+.planner[data-screen='phone'] .week-days {
+  order: 1;
+  flex-basis: 100%;
+  gap: 0.15rem;
+}
+
+.planner[data-screen='phone'] .week-days > li {
+  flex: 1;
+  min-width: 0;
+}
+
+.planner[data-screen='phone'] .week-day {
+  width: auto;
+}
+
+.planner[data-screen='phone'] .palette-backdrop {
+  padding: 0;
+  align-items: stretch;
+}
+
+.planner[data-screen='phone'] :is(.settings, .template-dialog, .palette) {
+  box-sizing: border-box;
+  width: 100%;
+  height: 100dvh;
+  max-height: 100dvh;
+  border-radius: 0;
+  overflow-y: auto;
+  padding-top: max(1rem, env(safe-area-inset-top));
+  padding-bottom: max(1.25rem, env(safe-area-inset-bottom));
+}
+
+/* A phone in landscape has its notch at the side. */
+.planner[data-screen='phone'] :is(.settings, .template-dialog) {
+  padding-left: max(1.25rem, env(safe-area-inset-left));
+  padding-right: max(1.25rem, env(safe-area-inset-right));
+}
+
+.planner[data-screen='phone'] .palette {
+  display: flex;
+  flex-direction: column;
+  padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom);
+}
+
+.planner[data-screen='phone'] .palette ul {
+  flex: 1;
+  max-height: none;
+  overflow-y: auto;
+}
+
+.planner[data-screen='phone'] .palette :is(input, ul) {
+  padding-left: max(0.35rem, env(safe-area-inset-left));
+  padding-right: max(0.35rem, env(safe-area-inset-right));
+}
+
+.planner[data-screen='phone'] .palette input {
+  padding-left: max(1rem, env(safe-area-inset-left));
+  padding-right: max(1rem, env(safe-area-inset-right));
+}
+
+.palette-close {
+  align-self: flex-end;
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0 1rem;
+  margin-right: env(safe-area-inset-right);
+  background: none;
+  border: 0;
+  color: var(--ink-soft);
+  font: inherit;
+}
+
+/* Finger-sized targets wherever the pointer is coarse. */
+@media (pointer: coarse) {
+  .topbar .icon {
+    width: 44px;
+    height: 44px;
+  }
+
+  .accordion-bar {
+    min-height: 44px;
+  }
+
+  .accordion-row > .accordion-bar {
+    min-width: 44px;
+    min-height: 0;
+  }
+
+  .drawer-button {
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  .week-day {
+    min-width: 44px;
+    min-height: 44px;
+  }
 }

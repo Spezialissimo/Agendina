@@ -28,6 +28,7 @@ describe('dates in the UI', () => {
         api={new Api(server.fetch)}
         now={() => new Date('2026-11-06T10:00:00')}
         platform="mac"
+        screen="desktop"
         currentPath={() => router.state.location.pathname}
       >
         <RouterProvider router={router} />

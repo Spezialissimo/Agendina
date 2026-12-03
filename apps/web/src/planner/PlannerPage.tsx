@@ -30,8 +30,8 @@ import {
 import { useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useMemo, useRef, useState, type ContextType } from 'react'
 import { Navigate, useNavigate, useParams } from 'react-router'
-import { useApi, useToday } from '../app/AppProviders.tsx'
-import { SettingsIcon, SignOutIcon } from '../app/icons.tsx'
+import { useApi, useScreen, useToday } from '../app/AppProviders.tsx'
+import { CommandIcon, SettingsIcon, SignOutIcon } from '../app/icons.tsx'
 import { CommandPalette } from '../commands/CommandPalette.tsx'
 import { COMMANDS, type CommandId } from '../commands/registry.ts'
 import { useShortcuts } from '../commands/useShortcuts.ts'
@@ -132,6 +132,7 @@ export function PlannerPage() {
 
 function Planner({ focus }: { focus: DayKey }) {
   const today = useToday()
+  const screen = useScreen()
   const api = useApi()
   const navigate = useNavigate()
   const queryClient = useQueryClient()
@@ -518,10 +519,23 @@ function Planner({ focus }: { focus: DayKey }) {
 
   return (
     <PageFocusContext value={pageFocusApi}>
-      <div className="planner" data-focus-mode={focusMode || undefined}>
+      <div className="planner" data-screen={screen} data-focus-mode={focusMode || undefined}>
         <header className="topbar">
           <span className="brand">Agendina</span>
           <div className="topbar-actions" hidden={editingLayout}>
+            {screen === 'phone' && (
+              <button
+                type="button"
+                className="icon"
+                aria-label="Commands"
+                title="Commands"
+                onClick={() => {
+                  run('palette.open')
+                }}
+              >
+                <CommandIcon />
+              </button>
+            )}
             <button
               type="button"
               className="icon"

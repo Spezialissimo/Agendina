@@ -40,6 +40,17 @@ describe('planner', () => {
   }
 
   describe('pages', () => {
+    it('tells the planner which screen it is on', async () => {
+      const { unmount } = renderApp(server, '/day/2026-10-26', { screen: 'phone' })
+      await screen.findByRole('textbox', { name: 'Week 44' })
+      expect(document.querySelector('.planner')).toHaveAttribute('data-screen', 'phone')
+      unmount()
+
+      renderApp(server, '/day/2026-10-26')
+      await screen.findByRole('textbox', { name: 'Week 44' })
+      expect(document.querySelector('.planner')).toHaveAttribute('data-screen', 'desktop')
+    })
+
     it('shows the week page and the focused day page with what was written', async () => {
       // Monday 26 October 2026 starts ISO week 44 (26 Oct – 1 Nov).
       await api.saveNote('week', '2026-10-26', '| Squat | [x] |', 0)

@@ -1,6 +1,9 @@
 import { defineConfig, devices } from '@playwright/test'
 
 const API_SPECS = /\.api\.spec\.ts$/
+/** Journeys of the phone view; the desktop browsers skip them. */
+const PHONE_SPECS = /(^|[/.])phone\.spec\.ts$/
+const NOT_DESKTOP = [API_SPECS, PHONE_SPECS]
 
 /**
  * Every project gets its own server process (own port, own in-memory database), so each journey
@@ -9,9 +12,11 @@ const API_SPECS = /\.api\.spec\.ts$/
  */
 const PROJECTS = [
   { name: 'api', port: 4173, use: {}, testMatch: API_SPECS, retries: 0 },
-  { name: 'chromium', port: 4174, use: devices['Desktop Chrome'], testIgnore: API_SPECS },
-  { name: 'firefox', port: 4175, use: devices['Desktop Firefox'], testIgnore: API_SPECS },
-  { name: 'webkit', port: 4176, use: devices['Desktop Safari'], testIgnore: API_SPECS },
+  { name: 'chromium', port: 4174, use: devices['Desktop Chrome'], testIgnore: NOT_DESKTOP },
+  { name: 'firefox', port: 4175, use: devices['Desktop Firefox'], testIgnore: NOT_DESKTOP },
+  { name: 'webkit', port: 4176, use: devices['Desktop Safari'], testIgnore: NOT_DESKTOP },
+  { name: 'iphone', port: 4177, use: devices['iPhone 15'], testMatch: PHONE_SPECS },
+  { name: 'pixel', port: 4178, use: devices['Pixel 7'], testMatch: PHONE_SPECS },
 ]
 
 export default defineConfig({

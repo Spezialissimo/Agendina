@@ -1,6 +1,6 @@
 import { formatBinding, type KeymapEntry } from '@agendina/core'
 import { useId, useState, type KeyboardEvent } from 'react'
-import { usePlatform } from '../app/AppProviders.tsx'
+import { usePlatform, useScreen } from '../app/AppProviders.tsx'
 import { COMMANDS, type CommandId } from './registry.ts'
 
 interface Props {
@@ -14,6 +14,7 @@ interface Props {
 /** ⌘K: find any command by name, see its shortcut, run it. */
 export function CommandPalette({ keymap, isAvailable = () => true, onRun, onClose }: Props) {
   const platform = usePlatform()
+  const phone = useScreen() === 'phone'
   const listId = useId()
   const [query, setQuery] = useState('')
   const [active, setActive] = useState(0)
@@ -57,6 +58,12 @@ export function CommandPalette({ keymap, isAvailable = () => true, onRun, onClos
           event.stopPropagation()
         }}
       >
+        {phone && (
+          // A full-screen palette has no backdrop to tap, and a phone keyboard has no Escape.
+          <button type="button" className="palette-close" onClick={onClose}>
+            Close
+          </button>
+        )}
         <input
           role="combobox"
           aria-expanded="true"
