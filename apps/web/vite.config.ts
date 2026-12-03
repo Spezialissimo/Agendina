@@ -5,9 +5,21 @@ import { VitePWA } from 'vite-plugin-pwa'
 export default defineConfig({
   plugins: [
     react(),
-    // Manifest only for now; the service worker comes with the offline work.
+    // The service worker precaches the app's own files and never touches /api (ADR 0015).
+    // Off switch: add `selfDestroying: true` here and deploy (ADR 0015).
     VitePWA({
-      injectRegister: false,
+      registerType: 'autoUpdate',
+      injectRegister: 'script',
+      workbox: {
+        globPatterns: ['**/*.{js,css,html,svg,png,ico,woff2,webmanifest}'],
+        navigateFallback: '/index.html',
+        navigateFallbackDenylist: [/^\/api\//],
+        cleanupOutdatedCaches: true,
+        importScripts: ['/sw-api-bypass.js'],
+        // autoUpdate sets these only with injectRegister 'auto': a new worker takes over at once.
+        skipWaiting: true,
+        clientsClaim: true,
+      },
       manifest: {
         name: 'Agendina',
         short_name: 'Agendina',

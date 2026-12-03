@@ -2,6 +2,10 @@ import { addDays } from '@agendina/core'
 import { expect, test } from '@playwright/test'
 import { checkbox, dayPage, enter, revealButtons, savedOnServer } from './helpers.ts'
 
+// The lost connection is simulated with page.route, which WebKit does not apply to requests that
+// pass through the service worker; the worker has its own spec (pwa.spec.ts).
+test.use({ serviceWorkers: 'block' })
+
 test('focus mode dims everything but the page you are working in', async ({ page }, testInfo) => {
   // Far from the other journeys' pages, one week later per retry.
   const key = addDays('2026-12-08', 7 * testInfo.retry)
