@@ -96,7 +96,7 @@ Phases are done in this order. Each one is detailed below.
 - **Phase 8 — Several named layouts**
 - **Phase 9 — Week strip panel, accordions and drawers**
 - **Phase 10 — Mobile view and PWA**, then remove focus mode
-- **Phase 11 — Settings page overhaul**
+- **Phase 11 — UX overhaul: settings and layout editor**
 - **Phase 12 — Layout presets**
 - **Phase 13 — Offline sync with client-side merge**
 - **Phase 14 — Shortcut editor UI**
@@ -194,9 +194,11 @@ Acceptance criteria (to be refined before writing tests):
 
 Right after it: remove focus mode (ADR 0013).
 
-### Phase 11 — Settings page overhaul
+### Phase 11 — UX overhaul: settings and layout editor
 Settings has grown one section at a time (weeks, focus, layouts, templates, export) in a single
-pop-up. Rework it as a whole once the mobile view (Phase 10) shows what it needs there.
+pop-up, and the layout editor one feature at a time (splits, accordions, drawers, named
+layouts). Rework both as a whole, and how one leads to the other, once the mobile view
+(Phase 10) shows what each needs there.
 
 Acceptance criteria: to be decided with the user before writing tests.
 
