@@ -179,7 +179,18 @@ behind a » strip that pushes the other pages aside (same design document).
 - The single legacy `layout` setting was dropped with drawers: clients send only `layouts`, and a
   stored `layout` is read only to adopt settings saved before named layouts (ADR 0012).
 
-Still to come: more presets and, with the accordions, one visible panel on mobile (Phase 10).
+- Phone journal (decided 2026-12). Presets are per screen: `PHONE_JOURNAL` is offered on the phone
+  only and Open planner on the desktop only. A screen's active layout falls back to its
+  default when nothing is stored (the phone's default is Phone journal), so `active.phone` is
+  not written: the previous release, still serving during a deploy (ADR 0012), would reject the
+  key. A preset never resizes a drawer by itself; sizes stay what the layout says. The one
+  exception is the fit: an open drawer holding only the week strip is never smaller than its
+  content (`drawerTracks`, `min-content`), so the strip is not cut or covered by the drawer's
+  button on any phone, upright or sideways. Picking a day (strip, month pop-up, calendar, Today)
+  closes a close-on-blur drawer on any screen, unless the drawer holds the selected page; the
+  arrows keep it open and the editor is not focused, so the phone's keyboard stays down.
+
+Still to come: more presets (Phase 12).
 
 ## Consequences
 

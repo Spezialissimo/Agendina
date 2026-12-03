@@ -212,7 +212,10 @@ production after each merge. Right after it: remove focus mode (ADR 0013).
 
 Done (PR #68): docs. Done (branch `feat/phone-fit`): fitting the phone (screen detection, a
 palette button, full-screen Settings, template editor and palette, safe areas, finger-sized
-targets, phone E2E projects on an iPhone and a Pixel). Next: PR 3, Phone journal.
+targets, phone E2E projects on an iPhone and a Pixel). Done (branch `feat/phone-journal`):
+Phone journal (ADR 0005, `PHONE_JOURNAL` in `packages/core/src/layout.ts`: the week strip in a top
+drawer, the day and week in an accordion; picking a day closes the drawer; phone journeys in E2E).
+Next: PR 4, installable app.
 
 ### Phase 11 — UX overhaul: settings and layout editor
 Settings has grown one section at a time (weeks, focus, layouts, templates, export) in a single
