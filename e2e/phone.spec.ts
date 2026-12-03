@@ -232,3 +232,25 @@ test('marks today with an underline, and taps a day without a coloured flash', a
   // Today stays marked while another day is selected.
   await expect(today.locator('.week-day-date')).toHaveCSS('text-decoration-line', 'underline')
 })
+
+test('centres the week strip between the top bar and the page', async ({ page }) => {
+  await expect(page.locator('.week-day').first()).toBeVisible()
+  const edges = await page.evaluate<{
+    bar: number
+    top: number
+    bottom: number
+    below: number
+  }>(`(() => {
+    const rect = (selector) => document.querySelector(selector).getBoundingClientRect()
+    return {
+      bar: rect('.topbar').bottom,
+      top: rect('.week-day').top,
+      bottom: rect('.week-day').bottom,
+      below: rect('.planner [data-page-kind]').top,
+    }
+  })()`)
+  const above = edges.top - edges.bar
+  const under = edges.below - edges.bottom
+  expect(Math.abs(above - under)).toBeLessThanOrEqual(3)
+  expect(under).toBeGreaterThanOrEqual(6)
+})
