@@ -192,13 +192,17 @@ Acceptance criteria (decided 2026-12-03):
 - A phone is a device whose screen's short side is under 600 CSS px, decided once per load from
   the screen, not the window: a phone turned sideways stays a phone, an iPad and a narrowed
   desktop window are desktops.
-- Every phone shows **Phone journal**, a preset for the phone only: a top drawer holding the week
-  strip, and the day and week pages stacked in an accordion (day first), so one page is visible
-  at a time. Tapping the week's title bar opens the week note.
+- Every phone shows **Phone journal**, a preset for the phone only: the week strip fixed on top
+  as one compact row (week arrows and days, today marked apart from the selected day), and the
+  day and week pages stacked in an accordion (day first), so one page is visible at a time.
+  Tapping the week's title bar opens the week note. Today and "Choose a day…" are in the command
+  palette on the phone (amended 2026-12-03 after the device check: the strip was in a top
+  drawer, one tap too many).
 - The phone offers no layout editor, no layout picker and no desktop preset; the desktop never
   lists Phone journal. `active.phone` is not written yet (the previous release would reject it).
 - Picking a day (strip, its month pop-up, the calendar panel, Today) in a drawer set to close on
-  blur closes that drawer, on any screen, unless it holds the selected page; the arrows do not.
+  blur closes that drawer, on any screen (desktop drawers since 2026-12-03, the phone has none),
+  unless it holds the selected page; the arrows do not.
 - Everything else works on the phone: writing, ticking, templates, Settings (without its Layout
   section), the command palette (a button in the top bar), the text size, export. Settings and
   the template editor fill the phone's screen; room for the notch; tap targets for a finger.
@@ -213,8 +217,9 @@ production after each merge. Right after it: remove focus mode (ADR 0013).
 Done (PR #68): docs. Done (branch `feat/phone-fit`): fitting the phone (screen detection, a
 palette button, full-screen Settings, template editor and palette, safe areas, finger-sized
 targets, phone E2E projects on an iPhone and a Pixel). Done (branch `feat/phone-journal`):
-Phone journal (ADR 0005, `PHONE_JOURNAL` in `packages/core/src/layout.ts`: the week strip in a top
-drawer, the day and week in an accordion; picking a day closes the drawer; phone journeys in E2E).
+Phone journal (ADR 0005, `PHONE_JOURNAL` in `packages/core/src/layout.ts`: the week strip fixed on
+top as a compact row, the day and week in an accordion; picking a day closes a desktop drawer;
+phone journeys in E2E).
 Next: PR 4, installable app.
 
 ### Phase 11 — UX overhaul: settings and layout editor

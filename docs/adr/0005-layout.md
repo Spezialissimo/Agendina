@@ -190,6 +190,15 @@ behind a » strip that pushes the other pages aside (same design document).
   not cut or covered by the drawer's button on any phone, upright or sideways. Picking a day (strip, month pop-up, calendar, Today)
   closes a close-on-blur drawer on any screen, unless the drawer holds the selected page; the
   arrows keep it open and the editor is not focused, so the phone's keyboard stays down.
+- Phone journal's strip is fixed (amended 2026-12-03, after trying it on a phone): a drawer was
+  one tap too many before every change of day. `PHONE_JOURNAL` has no drawers; a column split
+  `phone-journal` holds the strip (share `MIN_STRIP_SIZE`, as tall as its content) above the
+  accordion `phone-pages`. On the phone the strip is one row of the week arrows and the days,
+  today ringed apart from the selected day; its week label, Today and the month button are left
+  out (decided by the screen in `WeekStrip`), Today and "Choose a day…" being in the command
+  palette, whose month pops up below the strip. The phone shows no splitter, so it never stores
+  sizes for the preset; sizes stored for an earlier shape are ignored (`withSizes`). The
+  pick-closes-drawer rule and the strip-only drawer fit above stay, for desktop drawers.
 
 Still to come: more presets (Phase 12).
 
