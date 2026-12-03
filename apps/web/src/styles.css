@@ -109,6 +109,8 @@ button {
   place-items: center;
   min-height: 100%;
   padding: 1.5rem;
+  /* No flash of the browser's colour on a tap, as in the planner on a phone. */
+  -webkit-tap-highlight-color: transparent;
 }
 
 .auth-card {
@@ -204,9 +206,12 @@ button {
   border-radius: 6px;
 }
 
-.icon:hover {
-  background: var(--chip);
-  color: var(--ink);
+/* Only where there is a pointer to hover: a touch screen keeps :hover on the last button tapped. */
+@media (hover: hover) {
+  .icon:hover {
+    background: var(--chip);
+    color: var(--ink);
+  }
 }
 
 .icon svg {
@@ -625,14 +630,18 @@ button.week-grid-row[aria-current] {
   overflow: clip;
 }
 
-::view-transition-old(*.phone-page),
 ::view-transition-old(*.phone-bar),
 ::view-transition-new(*.phone-bar) {
   animation-duration: 120ms;
 }
 
+/* The closing page is gone before the opening one shows, so their texts do not overlap. */
+::view-transition-old(*.phone-page) {
+  animation-duration: 80ms;
+}
+
 ::view-transition-new(*.phone-page) {
-  animation: phone-page-in 200ms cubic-bezier(0.2, 0, 0, 1) both;
+  animation: phone-page-in 180ms cubic-bezier(0.2, 0, 0, 1) 40ms both;
 }
 
 ::view-transition-new(*.phone-page.first) {
@@ -672,7 +681,12 @@ button.week-grid-row[aria-current] {
   object-position: left bottom;
 }
 
-.accordion-bar:hover,
+@media (hover: hover) {
+  .accordion-bar:hover {
+    color: var(--ink);
+  }
+}
+
 .accordion-bar:focus-visible {
   color: var(--ink);
 }

@@ -238,6 +238,26 @@ test('marks today with an underline, and taps without a coloured flash', async (
   await expect(today.locator('.week-day-date')).toHaveCSS('text-decoration-line', 'underline')
 })
 
+test('leaves a tapped arrow unfilled: no hover stays behind on a touch screen', async ({
+  page,
+}) => {
+  const next = page
+    .getByRole('navigation', { name: 'Week' })
+    .getByRole('button', { name: 'Next week' })
+  await next.tap()
+
+  await expect(page).toHaveURL(new RegExp(`/day/${addDays(localToday(), 7)}$`))
+  await expect(next).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+})
+
+test('shows no coloured flash on the sign-in screen either', async ({ page }) => {
+  await page.getByRole('button', { name: 'Sign out' }).tap()
+
+  const signIn = page.getByRole('button', { name: 'Sign in' })
+  await expect(signIn).toBeVisible()
+  await expect(signIn).toHaveCSS('-webkit-tap-highlight-color', 'rgba(0, 0, 0, 0)')
+})
+
 test('centres the week strip between the top bar and the page', async ({ page }) => {
   await expect(page.locator('.week-day').first()).toBeVisible()
   const edges = await page.evaluate<{

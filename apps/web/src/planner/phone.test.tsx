@@ -184,6 +184,15 @@ describe('the phone', () => {
     expect(page?.style.viewTransitionName).not.toBe('')
     expect(page?.style.viewTransitionName).not.toBe(barName)
     expect(page?.style.viewTransitionClass).toMatch(/\bphone-page\b/)
+    // The week, below the day, comes up from below; the day, the first page, comes down.
+    expect(page?.style.viewTransitionClass).toBe('phone-page')
+
+    tap(screen.getByRole('button', { name: MONDAY }))
+
+    const day = (await screen.findByRole('textbox', { name: MONDAY })).closest<HTMLElement>(
+      '.accordion-child',
+    )
+    expect(day?.style.viewTransitionClass).toBe('phone-page first')
   })
 
   it.each([
