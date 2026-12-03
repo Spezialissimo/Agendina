@@ -51,6 +51,17 @@ describe('serving the web app', () => {
     expect(await res.text()).toContain('<div id="root">')
   })
 
+  it('serves the web app manifest as a manifest', async () => {
+    const webDir = makeWebDir()
+    writeFileSync(join(webDir, 'manifest.webmanifest'), '{"name":"Agendina"}')
+    const app = createApp({ version: '1.2.3', db, webDir })
+
+    const res = await app.request('/manifest.webmanifest')
+
+    expect(res.status).toBe(200)
+    expect(res.headers.get('content-type')).toBe('application/manifest+json')
+  })
+
   it('never serves files outside the web directory', async () => {
     const webDir = makeWebDir()
     writeFileSync(join(webDir, '..', 'agendina-secret.txt'), 'secret')
