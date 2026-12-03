@@ -185,16 +185,30 @@ Done (branch `feat/week-strip-panel`, ADR 0005): the week strip panel. Done (bra
 `feat/drawers`, ADR 0005): drawers. Next: Phase 10.
 
 ### Phase 10 — Mobile view and PWA
-Acceptance criteria (to be refined before writing tests):
-- Journal-scroll style: tapping the week header opens the week note, the current day is
-  selectable in a footer (the week strip panel, Phase 9).
-- Only one panel visible at a time.
-- Ideally a layout (Phases 7–9), not a special case: the phone shows its own active layout
-  (Phase 8), never the desktop one.
-- The phone shows neither the desktop presets nor the layout editor.
-- Installable, works as a standalone app (PWA).
+Designed in `docs/superpowers/specs/2026-12-03-mobile-view-and-pwa-design.md`; implementation plan
+in `docs/superpowers/plans/2026-12-03-mobile-view-and-pwa.md`.
 
-Right after it: remove focus mode (ADR 0013).
+Acceptance criteria (decided 2026-12-03):
+- A phone is a device whose screen's short side is under 600 CSS px, decided once per load from
+  the screen, not the window: a phone turned sideways stays a phone, an iPad and a narrowed
+  desktop window are desktops.
+- Every phone shows **Phone journal**, a preset for the phone only: a top drawer holding the week
+  strip, and the day and week pages stacked in an accordion (day first), so one page is visible
+  at a time. Tapping the week's title bar opens the week note.
+- The phone offers no layout editor, no layout picker and no desktop preset; the desktop never
+  lists Phone journal. `active.phone` is not written yet (the previous release would reject it).
+- Picking a day (strip, its month pop-up, the calendar panel, Today) in a drawer set to close on
+  blur closes that drawer, on any screen, unless it holds the selected page; the arrows do not.
+- Everything else works on the phone: writing, ticking, templates, Settings (without its Layout
+  section), the command palette (a button in the top bar), the text size, export. Settings and
+  the template editor fill the phone's screen; room for the notch; tap targets for a finger.
+- Installable on every screen (PWA). Without a connection it opens to an offline screen and
+  loads by itself once the connection is back. Only the app's own files are cached, never `/api`.
+  Updates take over on the next open, never reloading an open page. The service worker has an
+  off switch.
+
+PRs: 1. docs; 2. fitting the phone; 3. Phone journal; 4. installable app. Real-device checks on
+production after each merge. Right after it: remove focus mode (ADR 0013).
 
 ### Phase 11 — UX overhaul: settings and layout editor
 Settings has grown one section at a time (weeks, focus, layouts, templates, export) in a single
