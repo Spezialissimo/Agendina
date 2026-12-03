@@ -32,7 +32,7 @@ export function AuthGate() {
     }
   }, [offline, refetch])
 
-  if (auth.data === undefined && !auth.isError) return <p className="splash">Agendina</p>
+  if (auth.isPending) return <p className="splash">Agendina</p>
   if (offline) {
     return (
       <main className="auth">

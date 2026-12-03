@@ -158,6 +158,16 @@ describe('writing on a page', () => {
   })
 
   it('keeps the page and what was typed when the connection drops after it opened', async () => {
+    const fetch = server.fetch
+    let failedSessionChecks = 0
+    server.fetch = async (input, init) => {
+      try {
+        return await fetch(input, init)
+      } catch (error) {
+        if (input.includes('/api/auth/state')) failedSessionChecks++
+        throw error
+      }
+    }
     renderApp(server, '/day/2026-10-26')
     const textbox = await editor(TODAY)
 
@@ -168,8 +178,9 @@ describe('writing on a page', () => {
       window.dispatchEvent(new Event('offline'))
       window.dispatchEvent(new Event('online'))
     })
-    // Let the failed session check settle: a 200 ms wait is far more than the in-process refetch.
-    await new Promise((resolve) => setTimeout(resolve, 200))
+    await waitFor(() => {
+      expect(failedSessionChecks).toBe(1)
+    })
 
     expect(screen.queryByText(/You're offline/)).not.toBeInTheDocument()
     expect(screen.getByRole('textbox', { name: TODAY })).toBe(textbox)
