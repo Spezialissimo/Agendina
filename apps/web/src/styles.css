@@ -710,36 +710,75 @@ button.week-grid-row[aria-current] {
   min-height: 0;
 }
 
+/* A drawer's button is a hairline along its edge, like the edge of a sheet, so it does not draw
+   the eye; hovered or focused, its whole width is tinted and the » shows. */
 .drawer-button {
   display: flex;
   flex: none;
+  position: relative;
   align-items: center;
   justify-content: center;
-  width: 1.25rem;
+  width: 0.875rem;
   padding: 0;
   border: none;
   border-radius: 4px;
-  background: var(--chip);
+  background: transparent;
   color: var(--ink-soft);
   font: inherit;
   cursor: pointer;
+  transition: background 0.15s;
+}
+
+.drawer-button::before {
+  content: '';
+  position: absolute;
+  inset: 0 calc(50% - 0.5px);
+  background: var(--rule);
+  transition: background 0.15s;
 }
 
 .drawer[data-drawer='top'] > .drawer-button,
 .drawer[data-drawer='bottom'] > .drawer-button {
   width: auto;
-  height: 1.25rem;
+  height: 0.875rem;
+}
+
+.drawer[data-drawer='top'] > .drawer-button::before,
+.drawer[data-drawer='bottom'] > .drawer-button::before {
+  inset: calc(50% - 0.5px) 0;
 }
 
 .drawer-button:hover,
 .drawer-button:focus-visible {
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
   color: var(--ink);
+}
+
+.drawer-button:hover::before,
+.drawer-button:focus-visible::before {
+  background: transparent;
+}
+
+/* Without hover (touch screens) the line is a little stronger, so the drawer can be found. */
+@media (hover: none) {
+  .drawer-button::before {
+    background: var(--ink-soft);
+    opacity: 0.4;
+  }
 }
 
 /* » points inwards on a closed drawer, outwards on an open one. */
 .drawer-glyph {
+  position: relative;
   display: inline-block;
   line-height: 1;
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+
+.drawer-button:hover .drawer-glyph,
+.drawer-button:focus-visible .drawer-glyph {
+  opacity: 1;
 }
 
 .drawer[data-drawer='left'][data-open] .drawer-glyph,
