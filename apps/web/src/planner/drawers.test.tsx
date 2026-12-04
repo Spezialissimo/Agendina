@@ -1,5 +1,5 @@
 import { activeLayout, type Layout, type LayoutNode } from '@agendina/core'
-import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { act, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { Api } from '../api/client.ts'
 import { placeCursor, typeInto } from '../test/editor.ts'
@@ -63,15 +63,6 @@ describe('drawers', () => {
   }
   const openButton = () => screen.getByRole('button', { name: 'Open left drawer' })
   const closeButton = () => screen.getByRole('button', { name: 'Close left drawer' })
-  /**
-   * Clicks like a person: the mouse moves first. That ends focus mode, whose first click would
-   * only reveal the buttons it hid (see focusMode.test.tsx).
-   */
-  const click = async (user: ReturnType<typeof renderApp>['user'], element: Element) => {
-    fireEvent.mouseMove(document, { clientX: 0, clientY: 100 })
-    fireEvent.mouseMove(document, { clientX: 50, clientY: 100 })
-    await user.click(element)
-  }
   const expectFocusIn = async (name: string) => {
     const found = await screen.findByRole('textbox', { name })
     await waitFor(() => {
@@ -166,7 +157,7 @@ describe('drawers', () => {
     expect(screen.getByRole('textbox', { name: TUESDAY })).toBeInTheDocument()
     expect(closeButton()).toHaveAttribute('aria-expanded', 'true')
 
-    await click(user, closeButton())
+    await user.click(closeButton())
 
     expect(screen.queryByRole('textbox', { name: TUESDAY })).not.toBeInTheDocument()
   })
@@ -209,7 +200,7 @@ describe('drawers', () => {
       })
     const topButton = () => screen.getByRole('button', { name: /top drawer$/ })
     const openTop = async (user: ReturnType<typeof renderApp>['user']) => {
-      await click(user, screen.getByRole('button', { name: 'Open top drawer' }))
+      await user.click(screen.getByRole('button', { name: 'Open top drawer' }))
       await waitFor(() => {
         expect(topButton()).toHaveAttribute('aria-expanded', 'true')
       })
@@ -416,7 +407,7 @@ describe('drawers', () => {
     await user.click(openButton())
     typeInto(await screen.findByRole('textbox', { name: TUESDAY }), 'Buy bread')
 
-    await click(user, closeButton())
+    await user.click(closeButton())
 
     // Guards that text typed just before the drawer's page goes away still reaches the server.
     await waitFor(async () => {

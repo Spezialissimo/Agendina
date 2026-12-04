@@ -214,6 +214,20 @@ Acceptance criteria (decided 2026-12-03):
 PRs: 1. docs; 2. fitting the phone; 3. Phone journal; 4. installable app. Real-device checks on
 production after each merge. Right after it: remove focus mode (ADR 0013).
 
+Removing focus mode, acceptance criteria (decided 2026-12-04; it was less useful than expected,
+and the app stays small):
+- Nothing dims, hides or fades while writing, on any screen: the buttons and the mouse pointer
+  stay as they are, and a click or tap right after typing acts at once.
+- Settings has no Focus section, on any screen.
+- `focusMode` leaves the settings contract. Stored settings that still hold it load as before,
+  without it, and a client that still sends it (an open tab of the previous release) is accepted:
+  the key is dropped, not stored. The previous release, reading settings without it, falls back
+  to its default, so it keeps working while production migrates (ADR 0012). Nothing to clean up
+  a release later: settings are one JSON value, and the next save leaves the key out.
+- What the focus mode tests also covered stays covered: a save without a connection shows the
+  offline status (E2E), and a tap on a checkbox ticks it once without focusing the editor (E2E,
+  touch).
+
 Done (PR #68): docs. Done (branch `feat/phone-fit`): fitting the phone (screen detection, a
 palette button, full-screen Settings, template editor and palette, safe areas, finger-sized
 targets, phone E2E projects on an iPhone and a Pixel). Done (branch `feat/phone-journal`):
@@ -222,7 +236,7 @@ top as a compact row, the day and week in an accordion; picking a day closes a d
 phone journeys in E2E).
 Done (branch `feat/pwa`, ADR 0015): installable app (manifest and icons, a service worker that
 caches only the app's own files with an off switch, the offline screen), pending the user's
-try-out on their phone. Next: remove focus mode (ADR 0013).
+try-out on their phone. Done (branch `feat/remove-focus-mode`): focus mode removed (ADR 0013).
 
 ### Phase 11 — UX overhaul: settings and layout editor
 Settings has grown one section at a time (weeks, focus, layouts, templates, export) in a single

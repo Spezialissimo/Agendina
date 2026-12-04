@@ -1,6 +1,6 @@
 import { addDays } from '@agendina/core'
 import { expect, test } from '@playwright/test'
-import { dayPage, enter, revealButtons, savedOnServer } from './helpers.ts'
+import { dayPage, enter, savedOnServer } from './helpers.ts'
 
 test('focus follows navigation', async ({ page }, testInfo) => {
   // ISO week 2 of 2027 (11–17 January), away from the other journeys; one week later per retry.
@@ -51,8 +51,7 @@ test('focus follows navigation', async ({ page }, testInfo) => {
     await savedOnServer(page, `week/${monday}`, 'Plan ahead.')
   })
 
-  await test.step('a day clicked in the week strip continues where you left off', async () => {
-    await revealButtons(page)
+  await test.step('right after typing, a day clicked in the week strip continues where you left off', async () => {
     const strip = page.getByRole('navigation', { name: 'Week' })
     await strip
       .getByRole('link', { name: new RegExp(`^Fri ${String(Number(friday.slice(8)))}`) })

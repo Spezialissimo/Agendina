@@ -25,15 +25,6 @@ const Binding = z.string().transform((value, ctx) => {
   }
 })
 
-/** Focus mode (ADR 0013): whether it is on, and how long the mouse must rest before it starts. */
-const FocusModeSettings = z.object({
-  enabled: z.boolean(),
-  idleMs: z.number().int().min(500).max(60_000),
-})
-type FocusModeSettings = z.infer<typeof FocusModeSettings>
-
-export const DEFAULT_FOCUS_MODE: FocusModeSettings = { enabled: true, idleMs: 1500 }
-
 const LayoutId = z.string().min(1).max(50)
 
 const Sizes = z.record(LayoutId, z.array(z.number().positive()).min(1))
@@ -77,8 +68,7 @@ export const SettingsUpdate = z.object({
     .record(z.string().max(100), z.array(Binding).max(5))
     .refine((keymap) => Object.keys(keymap).length <= 200, 'Too many commands'),
   layouts: Layouts,
-  // A default, so settings stored before focus mode existed stay valid.
-  focusMode: FocusModeSettings.default(DEFAULT_FOCUS_MODE),
+  // Focus mode is gone (ADR 0013): a stored or sent `focusMode` is dropped, like any unknown key.
 })
 export type SettingsUpdate = z.infer<typeof SettingsUpdate>
 
@@ -110,7 +100,6 @@ export const DEFAULT_SETTINGS: UserSettings = {
   weekRule: ISO_WEEK,
   keymap: {},
   layouts: DEFAULT_LAYOUTS,
-  focusMode: DEFAULT_FOCUS_MODE,
 }
 
 export const SettingsResponse = z.object({ settings: UserSettings })

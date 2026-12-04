@@ -68,8 +68,6 @@ describe.each(testDatabases())('settings on $kind', ({ create }) => {
       weekRule: US_WEEK,
       keymap: { 'focus.nextDay': ['Mod+Shift+ArrowRight', 'Mod+KeyJ'], 'palette.open': [] },
       layouts: DEFAULT_LAYOUTS,
-      // Left out of the request: the default.
-      focusMode: DEFAULT_SETTINGS.focusMode,
     })
   })
 
@@ -130,10 +128,7 @@ describe.each(testDatabases())('settings on $kind', ({ create }) => {
     ],
     ['a missing field', { weekRule: US_WEEK, keymap: {} }],
     // As the release before named layouts sent them.
-    [
-      'a single layout without named layouts',
-      { weekRule: US_WEEK, keymap: {}, layout, focusMode: DEFAULT_SETTINGS.focusMode },
-    ],
+    ['a single layout without named layouts', { weekRule: US_WEEK, keymap: {}, layout }],
   ])('rejects %s and keeps the previous settings', async (_, body) => {
     const res = await putSettings(body)
 
@@ -142,24 +137,39 @@ describe.each(testDatabases())('settings on $kind', ({ create }) => {
     expect(await getSettings()).toEqual(DEFAULT_SETTINGS)
   })
 
-  it('saves focus mode settings', async () => {
-    const focusMode = { enabled: false, idleMs: 5000 }
-    await putSettings({ ...DEFAULT_SETTINGS, focusMode })
+  // Focus mode was removed: the previous release still sends and stores it (ADR 0012).
+  it('accepts settings that still hold focus mode, without storing it', async () => {
+    const res = await putSettings({
+      ...DEFAULT_SETTINGS,
+      weekRule: US_WEEK,
+      focusMode: { enabled: false, idleMs: 5000 },
+    })
 
-    expect((await getSettings()).focusMode).toEqual(focusMode)
+    expect(res.status).toBe(200)
+    const [row] = await t.handle.db.selectFrom('user_settings').select('value').execute()
+    expect(JSON.parse(row?.value ?? '{}')).not.toHaveProperty('focusMode')
+    expect(await getSettings()).toEqual({ ...DEFAULT_SETTINGS, weekRule: US_WEEK })
   })
 
-  it('turns focus mode on after 1.5 seconds by default', () => {
-    expect(DEFAULT_SETTINGS.focusMode).toEqual({ enabled: true, idleMs: 1500 })
+  it('loads stored settings that still hold focus mode, without it', async () => {
+    await putSettings({ ...DEFAULT_SETTINGS, weekRule: US_WEEK })
+    await t.handle.db
+      .updateTable('user_settings')
+      .set({
+        value: JSON.stringify({
+          ...DEFAULT_SETTINGS,
+          weekRule: US_WEEK,
+          focusMode: { enabled: false, idleMs: 5000 },
+        }),
+      })
+      .execute()
+
+    const settings = await getSettings()
+    expect(settings).toEqual({ ...DEFAULT_SETTINGS, weekRule: US_WEEK })
+    expect(settings).not.toHaveProperty('focusMode')
   })
 
-  it.each([0, 499, 60_001, 1.5])('rejects a resting time of %s ms', async (idleMs) => {
-    const res = await putSettings({ ...DEFAULT_SETTINGS, focusMode: { enabled: true, idleMs } })
-
-    expect(res.status).toBe(400)
-  })
-
-  it('keeps settings saved before focus mode existed, with its defaults', async () => {
+  it('keeps settings saved before named layouts existed', async () => {
     await putSettings({ ...DEFAULT_SETTINGS, weekRule: US_WEEK })
     const older = { weekRule: US_WEEK, keymap: {}, layout: OPEN_PLANNER.main }
     await t.handle.db
@@ -280,7 +290,7 @@ describe.each(testDatabases())('settings on $kind', ({ create }) => {
           value: JSON.stringify({
             weekRule: US_WEEK,
             keymap,
-            focusMode: DEFAULT_SETTINGS.focusMode,
+            focusMode: { enabled: true, idleMs: 1500 },
             layout,
             layouts: {
               custom: [{ id: 'custom-3', name: 'Stacked', layout: accordion }],

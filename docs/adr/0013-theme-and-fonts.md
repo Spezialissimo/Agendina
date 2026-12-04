@@ -1,6 +1,6 @@
 # 0013 — Crisp monochrome theme, bundled fonts, focus mode
 
-Date: 2026-10-29 · Status: Accepted
+Date: 2026-10-29 · Status: Accepted; focus mode superseded 2026-12-04 (removed, see below)
 
 ## Context
 
@@ -27,7 +27,7 @@ Layout stays as in ADR 0005; this is about the theme only.
   third-party requests** (checked by an e2e test).
 - **Icon buttons** for the top bar actions: small inline SVGs, no icon library. Each keeps its
   accessible name and has a matching tooltip.
-- **Focus mode:** a key pressed in a page's editor (any key, arrows included), keyboard focus
+- **Focus mode (superseded 2026-12-04, see the end):** a key pressed in a page's editor (any key, arrows included), keyboard focus
   moving into a page, or a mouse that has
   rested for 1.5 seconds (a user setting, as is turning focus mode off) while the cursor blinks in a page, dims and desaturates everything but that
   page and hides every button and the mouse pointer; a real mouse movement, a pointer
@@ -49,3 +49,12 @@ Layout stays as in ADR 0005; this is about the theme only.
 - Focus mode is a document-level listener on the planner. CSS keys off
   `.planner[data-focus-mode]` and finds the page you work in with `:focus-within`, so pages need no
   knowledge of it.
+
+## Focus mode removed (2026-12-04)
+
+Focus mode is gone, on every screen (it had already been off on the phone since Phase 10). In
+daily use it was not as useful as expected, and it cost its weight: a document-level listener,
+a first click that only brought the buttons back, test helpers that moved the mouse before every
+click, and a setting. Agendina stays small. The theme, fonts and icon buttons above stand.
+`focusMode` left the settings contract; stored settings that still hold it stay valid, the key is
+dropped (`docs/plan.md`, Phase 10).

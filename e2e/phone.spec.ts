@@ -92,9 +92,6 @@ test('writes in the day, ticks the week, and changes day from the strip', async 
   await page.keyboard.type('Phone note')
   await savedOnServer(page, `day/${today}`, /Phone note/)
 
-  // While typing, focus mode hides the buttons and the first tap only brings them back (it is
-  // swallowed); a tap on the page header does that without pressing anything.
-  await page.locator('.page-header').first().tap()
   await page.getByRole('button', { name: /^Week \d/ }).tap()
   const weekPage = page.locator('[data-page-kind="week"]')
   const week = weekPage.getByRole('textbox')
