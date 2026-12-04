@@ -270,7 +270,10 @@ describe('the phone', () => {
     await open()
 
     const tuesday = await strip().findByRole('link', { name: 'Tue 27, written' })
-    expect(tuesday.querySelector('.written-dot')).toBeNull()
+    expect(Array.from(tuesday.children).map((c) => c.className)).toEqual([
+      'week-day-name',
+      'week-day-date',
+    ])
   })
 
   it('has no focus mode in Settings', async () => {
