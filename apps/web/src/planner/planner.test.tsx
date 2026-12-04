@@ -198,7 +198,10 @@ describe('planner', () => {
       const strip = await screen.findByRole('navigation', { name: 'Week' })
       const wednesday = await within(strip).findByRole('link', { name: 'Wed 21, written' })
 
-      expect(wednesday.querySelector('.written-dot')).toBeNull()
+      expect(Array.from(wednesday.children).map((c) => c.className)).toEqual([
+        'week-day-name',
+        'week-day-date',
+      ])
     })
 
     it('opens a day of the week', async () => {
