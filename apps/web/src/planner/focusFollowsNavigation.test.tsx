@@ -203,9 +203,6 @@ describe('focus follows navigation', () => {
       const { user } = await open('/day/2026-10-28')
       placeCursor(await editor('Week 44'), 0)
 
-      // The mouse moves first, which ends focus mode (see 'by mouse').
-      fireEvent.mouseMove(document, { clientX: 0, clientY: 100 })
-      fireEvent.mouseMove(document, { clientX: 50, clientY: 100 })
       await user.click(screen.getByRole('button', { name: 'Settings' }))
       await user.click(screen.getByRole('radio', { name: 'Custom layout 1' }))
       await user.click(screen.getByRole('button', { name: 'Close' }))
@@ -315,15 +312,6 @@ describe('focus follows navigation', () => {
 
   describe('by mouse', () => {
     const strip = () => screen.getByRole('navigation', { name: 'Week' })
-    /**
-     * Clicks like a person: the mouse moves first. That ends focus mode, whose first click would
-     * only reveal the buttons it hid (see focusMode.test.tsx).
-     */
-    const click = async (user: ReturnType<typeof renderApp>['user'], element: Element) => {
-      fireEvent.mouseMove(document, { clientX: 0, clientY: 100 })
-      fireEvent.mouseMove(document, { clientX: 50, clientY: 100 })
-      await user.click(element)
-    }
 
     it('a day clicked in the week strip, at its remembered position', async () => {
       await api.saveNote('day', '2026-10-29', 'Call mum', 0)
@@ -332,7 +320,7 @@ describe('focus follows navigation', () => {
       await user.keyboard(NEXT_DAY)
       await expectFocusIn('Friday, October 30, 2026')
 
-      await click(user, within(strip()).getByRole('link', { name: /^Thu 29/ }))
+      await user.click(within(strip()).getByRole('link', { name: /^Thu 29/ }))
 
       const thursday = await expectFocusIn('Thursday, October 29, 2026')
       expect(selectionOf(thursday)).toEqual(at(2))
@@ -342,7 +330,7 @@ describe('focus follows navigation', () => {
       const { user } = await open('/day/2026-10-28')
       placeCursor(await editor('Week 44'), 0)
 
-      await click(user, within(strip()).getByRole('link', { name: /^Thu 29/ }))
+      await user.click(within(strip()).getByRole('link', { name: /^Thu 29/ }))
 
       await expectFocusIn('Thursday, October 29, 2026')
     })
@@ -352,11 +340,10 @@ describe('focus follows navigation', () => {
       const { user } = await open('/day/2026-10-28')
       await editor('Wednesday, October 28, 2026')
 
-      await click(user, within(strip()).getByRole('button', { name: 'Choose a day' }))
+      await user.click(within(strip()).getByRole('button', { name: 'Choose a day' }))
       const calendar = screen.getByRole('dialog', { name: 'October 2026' })
-      await click(user, within(calendar).getByRole('button', { name: 'Next month' }))
-      await click(
-        user,
+      await user.click(within(calendar).getByRole('button', { name: 'Next month' }))
+      await user.click(
         within(screen.getByRole('dialog', { name: 'November 2026' })).getByRole('button', {
           name: 'November 3, 2026',
         }),
@@ -370,7 +357,7 @@ describe('focus follows navigation', () => {
       const { user } = await open('/day/2026-10-28')
       await editor('Wednesday, October 28, 2026')
 
-      await click(user, within(strip()).getByRole('button', { name: 'Previous week' }))
+      await user.click(within(strip()).getByRole('button', { name: 'Previous week' }))
 
       await expectFocusIn('Wednesday, October 21, 2026')
     })
@@ -380,9 +367,9 @@ describe('focus follows navigation', () => {
       const { user } = await open('/day/2026-10-28')
       placeCursor(await editor('Week 44'), 4)
 
-      await click(user, within(strip()).getByRole('button', { name: 'Next week' }))
+      await user.click(within(strip()).getByRole('button', { name: 'Next week' }))
       await expectFocusIn('Week 45')
-      await click(user, within(strip()).getByRole('button', { name: 'Previous week' }))
+      await user.click(within(strip()).getByRole('button', { name: 'Previous week' }))
 
       const week = await expectFocusIn('Week 44')
       expect(selectionOf(week)).toEqual(at(4))
@@ -392,7 +379,7 @@ describe('focus follows navigation', () => {
       const { user } = await open('/day/2026-10-28')
       placeCursor(await editor('Wednesday, October 28, 2026'), 0)
 
-      await click(user, within(strip()).getByRole('button', { name: 'Next week' }))
+      await user.click(within(strip()).getByRole('button', { name: 'Next week' }))
 
       await expectFocusIn('Wednesday, November 4, 2026')
     })
@@ -414,7 +401,7 @@ describe('focus follows navigation', () => {
       const { user } = await open('/day/2026-10-28', through)
       await editor('Wednesday, October 28, 2026')
 
-      await click(user, within(strip()).getByRole('link', { name: /^Thu 29/ }))
+      await user.click(within(strip()).getByRole('link', { name: /^Thu 29/ }))
       await user.keyboard('{Meta>}{k}{/Meta}')
       release()
 

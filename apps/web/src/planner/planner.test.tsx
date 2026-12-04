@@ -162,6 +162,17 @@ describe('planner', () => {
         expect(button.querySelector('svg')).not.toBeNull()
       }
     })
+
+    it('acts on the first click right after writing, with the mouse still', async () => {
+      const { user } = renderApp(server, '/day/2026-10-26')
+      const day = await screen.findByRole('textbox', { name: 'Monday, October 26, 2026' })
+      await user.click(day)
+      await user.keyboard('Morning pages')
+
+      await user.click(screen.getByRole('button', { name: 'Settings' }))
+
+      expect(screen.getByRole('dialog', { name: 'Settings' })).toBeInTheDocument()
+    })
   })
 
   describe('week strip', () => {

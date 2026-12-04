@@ -138,15 +138,14 @@ describe('the phone', () => {
     })
   })
 
-  it('changes day with one tap after writing: focus mode is off on the phone', async () => {
-    const { router, container } = await open()
+  it('changes day with one tap after writing', async () => {
+    const { router } = await open()
     const day = screen.getByRole('textbox', { name: MONDAY })
     tap(day)
     placeCursor(day, 0)
     typeInto(day, 'Phone note')
     fireEvent.keyDown(day, { key: 'a' })
 
-    expect(container.querySelector('.planner')).not.toHaveAttribute('data-focus-mode')
     tap(strip().getByRole('link', { name: /^Tue 27/ }))
     expect(await screen.findByRole('textbox', { name: TUESDAY })).toBeInTheDocument()
     expect(router.state.location.pathname).toBe('/day/2026-10-27')

@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises'
 import { expect, test, type Page } from '@playwright/test'
 import { SettingsResponse } from '@agendina/contract'
-import { enter, enterAs, revealButtons } from './helpers.ts'
+import { enter, enterAs } from './helpers.ts'
 
 // One browser is enough to check the worker; the others share its build, except where engines
 // differ. Chromium routes /api past the worker, so elsewhere the export depends on the navigation
@@ -117,7 +117,6 @@ test(SAVE_ON_CLOSE, async ({ page }, testInfo) => {
   const run = `${String(testInfo.retry)}-${String(testInfo.repeatEachIndex)}`
   await enterControlled(page, `pwa-close-${run}@example.com`)
 
-  await revealButtons(page)
   await page.getByRole('button', { name: 'Settings' }).click()
   const settings = page.getByRole('dialog', { name: 'Settings' })
   await settings.getByRole('combobox', { name: 'Weeks start on' }).selectOption('Sunday')

@@ -1,6 +1,6 @@
 import { activeLayout, type Layouts } from '@agendina/core'
 import { expect, test } from '@playwright/test'
-import { enterAs, revealButtons, savedOnServer } from './helpers.ts'
+import { enterAs, savedOnServer } from './helpers.ts'
 
 test('layout: edited on the pages, kept after a reload', async ({ page }, testInfo) => {
   // Its own account per run (retries, --repeat-each): the layout is an account-wide setting.
@@ -17,7 +17,6 @@ test('layout: edited on the pages, kept after a reload', async ({ page }, testIn
   const panel = (name: string) => page.getByRole('group', { name: `${name} panel` })
   /** Open planner is duplicated to be edited; from then on its copy is on show. */
   const editLayout = async (button = 'Edit Custom layout 1') => {
-    await revealButtons(page)
     await page.getByRole('button', { name: 'Settings' }).click()
     await page.getByRole('button', { name: button }).click()
     await expect(editor).toBeVisible()
@@ -144,7 +143,6 @@ test('layout: edited on the pages, kept after a reload', async ({ page }, testIn
     const calendar = page.getByRole('region', { name: 'Calendar' })
     const settings = page.getByRole('dialog', { name: 'Settings' })
     const choose = async (name: string) => {
-      await revealButtons(page)
       await page.getByRole('button', { name: 'Settings' }).click()
       // A corner of the layout's miniature, away from its Edit and Delete buttons.
       await settings
@@ -188,7 +186,6 @@ test('layout: pages in an accordion, the open one kept after a reload', async ({
   const weekBar = page.getByRole('button', { name: /^Week \d+$/, expanded: false })
 
   await test.step('the pages become an accordion: one is open, the other is a bar', async () => {
-    await revealButtons(page)
     await page.getByRole('button', { name: 'Settings' }).click()
     await page.getByRole('button', { name: 'Duplicate and edit Open planner' }).click()
     await expect(page.getByRole('region', { name: 'Layout' })).toBeVisible()
@@ -240,7 +237,6 @@ test('layout: the bar of a page in a side-by-side accordion is as tall as the pa
     `accordion-row-${String(testInfo.retry)}-${String(testInfo.repeatEachIndex)}@example.com`,
   )
   await page.goto('/day/2027-04-06')
-  await revealButtons(page)
   await page.getByRole('button', { name: 'Settings' }).click()
   await page.getByRole('button', { name: 'Duplicate and edit Open planner' }).click()
   await page
@@ -272,7 +268,6 @@ test('layout: a drawer slides in, closes when focus leaves it, and is closed aft
   const closeDrawer = page.getByRole('button', { name: 'Close left drawer' })
 
   await test.step('a left drawer is added in the editor, showing the day after', async () => {
-    await revealButtons(page)
     await page.getByRole('button', { name: 'Settings' }).click()
     await page.getByRole('button', { name: 'Duplicate and edit Open planner' }).click()
     await expect(page.getByRole('region', { name: 'Layout' })).toBeVisible()

@@ -1307,65 +1307,6 @@ button.week-grid-row[aria-current] {
   font-size: calc(0.875rem * var(--text-scale));
 }
 
-/* Focus mode (ADR 0013): while the user works in a page with the keyboard, everything else fades
-   and its buttons hide. Problems (alerts, offline, conflicts) stay fully visible. Pop-ups (the
-   template editor, Settings) pause it. */
-
-.topbar,
-.week-strip,
-.page,
-.save-status,
-.topbar button,
-.week-strip button,
-.page button {
-  transition:
-    opacity 0.5s,
-    filter 0.5s;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .topbar,
-  .week-strip,
-  .page,
-  .save-status,
-  .topbar button,
-  .week-strip button,
-  .page button {
-    transition: none;
-  }
-}
-
-.planner[data-focus-mode] .topbar,
-.planner[data-focus-mode] .week-strip,
-.planner[data-focus-mode]
-  .page:not(:focus-within):not(
-    :has(
-      [role='alert'],
-      .conflict,
-      .save-status[data-status='offline'],
-      .save-status[data-status='conflict']
-    )
-  ) {
-  opacity: 0.35;
-  filter: grayscale(1);
-}
-
-.planner[data-focus-mode] :is(.topbar, .week-strip, .page) button:not(.conflict button) {
-  opacity: 0;
-  pointer-events: none;
-}
-
-/* The mouse pointer hides too. !important: the editor and buttons set their own cursors, and
-   CodeMirror's injected styles come after this sheet. */
-.planner[data-focus-mode],
-.planner[data-focus-mode] * {
-  cursor: none !important;
-}
-
-.planner[data-focus-mode] .save-status:not([data-status='offline'], [data-status='conflict']) {
-  opacity: 0;
-}
-
 /* Command palette */
 
 .palette-backdrop {

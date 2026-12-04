@@ -236,7 +236,7 @@ top as a compact row, the day and week in an accordion; picking a day closes a d
 phone journeys in E2E).
 Done (branch `feat/pwa`, ADR 0015): installable app (manifest and icons, a service worker that
 caches only the app's own files with an off switch, the offline screen), pending the user's
-try-out on their phone. Next: remove focus mode (ADR 0013).
+try-out on their phone. Done (branch `feat/remove-focus-mode`): focus mode removed (ADR 0013).
 
 ### Phase 11 — UX overhaul: settings and layout editor
 Settings has grown one section at a time (weeks, focus, layouts, templates, export) in a single

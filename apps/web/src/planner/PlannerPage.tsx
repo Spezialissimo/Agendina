@@ -1,4 +1,4 @@
-import { DEFAULT_FOCUS_MODE, type NoteKind } from '@agendina/contract'
+import { type NoteKind } from '@agendina/contract'
 import {
   DRAWER_EDGES,
   activeLayout,
@@ -44,7 +44,6 @@ import { DrawerFrame } from './DrawerFrame.tsx'
 import { LayoutEditor } from './LayoutEditor.tsx'
 import { LayoutView } from './LayoutView.tsx'
 import { TemplateDialog } from '../templates/TemplateDialog.tsx'
-import { useFocusMode } from './useFocusMode.ts'
 import { MonthPopupContext, PlannerContext } from './PlannerContext.tsx'
 import { PageFocus, PageFocusContext, focusTarget, type PageFocusApi } from './pageFocus.ts'
 import { useCurrentDay } from './useCurrentDay.ts'
@@ -556,13 +555,10 @@ function Planner({ focus }: { focus: DayKey }) {
 
   const busy = paletteOpen || settingsOpen || editingLayout || templateEdit !== undefined
   useShortcuts(keymap, run, !busy)
-  const { enabled: focusModeOn, idleMs } = settings?.focusMode ?? DEFAULT_FOCUS_MODE
-  // Off on the phone: the fixed week strip would fade, and its first tap would only end it.
-  const focusMode = useFocusMode(focusModeOn && !busy && screen !== 'phone', focus, idleMs)
 
   return (
     <PageFocusContext value={pageFocusApi}>
-      <div className="planner" data-screen={screen} data-focus-mode={focusMode || undefined}>
+      <div className="planner" data-screen={screen}>
         <header className="topbar">
           <span className="brand">Agendina</span>
           <div className="topbar-actions" hidden={editingLayout}>
