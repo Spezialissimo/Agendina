@@ -191,7 +191,7 @@ describe('planner', () => {
       ).toBeInTheDocument()
     })
 
-    it('marks no written day with a dot, but still says it is written', async () => {
+    it('shows no dot under a written day, but still says it is written', async () => {
       await api.saveNote('day', '2026-10-21', 'written', 0)
       renderApp(server, '/day/2026-10-23', { now: new Date('2026-10-26T09:00:00') })
 
