@@ -304,7 +304,6 @@ button {
 }
 
 .week-day {
-  position: relative;
   display: grid;
   justify-items: center;
   width: 2.75rem;
@@ -336,15 +335,6 @@ button {
 
 .week-day-date {
   font-weight: 600;
-}
-
-.written-dot {
-  position: absolute;
-  bottom: 3px;
-  width: 4px;
-  height: 4px;
-  border-radius: 50%;
-  background: var(--accent);
 }
 
 /* Month calendar */

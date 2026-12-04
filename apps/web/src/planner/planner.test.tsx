@@ -191,6 +191,16 @@ describe('planner', () => {
       ).toBeInTheDocument()
     })
 
+    it('marks no written day with a dot, but still says it is written', async () => {
+      await api.saveNote('day', '2026-10-21', 'written', 0)
+      renderApp(server, '/day/2026-10-23', { now: new Date('2026-10-26T09:00:00') })
+
+      const strip = await screen.findByRole('navigation', { name: 'Week' })
+      const wednesday = await within(strip).findByRole('link', { name: 'Wed 21, written' })
+
+      expect(wednesday.querySelector('.written-dot')).toBeNull()
+    })
+
     it('opens a day of the week', async () => {
       const { user, router } = renderApp(server, '/day/2026-10-26')
 

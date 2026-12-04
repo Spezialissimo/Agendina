@@ -23,8 +23,8 @@ The first layout sketch ([`docs/first-mockup.png`](first-mockup.png)) is superse
 - **Editor**: CodeMirror 6 live preview (markdown rendered inline; raw syntax only on the cursor
   line). Built in steps: inline rendering → clickable checkboxes (lists + table cells) → table
   widget + Tab navigation + add row/column → slash menu.
-- **Default layout = "Open planner" (A)**: week strip on top (‹ Week 43 › · Mo–Su with content
-  dots, click to open a day, hover to peek, 📅 month popover); left page = week note, right page =
+- **Default layout = "Open planner" (A)**: week strip on top (‹ Week 43 › · Mo–Su (no content
+  dots, user decision 2026-12-04), click to open a day, hover to peek, 📅 month popover); left page = week note, right page =
   focused day note; both editable; draggable splitter, sizes remembered. Layouts are a JSON tree
   of row/column splits with panels relative to the focus `(date, granularity)`, so other presets
   (weekly spread, original mockup) and a user layout editor come later without rework.

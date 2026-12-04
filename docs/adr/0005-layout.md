@@ -11,7 +11,7 @@ widest content.
 
 ## Decision
 
-Default layout "Open planner": a week strip on top (‹ week › and Mo–Su with content dots; click
+Default layout "Open planner": a week strip on top (‹ week › and Mo–Su, no content dots; click
 to open a day, hover to peek; a month popover), the week page on the left, the focused day on the
 right, both editable, with a draggable splitter whose size is remembered.
 
@@ -195,7 +195,8 @@ behind a » strip that pushes the other pages aside (same design document).
   `phone-journal` holds the strip (share `MIN_STRIP_SIZE`, as tall as its content) above the
   accordion `phone-pages`. On the phone the strip is one row of the week arrows and the days,
   today bold and thinly underlined apart from the selected day's fill, with no written dot (both
-  amended 2026-12-03); its week label, Today and the month button are left
+  amended 2026-12-03; no screen has the dot any more, amended 2026-12-04, user decision: the
+  accessible name still says "written"); its week label, Today and the month button are left
   out (decided by the screen in `WeekStrip`), Today and "Choose a day…" being in the command
   palette, whose month pops up below the strip. The phone shows no splitter, so it never stores
   sizes for the preset; sizes stored for an earlier shape are ignored (`withSizes`). The
