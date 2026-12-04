@@ -157,6 +157,44 @@ describe('writing on a page', () => {
     })
   })
 
+  it('keeps the page and what was typed when the connection drops after it opened', async () => {
+    const fetch = server.fetch
+    let failedSessionChecks = 0
+    server.fetch = async (input, init) => {
+      try {
+        return await fetch(input, init)
+      } catch (error) {
+        if (input.includes('/api/auth/state')) failedSessionChecks++
+        throw error
+      }
+    }
+    renderApp(server, '/day/2026-10-26')
+    const textbox = await editor(TODAY)
+
+    server.setOffline(true)
+    typeInto(textbox, 'written on a flaky connection')
+    // The browser reports the connection back while the server still cannot be reached.
+    act(() => {
+      window.dispatchEvent(new Event('offline'))
+      window.dispatchEvent(new Event('online'))
+    })
+    await waitFor(() => {
+      expect(failedSessionChecks).toBe(1)
+    })
+
+    expect(screen.queryByText(/You're offline/)).not.toBeInTheDocument()
+    expect(screen.getByRole('textbox', { name: TODAY })).toBe(textbox)
+    expect(editorText(textbox)).toBe('written on a flaky connection')
+
+    server.setOffline(false)
+    act(() => {
+      window.dispatchEvent(new Event('online'))
+    })
+    await waitFor(async () => {
+      expect(await stored('day', '2026-10-26')).toBe('written on a flaky connection')
+    })
+  })
+
   it('shows what another device wrote when you come back to the window', async () => {
     await api.saveNote('day', '2026-10-26', 'from the laptop', 0)
     renderApp(server, '/day/2026-10-26')
