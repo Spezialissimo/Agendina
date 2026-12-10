@@ -29,7 +29,7 @@ import {
   type ResolvedNode,
 } from '@agendina/core'
 import { useQueryClient } from '@tanstack/react-query'
-import { useCallback, useEffect, useMemo, useRef, useState, type ContextType } from 'react'
+import { useCallback, useEffect, useMemo, useState, type ContextType } from 'react'
 import { Navigate, useNavigate, useParams } from 'react-router'
 import { useApi, useScreen, useToday } from '../app/AppProviders.tsx'
 import { CommandIcon, SettingsIcon, SignOutIcon } from '../app/icons.tsx'
@@ -50,6 +50,12 @@ import { useCurrentDay } from './useCurrentDay.ts'
 import { useLiveUpdates } from './useLiveUpdates.ts'
 import { useSettings } from './useSettings.ts'
 import { readOpenChildren, useOpenChildren, writeOpenChildren } from './openChildren.ts'
+import {
+  forgetOpenDrawers,
+  readOpenDrawers,
+  useOpenDrawers,
+  writeOpenDrawers,
+} from './openDrawers.ts'
 import { slide } from './slide.ts'
 import { nextTextSize, readTextSize, writeTextSize, type PageKind } from './textSize.ts'
 
@@ -115,13 +121,21 @@ function firstNotePage(layout: ResolvedNode): NoteView | undefined {
   return undefined
 }
 
-/** The drawers open in layout `layout`. */
-interface OpenEdges {
-  layout: string | undefined
-  edges: readonly Edge[]
+/** The edge a "Toggle … drawer" command acts on; undefined for any other command. */
+function drawerEdgeOf(id: CommandId): Edge | undefined {
+  switch (id) {
+    case 'drawer.toggleTop':
+      return 'top'
+    case 'drawer.toggleLeft':
+      return 'left'
+    case 'drawer.toggleRight':
+      return 'right'
+    case 'drawer.toggleBottom':
+      return 'bottom'
+    default:
+      return undefined
+  }
 }
-
-const NONE_OPEN: OpenEdges = { layout: undefined, edges: [] }
 
 export function PlannerPage() {
   const { day } = useParams()
@@ -171,43 +185,39 @@ function Planner({ focus }: { focus: DayKey }) {
   )
   const layout = active?.layout
   const openChildren = useOpenChildren(active?.id ?? '')
-  // The drawers on show: in memory only, so every drawer starts closed. They belong to the layout
-  // they were opened in: another layout starts with its drawers closed. Edges without a drawer in
-  // the active layout are ignored. Also kept in a ref, which handlers read at call time: a key
-  // pressed again before React renders must see the drawer the first press opened.
+  // The drawers on show stay as the user left them, per layout and on this device only (ADR 0005).
+  // Edges without a drawer in the active layout are ignored. Handlers read them at call time: a
+  // key pressed again before React renders must see the drawer the first press opened.
   const activeId = active?.id
-  const [openEdges, setOpenEdges] = useState<OpenEdges>(NONE_OPEN)
-  const openEdgesNow = useRef<OpenEdges>(NONE_OPEN)
-  const setOpenEdgesNow = useCallback(
-    (edges: readonly Edge[]) => {
-      const next = { layout: activeId, edges }
-      openEdgesNow.current = next
-      setOpenEdges(next)
-    },
-    [activeId],
+  const drawerState = useOpenDrawers(activeId ?? '')
+  const openDrawers = useMemo(
+    () => drawerState.open.filter((edge) => layout?.drawers[edge] !== undefined),
+    [drawerState, layout],
   )
   /** The edges open in the active layout, at call time. */
-  const openEdgesOf = useCallback(
-    (open: OpenEdges) => (open.layout === activeId ? open.edges : []),
+  const openEdgesNow = useCallback(
+    () => (activeId === undefined ? [] : readOpenDrawers(activeId).open),
     [activeId],
   )
-  const openDrawers = useMemo(
-    () => openEdgesOf(openEdges).filter((edge) => layout?.drawers[edge] !== undefined),
-    [openEdgesOf, openEdges, layout],
+  const setOpenEdges = useCallback(
+    (edges: readonly Edge[]) => {
+      if (activeId !== undefined) writeOpenDrawers(activeId, edges)
+    },
+    [activeId],
   )
   const openDrawer = useCallback(
     (edge: Edge | undefined) => {
-      const open = openEdgesOf(openEdgesNow.current)
-      if (edge !== undefined && !open.includes(edge)) setOpenEdgesNow([...open, edge])
+      const open = openEdgesNow()
+      if (edge !== undefined && !open.includes(edge)) setOpenEdges([...open, edge])
     },
-    [openEdgesOf, setOpenEdgesNow],
+    [openEdgesNow, setOpenEdges],
   )
   const closeDrawer = useCallback(
     (edge: Edge) => {
-      const open = openEdgesOf(openEdgesNow.current)
-      if (open.includes(edge)) setOpenEdgesNow(open.filter((e) => e !== edge))
+      const open = openEdgesNow()
+      if (open.includes(edge)) setOpenEdges(open.filter((e) => e !== edge))
     },
-    [openEdgesOf, setOpenEdgesNow],
+    [openEdgesNow, setOpenEdges],
   )
   const hasWeekStrip =
     layout !== undefined && panelsOf(layout).some(({ panel }) => panel.type === 'weekStrip')
@@ -318,16 +328,14 @@ function Planner({ focus }: { focus: DayKey }) {
                 { kind, key },
                 direction,
                 readOpenChildren(active.id),
-                openEdgesOf(openEdgesNow.current).filter(
-                  (edge) => resolved.drawers[edge] !== undefined,
-                ),
+                openEdgesNow().filter((edge) => resolved.drawers[edge] !== undefined),
               )
             : undefined
       if (target === undefined) return
       reveal(resolved, target)
       pageFocus.request(target.kind, target.key, day)
     },
-    [pageFocus, weekRule, currentDay, active, reveal, openEdgesOf],
+    [pageFocus, weekRule, currentDay, active, reveal, openEdgesNow],
   )
   /**
    * Opens a closed child from its bar. The bar goes away with its focus, so the cursor goes into
@@ -371,7 +379,7 @@ function Planner({ focus }: { focus: DayKey }) {
    */
   const toggleDrawer = useCallback(
     (edge: Edge) => {
-      if (openEdgesOf(openEdgesNow.current).includes(edge)) {
+      if (openEdgesNow().includes(edge)) {
         slide(
           () => {
             closeDrawer(edge)
@@ -405,7 +413,58 @@ function Planner({ focus }: { focus: DayKey }) {
         },
       })
     },
-    [layout, weekRule, pageFocus, currentDay, openDrawer, closeDrawer, openEdgesOf],
+    [layout, weekRule, pageFocus, currentDay, openDrawer, closeDrawer, openEdgesNow],
+  )
+  /**
+   * Shows the drawers on `edges` and hides the others, from a shortcut: the cursor stays where it
+   * is, unless it was in a drawer that closes, when it goes to the selected page of the main area.
+   */
+  const showDrawers = useCallback(
+    (edges: readonly Edge[]) => {
+      if (layout === undefined || weekRule === undefined) return
+      const closing = openEdgesNow().filter((edge) => !edges.includes(edge))
+      const focused = document.activeElement
+      const lostFocus = closing.some(
+        (edge) => focused?.closest(`[data-drawer="${edge}"] > .drawer-pages`) != null,
+      )
+      const [sliding, ...others] = [
+        ...closing,
+        ...edges.filter((edge) => !openEdgesNow().includes(edge)),
+      ]
+      slide(
+        () => {
+          setOpenEdges(edges)
+        },
+        // The main area is marked for one drawer's slide only (slide.ts).
+        sliding !== undefined && others.length === 0 ? { edge: sliding } : {},
+      )
+      if (!lostFocus || !pageFocus.mayMoveFocus()) return
+      const day = currentDay()
+      const main = resolveLayout(layout, day, weekRule).main
+      const target =
+        focusTarget({ main, drawers: {} }, pageFocus.side ?? 'day') ?? firstNotePage(main)
+      if (target !== undefined) pageFocus.request(target.kind, target.key, day)
+    },
+    [layout, weekRule, pageFocus, currentDay, openEdgesNow, setOpenEdges],
+  )
+  /** ⌘\: closes every drawer if one is open, else reopens those open last, or all of them. */
+  const toggleAllDrawers = useCallback(() => {
+    if (layout === undefined || activeId === undefined) return
+    const edges = DRAWER_EDGES.filter((edge) => layout.drawers[edge] !== undefined)
+    if (openEdgesNow().some((edge) => edges.includes(edge))) {
+      showDrawers([])
+      return
+    }
+    const last = readOpenDrawers(activeId).last.filter((edge) => edges.includes(edge))
+    showDrawers(last.length > 0 ? last : edges)
+  }, [layout, activeId, openEdgesNow, showDrawers])
+  const toggleOneDrawer = useCallback(
+    (edge: Edge | undefined) => {
+      if (edge === undefined || layout?.drawers[edge] === undefined) return
+      const open = openEdgesNow()
+      showDrawers(open.includes(edge) ? open.filter((e) => e !== edge) : [...open, edge])
+    },
+    [layout, openEdgesNow, showDrawers],
   )
   /**
    * Opens the accordion children around the week strip, read and written at call time, and the
@@ -419,30 +478,9 @@ function Planner({ focus }: { focus: DayKey }) {
     if (revealed !== open) writeOpenChildren(active.id, revealed)
     openDrawer(drawerWithWeekStrip(resolved))
   }, [active, weekRule, currentDay, openDrawer])
-  const closeDrawerAfterPick = useCallback(
-    (origin: Element) => {
-      const edge = DRAWER_EDGES.find((e) => origin.closest(`[data-drawer="${e}"]`) !== null)
-      // From the render, not at call time: closeOnBlur and panel offsets do not depend on the day.
-      const drawer = edge === undefined ? undefined : layout?.drawers[edge]
-      if (edge === undefined || drawer?.closeOnBlur !== true) return false
-      // The picked day's page is in the drawer: it stays open to show it.
-      const holdsSelectedPage = panelsOf({ main: drawer.node, drawers: {} }).some(
-        ({ panel }) => panel.type === 'note' && panel.offset === 0,
-      )
-      if (holdsSelectedPage) return false
-      slide(
-        () => {
-          closeDrawer(edge)
-        },
-        { edge },
-      )
-      return true
-    },
-    [layout, closeDrawer],
-  )
   const pageFocusApi = useMemo<PageFocusApi>(
-    () => ({ store: pageFocus, focusAfterNavigation, closeDrawerAfterPick }),
-    [pageFocus, focusAfterNavigation, closeDrawerAfterPick],
+    () => ({ store: pageFocus, focusAfterNavigation }),
+    [pageFocus, focusAfterNavigation],
   )
 
   const signOut = useCallback(async () => {
@@ -503,6 +541,15 @@ function Planner({ focus }: { focus: DayKey }) {
         case 'page.moveRight':
           moveToPage('right')
           break
+        case 'drawer.toggleAll':
+          toggleAllDrawers()
+          break
+        case 'drawer.toggleTop':
+        case 'drawer.toggleLeft':
+        case 'drawer.toggleRight':
+        case 'drawer.toggleBottom':
+          toggleOneDrawer(drawerEdgeOf(id))
+          break
         case 'palette.open':
           setPaletteOpen(true)
           break
@@ -550,6 +597,8 @@ function Planner({ focus }: { focus: DayKey }) {
       startLayoutEdit,
       hasWeekStrip,
       revealStrip,
+      toggleAllDrawers,
+      toggleOneDrawer,
     ],
   )
 
@@ -623,7 +672,7 @@ function Planner({ focus }: { focus: DayKey }) {
                 })
                 if (layouts !== settings.layouts) update({ ...settings, layouts })
                 // The saved layout may have other drawers on the same edges: all start closed.
-                setOpenEdgesNow([])
+                if (layoutDraft.editing !== undefined) forgetOpenDrawers(layoutDraft.editing)
                 setLayoutDraft(undefined)
               }}
             />
@@ -635,7 +684,6 @@ function Planner({ focus }: { focus: DayKey }) {
                   layout={resolveLayout(active.layout, focus, settings.weekRule)}
                   openDrawers={openDrawers}
                   onToggle={toggleDrawer}
-                  onClose={closeDrawer}
                   resizable={!active.preset}
                   onResizeDrawer={(edge, size) => {
                     update({
@@ -698,9 +746,13 @@ function Planner({ focus }: { focus: DayKey }) {
         {paletteOpen && (
           <CommandPalette
             keymap={keymap}
-            isAvailable={(id) =>
-              id === 'layout.edit' ? canEditLayout : id !== 'calendar.open' || hasWeekStrip
-            }
+            isAvailable={(id) => {
+              if (id === 'layout.edit') return canEditLayout
+              if (id === 'calendar.open') return hasWeekStrip
+              if (id === 'drawer.toggleAll') return Object.keys(layout?.drawers ?? {}).length > 0
+              const edge = drawerEdgeOf(id)
+              return edge === undefined || layout?.drawers[edge] !== undefined
+            }}
             onRun={run}
             onClose={() => {
               setPaletteOpen(false)

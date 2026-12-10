@@ -1,3 +1,4 @@
+import type { UserSettings } from '@agendina/contract'
 import { activeLayout, type Layout, type LayoutNode } from '@agendina/core'
 import { act, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -106,31 +107,6 @@ describe('drawers', () => {
     await expectFocusIn(TUESDAY)
   })
 
-  it('closes a drawer when focus moves to a page outside it', async () => {
-    const { user } = await open()
-    await user.click(openButton())
-    await expectFocusIn(TUESDAY)
-
-    placeCursor(screen.getByRole('textbox', { name: MONDAY }), 0)
-
-    await waitFor(() => {
-      expect(screen.queryByRole('textbox', { name: TUESDAY })).not.toBeInTheDocument()
-    })
-    expect(openButton()).toHaveAttribute('aria-expanded', 'false')
-  })
-
-  it('closes a drawer when a pointer presses a page outside it', async () => {
-    const { user } = await open()
-    await user.click(openButton())
-    await expectFocusIn(TUESDAY)
-
-    await user.click(await screen.findByRole('textbox', { name: WEEK }))
-
-    await waitFor(() => {
-      expect(screen.queryByRole('textbox', { name: TUESDAY })).not.toBeInTheDocument()
-    })
-  })
-
   it('keeps a drawer open when focus moves to the top bar', async () => {
     const { user } = await open()
     await user.click(openButton())
@@ -144,8 +120,8 @@ describe('drawers', () => {
     expect(screen.getByRole('textbox', { name: TUESDAY })).toBeInTheDocument()
   })
 
-  it('keeps a drawer set to stay open when focus leaves it', async () => {
-    await api.saveSettings(settingsWithLayout(withLeftDrawer(undefined, false)))
+  it('stays open when focus or a pointer press moves to a page outside it', async () => {
+    // The drawer is stored with `closeOnBlur: true`, as the previous release wrote it: ignored.
     const { user } = await open()
     await user.click(openButton())
     await expectFocusIn(TUESDAY)
@@ -193,10 +169,10 @@ describe('drawers', () => {
     const strip: LayoutNode = { type: 'panel', id: 'strip', panel: { type: 'weekStrip' } }
     const calendar: LayoutNode = { type: 'panel', id: 'calendar', panel: { type: 'calendar' } }
     /** The day page, with `drawer` on top. */
-    const withTopDrawer = (drawer: LayoutNode, closeOnBlur = true) =>
+    const withTopDrawer = (drawer: LayoutNode) =>
       settingsWithLayout({
         main: note('today', 'day', 0),
-        drawers: { top: { node: drawer, size: 0.3, closeOnBlur } },
+        drawers: { top: { node: drawer, size: 0.3, closeOnBlur: true } },
       })
     const topButton = () => screen.getByRole('button', { name: /top drawer$/ })
     const openTop = async (user: ReturnType<typeof renderApp>['user']) => {
@@ -206,10 +182,9 @@ describe('drawers', () => {
       })
     }
     const weekStrip = () => within(screen.getByRole('navigation', { name: 'Week' }))
-    const expectClosed = async () => {
-      await waitFor(() => {
-        expect(topButton()).toHaveAttribute('aria-expanded', 'false')
-      })
+    const expectStillOpen = async () => {
+      await rest()
+      expect(topButton()).toHaveAttribute('aria-expanded', 'true')
     }
 
     it.each([
@@ -239,7 +214,7 @@ describe('drawers', () => {
         },
         '/day/2026-10-29',
       ],
-    ])('closes a close-on-blur drawer when %s is picked in it', async (_, pick, path) => {
+    ])('keeps a drawer open when %s is picked in it', async (_, pick, path) => {
       await api.saveSettings(withTopDrawer(strip))
       const { user, router } = await open()
       await openTop(user)
@@ -249,10 +224,10 @@ describe('drawers', () => {
       await waitFor(() => {
         expect(router.state.location.pathname).toBe(path)
       })
-      await expectClosed()
+      await expectStillOpen()
     })
 
-    it('closes a close-on-blur drawer when a day is picked in its calendar panel', async () => {
+    it('keeps a drawer open when a day is picked in its calendar panel', async () => {
       await api.saveSettings(withTopDrawer(calendar))
       const { user, router } = await open()
       await openTop(user)
@@ -263,10 +238,10 @@ describe('drawers', () => {
       await waitFor(() => {
         expect(router.state.location.pathname).toBe('/day/2026-10-29')
       })
-      await expectClosed()
+      await expectStillOpen()
     })
 
-    it('keeps a close-on-blur drawer open while its arrows browse', async () => {
+    it('keeps a drawer open while its arrows browse', async () => {
       await api.saveSettings(withTopDrawer(strip))
       const { user, router } = await open()
       await openTop(user)
@@ -293,22 +268,8 @@ describe('drawers', () => {
       await user.keyboard('{Enter}')
     }
 
-    it('puts the cursor in the day when Today, pressed with Enter, closes its drawer', async () => {
+    it('keeps focus on Today, pressed with Enter, in the drawer', async () => {
       await api.saveSettings(withTopDrawer(strip))
-      const { user, router } = await open()
-      await openTop(user)
-
-      await pressTodayAfterNextWeek(user)
-
-      await waitFor(() => {
-        expect(router.state.location.pathname).toBe('/day/2026-10-26')
-      })
-      await expectClosed()
-      await expectFocusIn(MONDAY)
-    })
-
-    it('keeps focus on Today, pressed with Enter, in a drawer that stays open', async () => {
-      await api.saveSettings(withTopDrawer(strip, false))
       const { user, router } = await open()
       await openTop(user)
 
@@ -320,20 +281,6 @@ describe('drawers', () => {
       await rest()
       expect(topButton()).toHaveAttribute('aria-expanded', 'true')
       expect(weekStrip().getByRole('button', { name: 'Today' })).toHaveFocus()
-    })
-
-    it('keeps a drawer open when it is set to stay open', async () => {
-      await api.saveSettings(withTopDrawer(strip, false))
-      const { user, router } = await open()
-      await openTop(user)
-
-      tap(weekStrip().getByRole('link', { name: /^Tue 27/ }))
-
-      await waitFor(() => {
-        expect(router.state.location.pathname).toBe('/day/2026-10-27')
-      })
-      await rest()
-      expect(topButton()).toHaveAttribute('aria-expanded', 'true')
     })
 
     it('keeps a drawer open when it holds the selected page', async () => {
@@ -460,7 +407,13 @@ describe('drawers', () => {
     })
   })
 
-  it('starts with every drawer closed after a reload', async () => {
+  it('starts with every drawer closed the first time', async () => {
+    await open()
+
+    expect(openButton()).toHaveAttribute('aria-expanded', 'false')
+  })
+
+  it('reopens the drawers left open after a reload', async () => {
     const { user, unmount } = await open()
     await user.click(openButton())
     await screen.findByRole('textbox', { name: TUESDAY })
@@ -468,8 +421,155 @@ describe('drawers', () => {
 
     await open()
 
+    expect(closeButton()).toHaveAttribute('aria-expanded', 'true')
+    expect(await screen.findByRole('textbox', { name: TUESDAY })).toBeInTheDocument()
+  })
+
+  it('keeps a drawer closed after a reload once it was closed', async () => {
+    const { user, unmount } = await open()
+    await user.click(openButton())
+    await screen.findByRole('textbox', { name: TUESDAY })
+    await user.click(closeButton())
+    unmount()
+
+    await open()
+
     expect(openButton()).toHaveAttribute('aria-expanded', 'false')
-    expect(screen.queryByRole('textbox', { name: TUESDAY })).not.toBeInTheDocument()
+  })
+
+  it('remembers open drawers on this device only, not in the settings', async () => {
+    const before = await api.settings()
+    const { user, unmount } = await open()
+    await user.click(openButton())
+    await screen.findByRole('textbox', { name: TUESDAY })
+    unmount()
+    expect(await api.settings()).toEqual(before)
+
+    // Another device: same account, nothing stored in this browser.
+    localStorage.clear()
+    await open()
+
+    expect(openButton()).toHaveAttribute('aria-expanded', 'false')
+  })
+
+  describe('shortcuts', () => {
+    const TOGGLE_DRAWERS = '{Meta>}[Backslash]{/Meta}'
+    const leftButton = () => screen.getByRole('button', { name: /left drawer$/ })
+    const rightButton = () => screen.getByRole('button', { name: /right drawer$/ })
+    const withSideDrawers = (settings: Partial<UserSettings> = {}) =>
+      settingsWithLayout(
+        {
+          ...withLeftDrawer(),
+          drawers: {
+            ...withLeftDrawer().drawers,
+            right: { node: note('later', 'day', 2), size: 0.3, closeOnBlur: false },
+          },
+        },
+        settings,
+      )
+    const expectOpen = async (button: () => HTMLElement, open: boolean) => {
+      await waitFor(() => {
+        expect(button()).toHaveAttribute('aria-expanded', String(open))
+      })
+    }
+
+    it('opens every drawer with ⌘\\ the first time, and closes them all with it', async () => {
+      await api.saveSettings(withSideDrawers())
+      const { user } = await open()
+
+      await user.keyboard(TOGGLE_DRAWERS)
+
+      await expectOpen(leftButton, true)
+      await expectOpen(rightButton, true)
+
+      await user.keyboard(TOGGLE_DRAWERS)
+
+      await expectOpen(leftButton, false)
+      await expectOpen(rightButton, false)
+    })
+
+    it('closes them all with ⌘\\ when one is open, and reopens only that one', async () => {
+      await api.saveSettings(withSideDrawers())
+      const { user } = await open()
+      await user.click(screen.getByRole('button', { name: 'Open left drawer' }))
+      await expectFocusIn(TUESDAY)
+
+      await user.keyboard(TOGGLE_DRAWERS)
+
+      await expectOpen(leftButton, false)
+      await expectOpen(rightButton, false)
+
+      await user.keyboard(TOGGLE_DRAWERS)
+
+      await expectOpen(leftButton, true)
+      await rest()
+      expect(rightButton()).toHaveAttribute('aria-expanded', 'false')
+    })
+
+    it('leaves the cursor where it is when ⌘\\ opens the drawers', async () => {
+      const { user } = await open()
+      placeCursor(screen.getByRole('textbox', { name: MONDAY }), 0)
+
+      await user.keyboard(TOGGLE_DRAWERS)
+
+      await expectOpen(leftButton, true)
+      await rest()
+      expect(screen.getByRole('textbox', { name: MONDAY })).toHaveFocus()
+    })
+
+    it('puts the cursor in the selected page when ⌘\\ closes the drawer it was in', async () => {
+      const { user } = await open()
+      await user.click(openButton())
+      await expectFocusIn(TUESDAY)
+
+      await user.keyboard(TOGGLE_DRAWERS)
+
+      await expectOpen(leftButton, false)
+      await expectFocusIn(MONDAY)
+    })
+
+    it('toggles one drawer with its own command, once the user binds a key to it', async () => {
+      await api.saveSettings(
+        withSideDrawers({ keymap: { 'drawer.toggleRight': ['Mod+Alt+KeyR'] } }),
+      )
+      const { user } = await open()
+
+      await user.keyboard('{Meta>}{Alt>}{r}{/Alt}{/Meta}')
+
+      await expectOpen(rightButton, true)
+      await rest()
+      expect(leftButton()).toHaveAttribute('aria-expanded', 'false')
+
+      await user.keyboard('{Meta>}{Alt>}{r}{/Alt}{/Meta}')
+
+      await expectOpen(rightButton, false)
+    })
+
+    const paletteOptions = async (user: ReturnType<typeof renderApp>['user']) => {
+      await user.keyboard('{Meta>}{k}{/Meta}')
+      await user.keyboard('drawer')
+      return within(screen.getByRole('dialog', { name: 'Commands' }))
+        .queryAllByRole('option')
+        .map((o) => o.textContent)
+    }
+
+    it("offers the drawer commands in the palette for the layout's drawers", async () => {
+      await api.saveSettings(withSideDrawers())
+      const { user } = await open()
+
+      expect(await paletteOptions(user)).toEqual([
+        'Toggle drawers⌘\\',
+        'Toggle left drawer',
+        'Toggle right drawer',
+      ])
+    })
+
+    it('offers no drawer commands for a layout without drawers', async () => {
+      await api.saveSettings(settingsWithLayout(withLeftDrawer().main))
+      const { user } = await open()
+
+      expect(await paletteOptions(user)).toEqual([])
+    })
   })
 
   describe('in another layout', () => {
@@ -479,7 +579,7 @@ describe('drawers', () => {
       return settingsDialog()
     }
 
-    it('starts with the drawers of a layout switched to closed', async () => {
+    it('remembers the open drawers of each layout', async () => {
       const stayOpen = withLeftDrawer(note('tomorrow', 'day', 1), false)
       const settings = settingsWithLayout(stayOpen)
       await api.saveSettings({
@@ -508,6 +608,13 @@ describe('drawers', () => {
       expect(
         screen.queryByRole('textbox', { name: 'Wednesday, October 28, 2026' }),
       ).not.toBeInTheDocument()
+
+      await openSettings(user)
+      await user.click(settingsDialog().getByRole('radio', { name: 'Mornings' }))
+      await user.click(settingsDialog().getByRole('button', { name: 'Close' }))
+
+      expect(await screen.findByRole('textbox', { name: TUESDAY })).toBeInTheDocument()
+      expect(closeButton()).toHaveAttribute('aria-expanded', 'true')
     })
 
     it('starts with a drawer removed and added again in the layout editor closed', async () => {

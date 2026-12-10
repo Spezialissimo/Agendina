@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { addDrawer, areaOf, removeDrawer, setDrawerCloseOnBlur, setDrawerSize } from './drawers.ts'
+import { addDrawer, areaOf, removeDrawer, setDrawerSize } from './drawers.ts'
 import { OPEN_PLANNER, type Layout } from './layout.ts'
 import { layoutProblems, panelsOf } from './layoutEdit.ts'
 
@@ -7,7 +7,8 @@ describe('drawers', () => {
   it('adds a drawer holding a page the layout does not show yet', () => {
     const layout = addDrawer(OPEN_PLANNER, 'left')
 
-    expect(layout.drawers.left).toMatchObject({ size: 0.3, closeOnBlur: true })
+    // `closeOnBlur` is ignored; written for the previous release, which requires it (ADR 0012).
+    expect(layout.drawers.left).toMatchObject({ size: 0.3, closeOnBlur: false })
     expect(panelsOf(layout).map((p) => p.id)).toHaveLength(
       new Set(panelsOf(layout).map((p) => p.id)).size,
     )
@@ -32,12 +33,6 @@ describe('drawers', () => {
     expect(setDrawerSize(layout, 'right', 0.9).drawers.right?.size).toBe(0.45)
     expect(setDrawerSize(layout, 'right', 0).drawers.right?.size).toBe(0.1)
     expect(setDrawerSize(layout, 'right', 0.2).drawers.right?.size).toBe(0.2)
-  })
-
-  it('changes whether a drawer closes on blur', () => {
-    const layout = addDrawer(OPEN_PLANNER, 'bottom')
-
-    expect(setDrawerCloseOnBlur(layout, 'bottom', false).drawers.bottom?.closeOnBlur).toBe(false)
   })
 
   it('knows the area of a panel, and throws for an unknown one', () => {

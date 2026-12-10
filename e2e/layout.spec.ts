@@ -253,7 +253,7 @@ test('layout: the bar of a page in a side-by-side accordion is as tall as the pa
   expect(bar?.height).toBeCloseTo(accordion?.height ?? 0, 0)
 })
 
-test('layout: a drawer slides in, closes when focus leaves it, and is closed after a reload', async ({
+test('layout: a drawer slides in, stays open as left, toggles with ⌘\\ and is kept on reload', async ({
   page,
 }, testInfo) => {
   await enterAs(
@@ -290,18 +290,27 @@ test('layout: a drawer slides in, closes when focus leaves it, and is closed aft
     await savedOnServer(page, 'day/2027-04-07', 'Pick up the parcel')
   })
 
-  await test.step('clicking into the day page closes the drawer', async () => {
+  await test.step('clicking into the day page leaves the drawer open', async () => {
     await day.click()
-    await expect(openDrawer).toBeVisible()
-    await expect(dayAfter).toBeHidden()
+    await expect(closeDrawer).toHaveAttribute('aria-expanded', 'true')
+    await expect(dayAfter).toBeVisible()
   })
 
-  await test.step('after a reload the drawer is closed, and keeps what was written', async () => {
+  await test.step('⌘\\ closes it, and it is still closed after a reload', async () => {
+    await page.keyboard.press('ControlOrMeta+Backslash')
+    await expect(openDrawer).toHaveAttribute('aria-expanded', 'false')
+    await expect(dayAfter).toBeHidden()
     await page.reload()
     await expect(day).toBeVisible()
-    await expect(openDrawer).toBeVisible()
-    await expect(dayAfter).toBeHidden()
-    await openDrawer.click()
+    await expect(openDrawer).toHaveAttribute('aria-expanded', 'false')
+  })
+
+  await test.step('⌘\\ opens it again, with what was written, still open after a reload', async () => {
+    await day.click()
+    await page.keyboard.press('ControlOrMeta+Backslash')
     await expect(dayAfter).toContainText('Pick up the parcel')
+    await page.reload()
+    await expect(dayAfter).toContainText('Pick up the parcel')
+    await expect(closeDrawer).toHaveAttribute('aria-expanded', 'true')
   })
 })

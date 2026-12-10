@@ -21,7 +21,8 @@ export function addDrawer(layout: Layout, edge: Edge): Layout {
   const drawer: Drawer = {
     node: newPanelFor(layout),
     size: DEFAULT_DRAWER_SIZE,
-    closeOnBlur: true,
+    // Ignored; still written because the previous release requires it (ADR 0012).
+    closeOnBlur: false,
   }
   return { ...layout, drawers: { ...layout.drawers, [edge]: drawer } }
 }
@@ -37,11 +38,6 @@ export function setDrawerSize(layout: Layout, edge: Edge, size: number): Layout 
   const drawer = requireDrawer(layout, edge)
   const clamped = Math.min(MAX_DRAWER_SIZE, Math.max(MIN_DRAWER_SIZE, size))
   return { ...layout, drawers: { ...layout.drawers, [edge]: { ...drawer, size: clamped } } }
-}
-
-export function setDrawerCloseOnBlur(layout: Layout, edge: Edge, closeOnBlur: boolean): Layout {
-  const drawer = requireDrawer(layout, edge)
-  return { ...layout, drawers: { ...layout.drawers, [edge]: { ...drawer, closeOnBlur } } }
 }
 
 /** The area that holds the panel: the main area or the edge of its drawer. */

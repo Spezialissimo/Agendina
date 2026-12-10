@@ -41,6 +41,13 @@ Off a Mac they replace CodeMirror's Ctrl+Shift+K "delete line" (a Mac keeps it o
 Ctrl+Shift+J opens Chrome's developer tools and Ctrl+Shift+K Firefox's console before a page can
 take them, so they are checked by hand too and remain rebindable.
 
+Drawers (added 2026-12-04, Phase 11): "Toggle drawers" is `Mod+Backslash` (⌘\): if any drawer of
+the active layout is open it closes them all, otherwise it reopens those open last, or all of
+them the first time. Four commands, "Toggle top / left / right / bottom drawer", have no default
+keys and can be bound through the stored keymap until the shortcut editor (Phase 14). The palette
+offers them only for the drawers the active layout has. These shortcuts leave the cursor where
+it is, unless it was in a drawer they close: then it goes to the selected page of the main area.
+
 Automated browser tests prove the page receives these keys; they cannot prove that no browser or
 OS menu claims one first on a given machine, so defaults are also checked by hand on a Mac.
 Form fields other than page editors (e.g. the palette search) keep every key to themselves.

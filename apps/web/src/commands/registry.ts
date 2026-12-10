@@ -62,6 +62,26 @@ export const COMMANDS = [
     defaultBindings: ['Ctrl+Shift+KeyL'],
   },
   {
+    id: 'drawer.toggleAll',
+    title: 'Toggle drawers',
+    context: 'global',
+    defaultBindings: ['Mod+Backslash'],
+  },
+  { id: 'drawer.toggleTop', title: 'Toggle top drawer', context: 'global', defaultBindings: [] },
+  { id: 'drawer.toggleLeft', title: 'Toggle left drawer', context: 'global', defaultBindings: [] },
+  {
+    id: 'drawer.toggleRight',
+    title: 'Toggle right drawer',
+    context: 'global',
+    defaultBindings: [],
+  },
+  {
+    id: 'drawer.toggleBottom',
+    title: 'Toggle bottom drawer',
+    context: 'global',
+    defaultBindings: [],
+  },
+  {
     id: 'palette.open',
     title: 'Command palette',
     context: 'global',

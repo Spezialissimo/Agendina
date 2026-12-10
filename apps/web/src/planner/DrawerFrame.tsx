@@ -7,8 +7,6 @@ import {
   type ResolvedNode,
 } from '@agendina/core'
 import {
-  useEffect,
-  useEffectEvent,
   useId,
   useRef,
   useState,
@@ -24,8 +22,6 @@ interface Props {
   openDrawers: readonly Edge[]
   /** The drawer's button was pressed. */
   onToggle: (edge: Edge) => void
-  /** Focus or a pointer press landed in the pages outside a drawer that closes then. */
-  onClose: (edge: Edge) => void
   /** Whether the drawers can be resized (a preset's keep the size it ships with). */
   resizable: boolean
   /** Called with a drawer's new size when the user finishes resizing it. */
@@ -41,13 +37,12 @@ const GROWS: Record<Edge, 1 | -1> = { top: 1, left: 1, right: -1, bottom: -1 }
 /**
  * The main area with the layout's drawers around it, each pushing it aside when open: top and
  * bottom ones across the whole width, left and right ones between them. A closed drawer is a strip
- * with its button; its pages are not rendered.
+ * with its button; its pages are not rendered. A drawer stays open or closed as the user left it.
  */
 export function DrawerFrame({
   layout,
   openDrawers,
   onToggle,
-  onClose,
   resizable,
   onResizeDrawer,
   renderNode,
@@ -62,28 +57,6 @@ export function DrawerFrame({
   if (dragged !== undefined && dragged.key !== key) setDragged(undefined)
   const sizeOf = (edge: Edge) =>
     dragged?.edge === edge ? dragged.size : (layout.drawers[edge]?.size ?? 0)
-
-  const closeOutside = useEffectEvent((target: EventTarget | null) => {
-    if (!(target instanceof Node) || frame.current?.contains(target) !== true) return
-    for (const edge of DRAWER_EDGES) {
-      if (!isOpen(edge) || layout.drawers[edge]?.closeOnBlur !== true) continue
-      const drawer = frame.current.querySelector(`:scope > [data-drawer="${edge}"]`)
-      if (drawer !== null && !drawer.contains(target)) onClose(edge)
-    }
-  })
-  useEffect(() => {
-    // Only presses and focus in the pages count: pop-ups are inside the drawer they come from,
-    // and dialogs and the top bar are outside the frame.
-    const listener = (event: Event) => {
-      closeOutside(event.target)
-    }
-    document.addEventListener('focusin', listener, true)
-    document.addEventListener('pointerdown', listener, true)
-    return () => {
-      document.removeEventListener('focusin', listener, true)
-      document.removeEventListener('pointerdown', listener, true)
-    }
-  }, [])
 
   /** The length of the pages area along the drawer's axis, which its size is a share of. */
   const extent = (edge: Edge) => {

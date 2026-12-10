@@ -47,7 +47,6 @@ async function show(
         layout={layout}
         openDrawers={openDrawers}
         onToggle={() => undefined}
-        onClose={() => undefined}
         resizable
         onResizeDrawer={() => undefined}
         renderNode={renderPanel}

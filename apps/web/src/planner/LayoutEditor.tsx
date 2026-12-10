@@ -11,7 +11,6 @@ import {
   panelsOf,
   removeDrawer,
   removePanel,
-  setDrawerCloseOnBlur,
   setDrawerSize,
   setPanelContent,
   setSplitSizes,
@@ -455,16 +454,6 @@ function EditorFrame({ layout, checks, onChange }: Omit<NodeProps, 'node'>) {
             <div className="layout-drawer">
               <div className="layout-split-bar layout-drawer-bar">
                 <span className="layout-drawer-title">{title}</span>
-                <label>
-                  <input
-                    type="checkbox"
-                    checked={drawer.closeOnBlur}
-                    onChange={(event) => {
-                      onChange(setDrawerCloseOnBlur(layout, edge, event.target.checked))
-                    }}
-                  />
-                  Close when focus leaves it
-                </label>
                 <button
                   type="button"
                   className="link"
