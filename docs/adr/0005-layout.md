@@ -165,14 +165,20 @@ behind a » strip that pushes the other pages aside (same design document).
   0.1); a new drawer gets `DEFAULT_DRAWER_SIZE` 0.3.
 - Geometry (decided 2026-12-02): top and bottom drawers span the full width of the pages area;
   left and right ones sit between them. Reading order: main, then top, left, right, bottom.
-- `closeOnBlur` (default true, a checkbox in the editor) closes the drawer when focus or a
-  pointer press lands in the pages outside it (the main area or another drawer). Pop-ups,
-  dialogs and the top bar do not close it. The drawer button stays visible in focus mode, like
-  accordion bars.
-- Which drawers are open is never saved: they start closed on load, kept in memory only.
-  Navigation (and the page moves) opens the drawer holding the selected page at once; only the
-  » button slides it (View Transitions through `slide.ts`, the `layout-slot` class shared with
-  the accordions; no slide with `prefers-reduced-motion`) (decided 2026-12-02).
+- Drawers stay open (amended 2026-12-04, Phase 11): a drawer stays open or closed as the user
+  left it, toggled by its » button, ⌘\ or a per-edge command (ADR 0007). Focus or a pointer press
+  outside it, and picking a day in it, no longer close it. `closeOnBlur` (once a checkbox in the
+  editor, default true) is gone from the editor and ignored; it stays in the contract and the new
+  code writes `false` for one release, because the previous release requires it (ADR 0012), then
+  becomes optional and is no longer written.
+- Which drawers are open is remembered per layout on this device (`localStorage`,
+  `planner/openDrawers.ts`, like the accordions' open children), never in the synced settings: a
+  drawer opened here stays closed on the phone and other desktops, and toggling writes no
+  settings. Without a stored state they start closed. Saving a layout in the editor starts its
+  drawers closed. Navigation (and the page moves) opens the drawer holding the selected page at
+  once; the » button and the shortcuts slide them (View Transitions through `slide.ts`, the
+  `layout-slot` class shared with the accordions; no slide with `prefers-reduced-motion`)
+  (decided 2026-12-02, amended 2026-12-04).
 - For page moves, a closed drawer is a strip of `DRAWER_STRIP_SHARE` 0.02 at its edge, its pages
   laid out as if open just beyond the screen edge. The side arrows move a page inside its own
   area; dragging can move it between areas.
@@ -187,9 +193,10 @@ behind a » strip that pushes the other pages aside (same design document).
   value (the id). A preset never resizes a drawer by itself; sizes stay what the layout says. The one
   exception is the fit: an open drawer holding only the week strip is never smaller than its
   content (`drawerTracks`, `min-content`), on every screen and not only the phone, so the strip is
-  not cut or covered by the drawer's button on any phone, upright or sideways. Picking a day (strip, month pop-up, calendar, Today)
-  closes a close-on-blur drawer on any screen, unless the drawer holds the selected page; the
-  arrows keep it open and the editor is not focused, so the phone's keyboard stays down.
+  not cut or covered by the drawer's button on any phone, upright or sideways. Picking a day (strip, month pop-up, calendar,
+  Today) closed a close-on-blur drawer on any screen, unless the drawer held the selected page
+  (gone 2026-12-04: drawers stay open); the arrows do not focus the editor, so the phone's
+  keyboard stays down.
 - Phone journal's strip is fixed (amended 2026-12-03, after trying it on a phone): a drawer was
   one tap too many before every change of day. `PHONE_JOURNAL` has no drawers; a column split
   `phone-journal` holds the strip (share `MIN_STRIP_SIZE`, as tall as its content) above the
@@ -200,7 +207,7 @@ behind a » strip that pushes the other pages aside (same design document).
   out (decided by the screen in `WeekStrip`), Today and "Choose a day…" being in the command
   palette, whose month pops up below the strip. The phone shows no splitter, so it never stores
   sizes for the preset; sizes stored for an earlier shape are ignored (`withSizes`). The
-  pick-closes-drawer rule and the strip-only drawer fit above stay, for desktop drawers. Focus
+  strip-only drawer fit above stays, for desktop drawers. Focus
   mode (ADR 0013) is off on the phone and absent from its Settings: it faded the strip, and the
   first tap on a day only ended it. On every screen the week arrows and the previous/next-week
   shortcuts keep the selected page that is open (`keepOpenPage`; amended 2026-12-03, first phone

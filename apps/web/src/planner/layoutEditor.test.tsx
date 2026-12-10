@@ -620,27 +620,19 @@ describe('layout editor', () => {
       await save(user)
       await waitFor(async () => {
         expect((await savedWholeLayout()).drawers).toMatchObject({
-          left: { node: { panel: { kind: 'day', offset: 1 } }, closeOnBlur: true },
+          // Written for the previous release, which requires it (ADR 0012); ignored since.
+          left: { node: { panel: { kind: 'day', offset: 1 } }, closeOnBlur: false },
         })
       })
     })
 
-    it('sets a drawer to stay open', async () => {
+    it('offers no choice of closing a drawer when focus leaves it', async () => {
       await api.saveSettings(settingsWithLayout(withLeftDrawer()))
-      const { user } = await editLayout()
-      const closes = within(screen.getByRole('group', { name: 'Left drawer' })).getByRole(
-        'checkbox',
-        { name: 'Close when focus leaves it' },
-      )
-      expect(closes).toBeChecked()
+      await editLayout()
 
-      await user.click(closes)
-
-      expect(closes).not.toBeChecked()
-      await save(user)
-      await waitFor(async () => {
-        expect((await savedWholeLayout()).drawers.left?.closeOnBlur).toBe(false)
-      })
+      expect(
+        within(screen.getByRole('group', { name: 'Left drawer' })).queryByRole('checkbox'),
+      ).not.toBeInTheDocument()
     })
 
     it('resizes a drawer', async () => {

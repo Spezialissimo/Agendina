@@ -282,6 +282,9 @@ PRs: 1. docs; 2. drawers stay open; 3. Settings with categories; 4. templates in
 5. a quieter layout editor. ADR notes (0005 for drawers, 0007 for ⌘\) come with the PRs that
 change the behaviour, once it is settled in review.
 
+Done (branch `feat/drawers-stay-open`): drawers stay open, ⌘\ and the per-edge commands, open
+drawers remembered per layout on this device (`planner/openDrawers.ts`; ADR 0005, 0007).
+
 ### Phase 12 — Layout presets
 Today only Open planner is offered. Keep it small: a few desktop presets, built on the layout
 editor and the named layouts (Phase 8).
