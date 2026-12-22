@@ -2,6 +2,9 @@
 
 Date: 2026-12-04 · Phase 11 in `docs/plan.md`.
 
+**Partly replaced 2026-12-22** by the redesign in `docs/design/HANDOFF.md`, which wins where the two
+differ (Settings is a full page, drawers are left and right only, the week strip is a switch).
+
 A starting point, not a contract: the user will give feedback on every PR, and the look and many
 details below are expected to change in review. When they do, the plan's acceptance criteria are
 updated; this document records where we started.

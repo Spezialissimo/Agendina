@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Phone, Offline, dark</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400&display=swap">
+<style>
+body{margin:0;color-scheme:dark}
+.a{--desk:#151716;--page:#1f2221;--ink:#e9ebe9;--soft:#9ea5a1;--rule:#343937;--chip:#2a2e2c;--green:#86c3a2;--tint:#20342a;--danger:#e08a7a;--edge:#5d6562;--scrim:rgba(0,0,0,.6);font-family:Inter,system-ui,sans-serif;font-size:14px;color:var(--ink);background:var(--desk)}
+.a a{color:var(--ink)}.a a:hover{color:var(--green)}
+.a button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
+.a :focus-visible{outline:2px solid var(--green);outline-offset:2px}
+.a .ib{width:36px;height:36px;border-radius:8px;display:grid;place-items:center;color:var(--soft)}
+.a .ib:hover,.a .d:hover{background:var(--chip)}
+.a .d{height:36px;padding:0 11px;border-radius:8px;display:flex;align-items:center;gap:6px;color:var(--soft)}
+.a .d b{font-weight:600;color:var(--ink)}
+.a .pg{background:var(--page);border:1px solid var(--rule);border-radius:8px;box-sizing:border-box}
+.a .w{font-family:'Source Serif 4',Georgia,serif;font-size:17px;line-height:27px}
+.a .w h3{font-size:20px;line-height:28px;font-weight:600;margin:22px 0 4px}
+.a .w p{margin:0 0 12px;text-wrap:pretty}
+.a .ti{font-family:'Source Serif 4',Georgia,serif;font-weight:600;font-size:28px;line-height:36px;margin:0}
+.a .t{display:flex;gap:10px;align-items:flex-start}
+.a .x{color:var(--soft);text-decoration:line-through}
+.a .c{appearance:none;flex:none;width:16px;height:16px;margin:6px 0 0;border:1.5px solid var(--soft);border-radius:4px;display:grid;place-items:center}
+.a .c:checked{background:var(--ink);border-color:var(--ink)}
+.a .c:checked::after{content:"";width:4px;height:8px;margin-top:-2px;border:solid var(--page);border-width:0 2px 2px 0;transform:rotate(45deg)}
+.a .tb{border-collapse:separate;border-spacing:0;overflow:clip;border:1px solid var(--rule);border-radius:6px;margin-top:6px}
+.a .tb th,.a .tb td{padding:3px 12px;text-align:center;border-bottom:1px solid var(--rule);font-weight:400}
+.a .tb th:first-child{text-align:left}.a .tb thead th{font-weight:600}
+.a .tb tbody tr:last-child>*{border-bottom:0}.a .tb .c{margin:0 auto}
+.a a{text-decoration:none}
+.a .n{height:44px;padding:0 14px;border-radius:8px;font-weight:500;display:flex;align-items:center;width:100%;box-sizing:border-box}.a .n:hover{background:var(--chip)}.a .n.on{box-shadow:inset 0 0 0 1px var(--rule);background:var(--page);font-weight:600;color:var(--ink)}
+.a .row{display:flex;align-items:center;justify-content:space-between;gap:32px;padding:20px 0;border-bottom:1px solid var(--rule)}
+.a .bt.g{background:var(--green);border-color:var(--green);color:var(--page)}.a .bt.r{background:var(--danger);border-color:var(--danger);color:var(--page)}
+.a .bt.g:hover,.a .bt.r:hover,.a .bt.p:hover{opacity:.88}
+.a .rd{appearance:none;flex:none;width:18px;height:18px;margin:2px 0 0;border:1.5px solid var(--soft);border-radius:9px}.a .rd:checked{border:5.5px solid var(--green)}
+.a .pop{background:var(--page);border:1px solid var(--rule);border-radius:12px;box-shadow:0 16px 44px rgba(0,0,0,.2);box-sizing:border-box}
+.a .ds{color:var(--soft);line-height:21px;margin:4px 0 0}
+.a .m{display:flex;gap:5px;background:var(--desk);padding:12px;box-sizing:border-box}
+.a .m span{background:var(--page);border-radius:4px;display:grid;place-items:center;color:var(--soft);min-height:0;min-width:0}
+.a .m .dr{background:var(--chip);padding:5px;border-radius:5px;margin:-3px 4px -3px -3px}
+.a .bt{height:36px;padding:0 14px;border-radius:8px;border:1px solid var(--edge);background:var(--page);font-weight:500;display:inline-flex;align-items:center;gap:8px;white-space:nowrap}
+.a .bt.p{background:var(--ink);color:var(--page);border-color:var(--ink)}
+.a .q{height:36px;padding:0 10px;border-radius:8px;font-weight:500;display:inline-flex;align-items:center;gap:7px;white-space:nowrap}
+.a .bt:not(.p):hover,.a .q:hover{background:var(--chip)}
+.a .s{appearance:none;font:500 14px Inter,sans-serif;color:var(--ink);height:36px;padding:0 34px 0 12px;border:1px solid var(--edge);border-radius:8px;background:var(--page)}
+.a .add{position:absolute;width:32px;height:32px;border-radius:16px;background:var(--green);color:var(--page);display:grid;place-items:center;z-index:2}
+.a .ad{border:1px dashed var(--soft);border-radius:8px;color:var(--soft);font-size:13px;display:flex;align-items:center;justify-content:center;gap:6px;width:100%;height:100%}
+.p .ib{width:44px;height:44px}.p .q,.p .bt{height:48px;font-size:16px}.p .t{padding:5px 0}.p{font-size:16px}
+</style>
+</head>
+<body>
+<div class="a p" style="width: 393px; height: 852px; box-sizing: border-box; display: flex; flex-direction: column; overflow: hidden; font-size: 16px"><main style="padding: 56px 8px 12px"><section class="pg" style="padding: 26px 22px 24px"><div style="font-weight: 600; color: var(--soft); margin-bottom: 10px">Agendina</div><h1 class="ti">You are offline</h1><p style="margin: 10px 0 24px; font-size: 16px; line-height: 25px">Agendina needs a connection to open your pages. Everything already saved is safe.</p><a class="bt p" href="phone-day.html" role="button" style="color: var(--page); justify-content: center; height: 48px; font-size: 16px; width: 100%; box-sizing: border-box">Try again</a></section></main></div>
+</body>
+</html>

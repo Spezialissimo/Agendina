@@ -1,0 +1,32 @@
+:root {
+  color-scheme: light dark;
+  --desk: #e8eae8;
+  --page: #fff;
+  --ink: #1c1f1d;
+  --soft: #5c635f;
+  --rule: #d9dcd9;
+  --chip: #dcdfdc;
+  --green: #2c6a4c;
+  --tint: #e4efe8;
+  --danger: #a23b2a;
+  --edge: #aab1ad;
+  --scrim: rgba(28,31,29,.38);
+  --font-ui: Inter, system-ui, sans-serif;
+  --font-writing: "Source Serif 4", Georgia, serif;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --desk: #151716;
+    --page: #1f2221;
+    --ink: #e9ebe9;
+    --soft: #9ea5a1;
+    --rule: #343937;
+    --chip: #2a2e2c;
+    --green: #86c3a2;
+    --tint: #20342a;
+    --danger: #e08a7a;
+    --edge: #5d6562;
+    --scrim: rgba(0,0,0,.6);
+  }
+}
