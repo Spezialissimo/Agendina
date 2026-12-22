@@ -96,7 +96,7 @@ Phases are done in this order. Each one is detailed below.
 - **Phase 8 — Several named layouts**
 - **Phase 9 — Week strip panel, accordions and drawers**
 - **Phase 10 — Mobile view and PWA**, then remove focus mode
-- **Phase 11 — UX overhaul: settings and layout editor**
+- **Phase 11 — UX overhaul: the redesign**
 - **Phase 12 — Layout presets**
 - **Phase 13 — Offline sync with client-side merge**
 - **Phase 14 — Shortcut editor UI**
@@ -238,52 +238,51 @@ Done (branch `feat/pwa`, ADR 0015): installable app (manifest and icons, a servi
 caches only the app's own files with an off switch, the offline screen), pending the user's
 try-out on their phone. Done (branch `feat/remove-focus-mode`): focus mode removed (ADR 0013).
 
-### Phase 11 — UX overhaul: settings and layout editor
-Settings has grown one section at a time (weeks, focus, layouts, templates, export) in a single
-pop-up, and the layout editor one feature at a time (splits, accordions, drawers, named
-layouts). Rework both as a whole, and how one leads to the other, once the mobile view
-(Phase 10) shows what each needs there.
+### Phase 11 — UX overhaul: the redesign
+Settings and the layout editor had grown one feature at a time. The overhaul became a redesign of
+the whole app (2026-12-22): the design is in `docs/design/` (start with `HANDOFF.md`), the
+implementation plan in `docs/superpowers/plans/2026-12-22-redesign.md`. The first design
+(`docs/superpowers/specs/2026-12-04-settings-and-layout-editor-design.md`) still holds where the new
+one says nothing.
 
-Designed in `docs/superpowers/specs/2026-12-04-settings-and-layout-editor-design.md`. Guiding
-principle: no bloat; the layout abilities stay (the app is meant for other people too), what goes
-is how much shows at once and doing the same thing two ways.
+Guiding principle: no bloat. The layout abilities stay (the app is meant for other people too); what
+goes is how much shows at once and doing the same thing two ways.
 
-Acceptance criteria (decided 2026-12-04). These are a starting point: the user will try each PR
-and give feedback, so the look (sizes, colours, wording, where a control sits) is settled in
-review, not here, and any criterion may change with it. Tests pin behaviour, not looks.
+Acceptance criteria (decided 2026-12-04, revised 2026-12-22). The user tries each PR, so the look is
+settled in review, and any criterion may change with it. Tests pin behaviour, not looks.
 
-- **Drawers stay open.** A drawer stays open or closed as the user left it: focus leaving it or
-  picking a day in it no longer closes it (the Phase 10 rule goes); navigating to a page in a
-  closed drawer still opens it. "Close when focus leaves it" is gone from the editor.
-- **Drawer shortcuts.** ⌘\ toggles the drawers (closes all if any is open, else reopens the last
-  open ones), and each edge has a toggle command without default keys, bindable through the keymap
-  (its UI is Phase 14). They are offered only when the active layout has drawers.
-- **Open drawers are remembered on this device**, per layout, across reloads; not in the synced
-  settings.
-- **Contract (ADR 0012).** `closeOnBlur` is still accepted and ignored; the new code keeps writing
-  it for one release so the previous one keeps working, then stops.
-- **Settings has categories.** One pop-up with a sidebar of categories (General, Layout on the
-  desktop only, Templates, Your pages, This server for admins); one category shows at a time and,
-  on a desktop, fits without scrolling. On the phone it fills the screen and the categories are a
-  list, each opening with a way back.
-- **Layout category.** The layout cards work as today; the active one is clearly marked as applied.
-  Saving or cancelling the layout editor returns to Settings on the Layout category (from the
-  palette's "Edit layout", back to the pages).
-- **Templates in Settings.** The day and week template editors are in the Templates category,
-  with everything the template pop-up does today (save, save and apply from a page, conflicts);
-  the pop-up goes. Unsaved template changes are not lost without asking. The palette's template
-  commands open that template there.
-- **A quieter layout editor.** The same abilities (pages, splits, accordions, drawers, neighbour
-  pages, names), but only the selected page shows its controls, and the arrangement control only
-  for its group; pages move by dragging, with a keyboard alternative. Pages in the editor look like
-  the planner's pages. Everything stays reachable by keyboard.
+- **Drawers stay open** as the user left them, remembered per layout on this device; ⌘\ toggles
+  them. Done (PR #77).
+- **One look**: the colours, type and controls of `docs/design/`, in light and dark, on the desktop
+  and the phone. Green marks what is applied, selected or focused, and nothing else.
+- **One top bar** holds the name, the week strip, Today, the calendar and Settings. The week strip is
+  a switch of each layout, no longer a page; with it off, the rest of the bar stays.
+- **Drawers on the left and right only.** A closed one names the pages inside it. Layouts saved with
+  a week strip panel, or with top or bottom drawers, are upgraded when read and lose no page.
+- **Quieter pages**: "Saved" and "Aa" show only on the page being written in; a problem saving always
+  shows.
+- **Settings is a full page** with categories (General, Layout on the desktop only, Templates, Your
+  pages, This server for admins) and Sign out. On the phone the categories are a list, each with a
+  way back. Opening it never loses unsaved text or a conflict on the pages.
+- **Layout cards** show all their actions; the one in use is marked "Applied"; a deletion is confirmed
+  on its card.
+- **Templates are edited in Settings**, with a Day/Week switch and everything the pop-up did; the
+  pop-up goes. Leaving with unsaved changes asks first.
+- **A quieter layout editor**: the pages look like the planner's, with what is written in them. Only
+  the selected page shows its controls, and the arrangement only for its group. Dragging has a
+  keyboard alternative. Save and Cancel return to Settings, on Layout.
+- **Conflicts** show formatted text with the differing words marked, for pages and templates.
+  "Keep both" stays the default.
+- **Sign-in, first run, offline, the command palette and the calendar** follow the same look. On the
+  phone the palette leaves out shortcuts and the commands to move between pages.
 
-PRs: 1. docs; 2. drawers stay open; 3. Settings with categories; 4. templates in Settings;
-5. a quieter layout editor. ADR notes (0005 for drawers, 0007 for ⌘\) come with the PRs that
-change the behaviour, once it is settled in review.
+PRs: 1. docs and assets; 2. colours, type and controls; 3. the top bar and the layout data; 4. the
+planner's pages; 5. the Settings page; 6. templates in Settings; 7. the layout editor; 8. conflicts;
+9. sign-in, offline, palette and calendar. ADR notes come with the PRs that change the behaviour.
 
-Done (branch `feat/drawers-stay-open`): drawers stay open, ⌘\ and the per-edge commands, open
-drawers remembered per layout on this device (`planner/openDrawers.ts`; ADR 0005, 0007).
+Before the redesign (branch `feat/drawers-stay-open`): drawers stay open, ⌘\ and the per-edge
+commands, open drawers remembered per layout on this device (`planner/openDrawers.ts`; ADR 0005,
+0007). Next: PR 2.
 
 ### Phase 12 — Layout presets
 Today only Open planner is offered. Keep it small: a few desktop presets, built on the layout
