@@ -52,9 +52,9 @@ async function show(category: SettingsCategory | undefined, screen: 'desktop' | 
               <SettingsPage
                 day="2026-10-26"
                 category={category}
+                templateKind={undefined}
                 settings={settings}
                 onChange={nothing}
-                onEditTemplate={nothing}
                 onEditLayout={nothing}
                 onNewLayout={nothing}
                 onSignOut={nothing}

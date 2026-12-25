@@ -19,6 +19,12 @@ describe('the address of Settings', () => {
     })
   })
 
+  it.each(['day', 'week'] as const)('reads back the %s template', (kind) => {
+    const path = settingsPath('2026-12-22', 'templates', kind)
+    expect(path).toBe(`/day/2026-12-22/settings/templates/${kind}`)
+    expect(parseSettingsPath(afterDay(path))).toEqual({ open: true, category: 'templates', kind })
+  })
+
   it('reads Settings without a category', () => {
     expect(parseSettingsPath(afterDay(settingsPath('2026-12-22')))).toEqual({ open: true })
     expect(parseSettingsPath('settings/')).toEqual({ open: true })
@@ -28,10 +34,15 @@ describe('the address of Settings', () => {
     expect(parseSettingsPath('')).toEqual({ open: false })
   })
 
-  it.each(['settings/nope', 'settings/layout/more', 'other', 'settingsx'])(
-    'does not know “%s”',
-    (rest) => {
-      expect(parseSettingsPath(rest)).toBeUndefined()
-    },
-  )
+  it.each([
+    'settings/nope',
+    'settings/layout/more',
+    'settings/general/week',
+    'settings/templates/month',
+    'settings/templates/week/more',
+    'other',
+    'settingsx',
+  ])('does not know “%s”', (rest) => {
+    expect(parseSettingsPath(rest)).toBeUndefined()
+  })
 })

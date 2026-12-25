@@ -20,25 +20,36 @@ function weeksFor(retry: number) {
 async function editTemplate(page: Page, kind: 'day' | 'week') {
   await page.getByRole('button', { name: 'Settings' }).click()
   await page.getByRole('link', { name: 'Templates' }).click()
-  await page.getByRole('button', { name: `Edit ${kind} template` }).click()
+  await page.getByRole('button', { name: kind === 'day' ? 'Day' : 'Week', exact: true }).click()
+  await expect(
+    page.getByRole('textbox', { name: `${kind === 'day' ? 'Day' : 'Week'} template` }),
+  ).toBeVisible()
+}
+
+async function backToPlanner(page: Page) {
+  const back = page.getByRole('link', { name: 'Back to planner' })
+  await back.click()
+  // Until Settings is gone, its editor's checkboxes are there beside the page's.
+  await expect(back).toHaveCount(0)
 }
 
 test('a week template, edited from Settings', async ({ page }, testInfo) => {
   const { email, before, now, next } = weeksFor(testInfo.retry)
   await enterAs(page, email)
 
-  await test.step('the first template, in a pop-up; new weeks start from it', async () => {
+  const saved = page.getByRole('status').filter({ hasText: /^Saved$/ })
+
+  await test.step('the first template, in Settings; new weeks start from it', async () => {
     await page.goto(`/day/${now.key}`)
     await editTemplate(page, 'week')
-    const dialog = page.getByRole('dialog', { name: 'Week template' })
-    await expect(dialog).toBeVisible()
+    const settings = page.getByRole('link', { name: 'Back to planner' })
     await page.getByRole('textbox', { name: 'Week template' }).click()
-    // Escape closes the slash menu first, then the pop-up (not tried here).
+    // Escape closes the slash menu first, then Settings (not tried here).
     await page.keyboard.type('/')
     await expect(page.getByRole('listbox')).toBeVisible()
     await page.keyboard.press('Escape')
     await expect(page.getByRole('listbox')).toBeHidden()
-    await expect(dialog).toBeVisible()
+    await expect(settings).toBeVisible()
     await page.keyboard.press('Backspace')
     await page.keyboard.type('| Exercise | Done |')
     await page.keyboard.press('Enter')
@@ -46,7 +57,8 @@ test('a week template, edited from Settings', async ({ page }, testInfo) => {
     await page.keyboard.press('Enter')
     await page.keyboard.type('| Squat | [ ] |')
     await page.getByRole('button', { name: now.save }).click()
-    await expect(dialog).toBeHidden()
+    await expect(saved).toBeVisible()
+    await backToPlanner(page)
 
     await checkbox(page, 'Squat, Done').click()
     await savedOnServer(page, `week/${now.key}`, '| Exercise | Done |\n|---|---|\n| Squat | [x] |')
@@ -66,22 +78,22 @@ test('a week template, edited from Settings', async ({ page }, testInfo) => {
     const weekPage = page.getByRole('region', { name: now.name })
     await editTemplate(page, 'week')
     const template = page.getByRole('textbox', { name: 'Week template' })
-    // The editor opens focused with the cursor in the table, which then shows as text, not a grid.
-    await expect(template).toBeFocused()
+    // With the cursor in it, the table shows as text, not a grid.
+    await template.click()
     await page.keyboard.press('ControlOrMeta+End')
     await page.keyboard.press('Enter')
     await page.keyboard.type('| Bench | [ ] |')
 
-    // The calendar of the save button floats over the pop-up, which keeps its size.
-    const dialog = page.getByRole('dialog', { name: 'Week template' })
-    const choose = page.getByRole('button', { name: 'Choose the first week' })
-    /** The pop-up's box once it stopped changing: the editor lays its text out again on blur. */
+    // The calendar of the save button floats over the editor, which keeps its size.
+    const editor = page.getByRole('region', { name: 'Week template' })
+    const choose = page.getByRole('button', { name: 'Choose the week to apply from' })
+    /** The editor's box once it stopped changing: it lays its text out again on blur. */
     const settledBox = async () => {
-      let last = await dialog.boundingBox()
+      let last = await editor.boundingBox()
       await expect
         .poll(
           async () => {
-            const box = await dialog.boundingBox()
+            const box = await editor.boundingBox()
             const same = JSON.stringify(box) === JSON.stringify(last)
             last = box
             return same
@@ -96,14 +108,23 @@ test('a week template, edited from Settings', async ({ page }, testInfo) => {
     await expect(checkbox(page, 'Bench, Done')).toBeVisible()
     const closed = await settledBox()
     await choose.click()
-    await expect(page.getByRole('group', { name: 'Apply from week' })).toBeVisible()
+    await expect(page.getByRole('dialog', { name: 'Apply from' })).toBeVisible()
     expect(await settledBox()).toEqual(closed)
     await choose.click()
-    await expect(page.getByRole('group', { name: 'Apply from week' })).toBeHidden()
+    await expect(page.getByRole('dialog', { name: 'Apply from' })).toBeHidden()
+
+    // The browser's Back button asks before the change is lost.
+    const question = page.getByRole('alertdialog', { name: 'Leave without saving?' })
+    await page.goBack()
+    await expect(question).toBeVisible()
+    await page.goBack()
+    await question.getByRole('button', { name: 'Keep editing' }).click()
+    await expect(page).toHaveURL(`/day/${now.key}/settings/templates/week`)
 
     await page.getByRole('button', { name: now.save }).click()
+    await expect(saved).toBeVisible()
+    await backToPlanner(page)
 
-    await expect(page.getByRole('dialog', { name: 'Week template' })).toBeHidden()
     await expect(weekPage.getByText(/Template saved/)).toBeHidden()
     await expect(checkbox(page, 'Bench, Done')).toBeVisible()
     await expect(checkbox(page, 'Squat, Done')).toBeChecked()
