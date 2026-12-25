@@ -4,7 +4,12 @@ import { useCallback, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useApi, useLocale, useScreen } from '../app/AppProviders.tsx'
 import { usePlannerContext } from './PlannerContext.tsx'
-import { useFocusRequest, usePageFocus, useWritingPage } from './pageFocus.ts'
+import {
+  useFocusRequest,
+  usePageFocus,
+  useWritingPage,
+  type EditorFocusRequest,
+} from './pageFocus.ts'
 import { nextTextSize, TEXT_SIZE_LABEL, useTextSize, writeTextSize } from './textSize.ts'
 import { pageLabel, pageSubtitle, pageTitle } from './weeks.ts'
 import { ConflictResolver } from '../editor/ConflictResolver.tsx'
@@ -63,6 +68,7 @@ export function NotePage({ view }: { view: NoteView }) {
       className="page"
       aria-label={label}
       aria-current={view.selected || undefined}
+      data-writing={writing || undefined}
       data-page-kind={view.kind}
       data-page-key={view.key}
       data-text-size={textSize}
@@ -125,7 +131,7 @@ function EditablePage({
 }: {
   view: NoteView
   label: string
-  focusRequest: { id: number; done: () => void } | undefined
+  focusRequest: EditorFocusRequest | undefined
   writing: boolean
   statusSlot: HTMLElement | null
 }) {
@@ -142,7 +148,7 @@ function EditablePage({
     [kind, key],
   )
   // That all is well is said only on the page being written in; anything else, on every page.
-  const quiet = !writing && (document.status === 'saved' || document.status === 'saving')
+  const quiet = !writing && document.status === 'saved'
   return (
     <>
       {document.isError && document.status === 'loading' && (

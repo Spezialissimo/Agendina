@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { addDays } from '@agendina/core'
+import { NoteResponse } from '@agendina/contract'
 import { checkbox, dayPage, enter, localToday, savedOnServer } from './helpers.ts'
 
 async function expectFillsScreen(page: Page, dialog: Locator) {
@@ -296,4 +297,28 @@ test('has the days on a row of their own, below Today and above the page', async
   })()`)
   expect(edges.top).toBeGreaterThanOrEqual(edges.buttons)
   expect(edges.below - edges.bottom).toBeGreaterThanOrEqual(6)
+})
+
+test('puts the cursor in a heading tapped near its top', async ({ page }) => {
+  const url = '/api/notes/day/2027-04-06'
+  // Written already when the test is run again on the same server.
+  const found = await page.request.get(url)
+  const revision = found.ok() ? NoteResponse.parse(await found.json()).note.revision : 0
+  const put = await page.request.put(url, {
+    headers: { origin: new URL(page.url()).origin },
+    data: {
+      content: 'Some text\n\n## Journal\n\nBelow it.\nlast',
+      baseRevision: revision,
+    },
+  })
+  expect(put.ok()).toBe(true)
+  await page.goto('/day/2027-04-06')
+  const heading = page.locator('.cm-line', { hasText: 'Journal' })
+  await expect(heading).toBeVisible()
+  await page.evaluate('document.fonts.ready.then(() => true)')
+
+  await heading.tap({ position: { x: 30, y: 4 } })
+
+  // On the heading, the line shows its markdown.
+  await expect(page.locator('.cm-line', { hasText: '## Journal' })).toBeVisible()
 })

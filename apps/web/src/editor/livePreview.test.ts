@@ -2,7 +2,7 @@ import { markdown, markdownLanguage } from '@codemirror/lang-markdown'
 import { EditorSelection, EditorState } from '@codemirror/state'
 import fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
-import { headingBlanks, livePreview, type PreviewItem } from './livePreview.ts'
+import { headingBlanks, listMarks, livePreview, type PreviewItem } from './livePreview.ts'
 
 /** A state for `doc` with the cursor at the `‸` marker (removed), or at the very end. */
 function state(docWithCursor: string, extraCursors: number[] = []): EditorState {
@@ -324,5 +324,30 @@ describe('blank lines around headings', () => {
         }
       }),
     )
+  })
+})
+
+describe('list marks', () => {
+  const marked = (doc: string) => {
+    const s = state(doc)
+    return listMarks(s).map((m) => {
+      const text = JSON.stringify(s.doc.sliceString(m.from, m.to))
+      return m.kind === 'indent' ? `indent ${String(m.depth)} ${text}` : `done ${text}`
+    })
+  }
+
+  it('gives the spaces of nested to-dos and bullets their depth, cursor or not', () => {
+    expect(marked('- [ ] a\n  - [ ] b\n    - c‸')).toEqual(['indent 1 "  "', 'indent 2 "    "'])
+    expect(marked('- [ ] a\n‸  - [ ] b')).toEqual(['indent 1 "  "'])
+  })
+
+  it('leaves alone numbered lists, tabs and lists in quotes', () => {
+    expect(marked('1. a\n   1. b‸')).toEqual([])
+    expect(marked('- a\n\t- b‸')).toEqual([])
+    expect(marked('> - a\n>   - b‸')).toEqual([])
+  })
+
+  it('covers a finished task from its first letter', () => {
+    expect(marked('- [x]  Gym **today**\n- [ ] not yet\n- [x] ‸')).toEqual(['done "Gym **today**"'])
   })
 })

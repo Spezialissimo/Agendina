@@ -83,7 +83,7 @@ describe('PageEditor in a real browser', () => {
           value={text}
           onChange={() => undefined}
           initialSelection={{ anchor: text.length, head: text.length }}
-          focusRequest={{ id: 1, done: () => undefined }}
+          focusRequest={{ id: 1, pending: () => true, done: () => undefined }}
         />
       </div>,
     )

@@ -199,8 +199,16 @@ export function useWritingPage(view: NoteView): boolean {
   return useSyncExternalStore(store.subscribe, store.writingPage) === pageId(view)
 }
 
+/** A focus request as the editor it is for sees it. */
+export interface EditorFocusRequest {
+  id: number
+  /** False once cancelled, which can happen before the editor has rendered without it. */
+  pending: () => boolean
+  done: () => void
+}
+
 /** The pending focus request for `view`, with a function to end it once fulfilled. */
-export function useFocusRequest(view: NoteView): { id: number; done: () => void } | undefined {
+export function useFocusRequest(view: NoteView): EditorFocusRequest | undefined {
   const { store } = usePageFocus()
   const request = useSyncExternalStore(store.subscribe, store.get)
   if (request === undefined || request.kind !== view.kind || request.key !== view.key)
@@ -208,6 +216,7 @@ export function useFocusRequest(view: NoteView): { id: number; done: () => void 
   const { id } = request
   return {
     id,
+    pending: () => store.get()?.id === id,
     done: () => {
       store.cancel(id)
     },

@@ -194,6 +194,59 @@ export function livePreview(state: EditorState, { focused = true } = {}): Previe
   return items
 }
 
+/** A range of a list line to style: its indenting spaces, or the text of a finished task. */
+export type ListMark =
+  | { kind: 'indent'; from: number; to: number; depth: number }
+  | { kind: 'done'; from: number; to: number }
+
+/**
+ * The indents of nested to-dos and bullets, whose spaces are too narrow to show the nesting, and
+ * the text of finished tasks, to be struck through from its first letter. Both are there whether
+ * or not the cursor is on the line, so that the text does not move.
+ */
+export function listMarks(state: EditorState): ListMark[] {
+  const marks: ListMark[] = []
+  fullTree(state).iterate({
+    enter(ref) {
+      if (ref.name !== 'ListItem') return
+      const item = ref.node
+      const mark = item.getChild('ListMark')
+      const task = item.getChild('Task')
+      if (mark === null || (task === null && item.parent?.name !== 'BulletList')) return
+      const line = state.doc.lineAt(mark.from)
+      let depth = 0
+      for (let node = item.parent; node !== null; node = node.parent) {
+        if (node.name === 'ListItem') depth++
+      }
+      // Spaces only: a tab has a width of its own, and a quote's `>` is not an indent.
+      if (depth > 0 && /^ +$/.test(state.doc.sliceString(line.from, mark.from))) {
+        marks.push({ kind: 'indent', from: line.from, to: mark.from, depth })
+      }
+      const marker = task?.getChild('TaskMarker')
+      if (marker != null && isChecked(state.doc.sliceString(marker.from, marker.to))) {
+        const rest = state.doc.sliceString(marker.to, line.to)
+        const from = line.to - rest.trimStart().length
+        if (from < line.to) marks.push({ kind: 'done', from, to: line.to })
+      }
+    },
+  })
+  return marks
+}
+
+/** A level of nesting, in pixels at the medium text size; the width of a space, in em. */
+const INDENT = 26
+const SPACE = 0.278
+
+function listDecoration(mark: ListMark): Range<Decoration> {
+  if (mark.kind === 'done') {
+    return Decoration.mark({ class: 'cm-done-text' }).range(mark.from, mark.to)
+  }
+  const each = (mark.depth * INDENT) / (mark.to - mark.from)
+  // Widened by letter spacing, the spaces stay text that the cursor moves through.
+  const style = `letter-spacing: calc(${String(each)}px * var(--text-scale, 1) - ${String(SPACE)}em)`
+  return Decoration.mark({ attributes: { style } }).range(mark.from, mark.to)
+}
+
 /** A blank line that gives up its height to a heading's spacing; `open` while the cursor is on it. */
 export interface HeadingBlank {
   from: number
@@ -235,12 +288,14 @@ function ontoBlank(forward: boolean, extend: boolean): Command {
     if (state.selection.ranges.length > 1 || (!extend && !range.empty)) return false
     const lineOf = (pos: number) => state.doc.lineAt(pos).number
     const moved = view.moveVertically(range, forward)
-    const step = forward ? 1 : -1
-    const next = lineOf(range.head) + step
-    // Only a whole line passed over: within a wrapped line the move stays on its number.
-    if (forward ? next >= lineOf(moved.head) : next <= lineOf(moved.head)) return false
-    const at = state.doc.line(next).from
-    if (!headingBlanks(state).some((blank) => blank.from === at)) return false
+    const from = lineOf(range.head)
+    const to = lineOf(moved.head)
+    // The first blank line passed over, on the way there (a table is passed over whole).
+    const passed = headingBlanks(state)
+      .map((blank) => blank.from)
+      .filter((pos) => (lineOf(pos) - from) * (lineOf(pos) - to) < 0)
+    const at = forward ? passed[0] : passed.at(-1)
+    if (at === undefined) return false
     view.dispatch({
       selection: extend
         ? EditorSelection.range(range.anchor, at, moved.goalColumn)
@@ -252,10 +307,16 @@ function ontoBlank(forward: boolean, extend: boolean): Command {
   }
 }
 
+const down = { run: ontoBlank(true, false), shift: ontoBlank(true, true) }
+const up = { run: ontoBlank(false, false), shift: ontoBlank(false, true) }
+
+/** The arrows, and the Mac's Ctrl+N and Ctrl+P, which move the same way. */
 const blankLineKeys = Prec.high(
   keymap.of([
-    { key: 'ArrowDown', run: ontoBlank(true, false), shift: ontoBlank(true, true) },
-    { key: 'ArrowUp', run: ontoBlank(false, false), shift: ontoBlank(false, true) },
+    { key: 'ArrowDown', ...down },
+    { key: 'ArrowUp', ...up },
+    { mac: 'Ctrl-n', ...down },
+    { mac: 'Ctrl-p', ...up },
   ]),
 )
 
@@ -446,7 +507,7 @@ function decorations(state: EditorState): DecorationSet {
         }).range(item.from, item.to)
     }
   })
-  return Decoration.set([...ranges, ...blanks], true)
+  return Decoration.set([...ranges, ...blanks, ...listMarks(state).map(listDecoration)], true)
 }
 
 const previewField = StateField.define<DecorationSet>({

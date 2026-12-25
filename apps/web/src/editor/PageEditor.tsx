@@ -5,6 +5,7 @@ import { markdown, markdownLanguage } from '@codemirror/lang-markdown'
 import { Annotation, EditorState, type TransactionSpec } from '@codemirror/state'
 import { EditorView, keymap, placeholder, type KeyBinding } from '@codemirror/view'
 import { useEffect, useLayoutEffect, useRef } from 'react'
+import type { EditorFocusRequest } from '../planner/pageFocus.ts'
 import { livePreviewExtension } from './livePreview.ts'
 import { focusAfterNavigation, rememberFocus } from './focusedEditor.ts'
 import { nestListItems } from './lists.ts'
@@ -23,8 +24,8 @@ interface Props {
   initialSelection?: { anchor: number; head: number }
   /** Called when the user moves the cursor or edits, while the editor has focus. */
   onSelectionChange?: (selection: { anchor: number; head: number }) => void
-  /** Takes keyboard focus when given a new request id, then calls `done`. */
-  focusRequest?: { id: number; done: () => void } | undefined
+  /** Takes keyboard focus when given a new request id that is still pending, then calls `done`. */
+  focusRequest?: EditorFocusRequest | undefined
   /** Puts the cursor in the editor when it appears. */
   autoFocus?: boolean
 }
@@ -193,8 +194,10 @@ export function PageEditor({
   const focusRequestId = focusRequest?.id
   useEffect(() => {
     if (focusRequestId === undefined || view.current === undefined) return
+    // The user may have moved on since this was rendered: focus is then theirs.
+    if (latestFocusRequest.current?.pending() !== true) return
     focusAfterNavigation(view.current)
-    latestFocusRequest.current?.done()
+    latestFocusRequest.current.done()
   }, [focusRequestId])
 
   return <div ref={host} className="editor" data-editor="" />

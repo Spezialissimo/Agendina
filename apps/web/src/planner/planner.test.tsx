@@ -105,6 +105,41 @@ describe('planner', () => {
       })
     })
 
+    it('still says that a page not being written in is being saved', async () => {
+      // A save of the week page that never gets an answer.
+      const slow: TestServer = {
+        ...server,
+        fetch: (input, init) =>
+          init?.method === 'PUT' && input.includes('/api/notes/week/')
+            ? new Promise<Response>(() => undefined)
+            : server.fetch(input, init),
+      }
+      renderApp(slow, '/day/2026-10-26')
+      placeCursor(await textbox(DAY), 0)
+
+      typeInto(await textbox(WEEK), 'Plan the trip')
+
+      const saving = await within(status(WEEK)).findByText('Saving…', {}, { timeout: 3000 })
+      expect(saving).toBeVisible()
+      expect(aa(WEEK)).toBeNull()
+    })
+
+    it('marks the page being written in, for its edge, not every selected page', async () => {
+      await open()
+      await waitFor(() => {
+        expect(page(DAY)).toHaveAttribute('data-writing')
+      })
+      expect(page(WEEK)).not.toHaveAttribute('data-writing')
+
+      placeCursor(await textbox(WEEK), 0)
+
+      expect(page(WEEK)).toHaveAttribute('data-writing')
+      expect(page(DAY)).not.toHaveAttribute('data-writing')
+      // Both stay the selected ones.
+      expect(page(DAY)).toHaveAttribute('aria-current', 'true')
+      expect(page(WEEK)).toHaveAttribute('aria-current', 'true')
+    })
+
     it('still says when a page not being written in could not be saved', async () => {
       await open()
       placeCursor(await textbox(DAY), 0)

@@ -1465,9 +1465,9 @@ button.week-grid-row[aria-current] {
   overflow: auto;
 }
 
-/* The page of the selected day or week: its neighbours are written in too, so only its edge
-   tells it apart. */
-.page[aria-current] {
+/* The page being written in, the one with "Saved" and "Aa" (pageFocus.ts): its neighbours are
+   written in too, so only its edge tells it apart. */
+.page[data-writing] {
   border-color: var(--soft);
 }
 
@@ -2134,6 +2134,11 @@ button.week-grid-row[aria-current] {
   padding: 0;
 }
 
+/* The writing keeps to a length that reads well; a table, aligned text included, may be wider. */
+.editor .cm-line:not(.cm-table-line) {
+  max-width: calc(640px * var(--text-scale, 1));
+}
+
 .editor .cm-placeholder {
   color: var(--soft);
 }
@@ -2261,8 +2266,10 @@ button.week-grid-row[aria-current] {
   padding-top: calc(22px * var(--text-scale, 1) - 14px);
 }
 
+/* A blank line before a heading is the space itself: WebKit sends a tap in the top padding of a
+   line to the line below. */
 .editor .cm-line.cm-blank + .cm-line:is(.cm-h1, .cm-h2, .cm-h3, .cm-h4, .cm-h5, .cm-h6) {
-  padding-top: calc(18px * var(--text-scale, 1));
+  padding-top: 0;
 }
 
 .editor .cm-line:is(.cm-h1, .cm-h2, .cm-h3, .cm-h4, .cm-h5, .cm-h6):has(+ .cm-blank) {
@@ -2274,6 +2281,14 @@ button.week-grid-row[aria-current] {
   height: calc(4px * var(--text-scale, 1));
   overflow: hidden;
   line-height: calc(4px * var(--text-scale, 1));
+}
+
+.editor
+  .cm-line.cm-blank:not(.cm-blank-open):has(
+    + .cm-line:is(.cm-h1, .cm-h2, .cm-h3, .cm-h4, .cm-h5, .cm-h6)
+  ) {
+  height: calc(22px * var(--text-scale, 1));
+  line-height: calc(22px * var(--text-scale, 1));
 }
 
 .editor .cm-strong {
@@ -2334,6 +2349,9 @@ button.week-grid-row[aria-current] {
 
 .editor .cm-task-done {
   color: var(--soft);
+}
+
+.editor .cm-done-text {
   text-decoration: line-through;
   text-decoration-color: color-mix(in srgb, var(--soft) 60%, transparent);
 }
@@ -2377,10 +2395,29 @@ button.week-grid-row[aria-current] {
 
 .editor .cm-table-widget th {
   font-weight: 600;
+  /* The editor breaks words anywhere, which would set a narrow heading one letter to a line. */
+  overflow-wrap: normal;
+  word-break: normal;
 }
 
 .editor .cm-table-widget :is(th.cm-check-col, td:has(.cm-checkbox)) {
   text-align: center;
+}
+
+/* With whole words in its headings a table can outgrow a narrow page: its cells give up room.
+   Past that it scrolls within the editor, which as a container is never widened by it. */
+.editor {
+  container: editor / inline-size;
+}
+
+.editor > .cm-editor {
+  min-width: 0;
+}
+
+@container editor (max-width: 300px) {
+  .editor .cm-table-widget :is(th, td) {
+    padding-inline: 6px;
+  }
 }
 
 .editor .cm-table-widget .cm-checkbox {

@@ -1,5 +1,5 @@
 import { EditorSelection } from '@codemirror/state'
-import { EditorView } from '@codemirror/view'
+import { EditorView, keymap } from '@codemirror/view'
 import { useState } from 'react'
 import { describe, expect, it } from 'vitest'
 import { page, userEvent } from 'vitest/browser'
@@ -112,5 +112,179 @@ describe('the writing', () => {
     await userEvent.click(line('last'))
 
     expect(cursorLine(view)).toBe(6)
+  })
+})
+
+/** A table between two headings, with a blank line on each side of it. */
+const TABLE = '## Training\n\n| Squat | Mo |\n| --- | --- |\n| Row | [ ] |\n\n## Notes\nend'
+
+/** The lines the cursor visits, pressing `key` until it is on `last`. */
+async function walk(view: EditorView, press: () => Promise<void> | void, last: number) {
+  const visited = [cursorLine(view)]
+  for (let i = 0; i < 12 && cursorLine(view) !== last; i++) {
+    await press()
+    visited.push(cursorLine(view))
+  }
+  return visited
+}
+
+describe('arrows around a table', () => {
+  const key = (keys: string) => () => userEvent.keyboard(keys)
+
+  it.each([
+    ['down', '{ArrowDown}', 1, 7],
+    ['up', '{ArrowUp}', 7, 1],
+    ['down with shift', '{Shift>}{ArrowDown}{/Shift}', 1, 7],
+    ['up with shift', '{Shift>}{ArrowUp}{/Shift}', 7, 1],
+  ])('stops on the blank lines on both sides going %s', async (_, keys, from, to) => {
+    const view = await editor(TABLE)
+    view.focus()
+    view.dispatch({ selection: EditorSelection.cursor(view.state.doc.line(from).from) })
+
+    const visited = await walk(view, key(keys), to)
+
+    expect(visited.at(-1)).toBe(to)
+    expect(visited).toContain(2)
+    expect(visited).toContain(6)
+  })
+
+  /** Runs the Mac's binding for `name` as the keymap would, on any platform. */
+  const run = (view: EditorView, name: string, shift: boolean) => () => {
+    const bindings = view.state.facet(keymap).flat()
+    for (const binding of bindings.filter((b) => b.mac === name)) {
+      if ((shift ? binding.shift : binding.run)?.(view) === true) return
+    }
+  }
+
+  it.each([
+    ['Ctrl-n', false, 1, 7],
+    ['Ctrl-p', false, 7, 1],
+    ['Ctrl-n', true, 1, 7],
+    ['Ctrl-p', true, 7, 1],
+  ])('stops on them with %s too (shift: %s)', async (name, shift, from, to) => {
+    const view = await editor(TABLE)
+    view.focus()
+    view.dispatch({ selection: EditorSelection.cursor(view.state.doc.line(from).from) })
+
+    const visited = await walk(view, run(view, name, shift), to)
+
+    expect(visited.at(-1)).toBe(to)
+    expect(visited).toContain(2)
+    expect(visited).toContain(6)
+  })
+
+  // The keys themselves, where the browser is a Mac's.
+  it.skipIf(!navigator.platform.startsWith('Mac'))('steps with the Mac keys', async () => {
+    const view = await editor()
+    view.focus()
+    view.dispatch({ selection: EditorSelection.cursor(0) })
+
+    expect(await walk(view, key('{Control>}n{/Control}'), 5)).toEqual([1, 2, 3, 4, 5])
+    expect(await walk(view, key('{Control>}p{/Control}'), 1)).toEqual([5, 4, 3, 2, 1])
+  })
+})
+
+const LIST = [
+  '- [ ] Groceries',
+  '  - [ ] Chestnuts',
+  '    - Peeled',
+  '- [x] Call the plumber',
+  'last',
+].join('\n')
+
+const left = (view: EditorView, line: number, text: string) => {
+  const { from, text: whole } = view.state.doc.line(line)
+  const at = view.coordsAtPos(from + whole.indexOf(text), 1)
+  if (at === null) throw new Error('not drawn')
+  return at.left
+}
+
+describe('lists', () => {
+  it.each(['without the cursor', 'with the cursor'])(
+    'indents each level by 26px, %s on the line',
+    async (where) => {
+      const view = await editor(LIST)
+      view.focus()
+      const line = where === 'with the cursor' ? 2 : 5
+      view.dispatch({ selection: EditorSelection.cursor(view.state.doc.line(line).to) })
+      await expect
+        .poll(() => left(view, 2, 'Chestnuts') - left(view, 1, 'Groceries'))
+        .toBeCloseTo(26, 0)
+
+      const parent = view.coordsAtPos(view.state.doc.line(1).from + '- [ ] '.length, 1)
+      const child = view.coordsAtPos(view.state.doc.line(2).from + '  - [ ] '.length, 1)
+      expect((child?.left ?? 0) - (parent?.left ?? 0)).toBeCloseTo(26, 0)
+    },
+  )
+
+  it('places the cursor among the indenting spaces', async () => {
+    const view = await editor(LIST)
+    view.focus()
+    const { from } = view.state.doc.line(2)
+    view.dispatch({ selection: EditorSelection.cursor(from) })
+    const xs = () => [0, 1, 2].map((n) => view.coordsAtPos(from + n, 1)?.left ?? Number.NaN)
+
+    // Two spaces, one level: each takes half of it, and the cursor can stand between them.
+    await expect.poll(() => (xs()[2] ?? 0) - (xs()[0] ?? 0)).toBeCloseTo(26, 0)
+    expect((xs()[1] ?? 0) - (xs()[0] ?? 0)).toBeCloseTo(13, 0)
+    expect(view.state.doc.toString()).toBe(LIST)
+  })
+
+  it('strikes a finished task from its first letter', async () => {
+    await editor(LIST)
+
+    const struck = [...document.querySelectorAll('.cm-line *')].filter(
+      (e) => getComputedStyle(e).textDecorationLine === 'line-through',
+    )
+    expect(struck.map((e) => e.textContent)).toEqual(['Call the plumber'])
+    const line = struck[0]?.closest('.cm-line')
+    expect(line && getComputedStyle(line).textDecorationLine).toBe('none')
+  })
+})
+
+describe('line length', () => {
+  it('is limited for text, not for tables', async () => {
+    const wide = `| ${'A wide heading '.repeat(6)}| B |\n| --- | --- |\n| 1 | 2 |`
+    await page.viewport(1000, 600)
+    await editor(`${'word '.repeat(60)}\n\n${wide}\n\nend`)
+
+    expect(document.querySelector('.cm-line')?.getBoundingClientRect().width).toBeCloseTo(640, 0)
+    expect(
+      document.querySelector('.cm-table-widget')?.getBoundingClientRect().width,
+    ).toBeGreaterThan(640)
+  })
+})
+
+describe('a table on a narrow page', () => {
+  const table = (days: string[]) =>
+    [
+      `| Exercise | ${days.join(' | ')} |`,
+      `| --- |${' --- |'.repeat(days.length)}`,
+      `| Bench press |${' [ ] |'.repeat(days.length)}`,
+      '',
+      'end',
+    ].join('\n')
+
+  const sideways = (selector: string) => {
+    const element = document.querySelector(selector)
+    return (element?.scrollWidth ?? 0) - (element?.clientWidth ?? 0)
+  }
+
+  // 300px leaves the editor about as wide as the narrower of two pages at 700px.
+  it('keeps its headings whole and fits', async () => {
+    await page.viewport(300, 600)
+    await editor(table(['Mo', 'We', 'Fr', 'Sa']))
+
+    const headings = [...document.querySelectorAll('th')].map((th) => th.offsetHeight)
+    expect(Math.max(...headings)).toBeLessThan(40)
+    expect(sideways('.cm-scroller')).toBe(0)
+  })
+
+  it('scrolls within the editor, not the page, when it cannot fit', async () => {
+    await page.viewport(300, 600)
+    await editor(table(['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su']))
+
+    expect(sideways('.cm-scroller')).toBeGreaterThan(0)
+    expect(sideways('.page')).toBe(0)
   })
 })
