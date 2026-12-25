@@ -94,6 +94,15 @@ describe('accordions', () => {
     expect(screen.queryByRole('separator')).not.toBeInTheDocument()
   })
 
+  it('names a closed page by its weekday and date', async () => {
+    await api.saveSettings(settingsWithLayout(WEEK_THEN_DAY))
+    await open()
+
+    const closed = bar(MONDAY)
+    expect(within(closed).getByText('Monday')).toBeInTheDocument()
+    expect(within(closed).getByText('Oct 26, 2026')).toBeInTheDocument()
+  })
+
   it('opens a page from its bar and closes the open one', async () => {
     const { user } = await open()
 

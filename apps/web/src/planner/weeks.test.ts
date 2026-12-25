@@ -1,6 +1,6 @@
-import { ISO_WEEK, US_WEEK } from '@agendina/core'
+import { ISO_WEEK, US_WEEK, type ResolvedNode } from '@agendina/core'
 import { describe, expect, it } from 'vitest'
-import { pageSubtitle, pageTitle, weekTitle } from './weeks.ts'
+import { nodeTitle, pageSubtitle, pageTitle, weekTitle } from './weeks.ts'
 
 describe('day pages', () => {
   it('are titled by the weekday, with the date as subtitle', () => {
@@ -23,6 +23,51 @@ describe('weekTitle', () => {
   it('is the title of a week page', () => {
     expect(pageTitle('week', '2026-10-26', 'en-GB', ISO_WEEK)).toBe(
       weekTitle('2026-10-26', ISO_WEEK),
+    )
+  })
+})
+
+describe('nodeTitle', () => {
+  const note = (id: string, kind: 'day' | 'week'): ResolvedNode => ({
+    type: 'panel',
+    id,
+    view: { type: 'note', kind, key: '2026-12-21', selected: true },
+  })
+
+  it('names every page inside, separated by commas', () => {
+    const node: ResolvedNode = {
+      type: 'split',
+      id: 's',
+      direction: 'column',
+      children: [
+        {
+          size: 0.5,
+          node: { type: 'panel', id: 'c', view: { type: 'calendar', focus: '2026-12-21' } },
+        },
+        {
+          size: 0.5,
+          node: {
+            type: 'accordion',
+            id: 'a',
+            direction: 'column',
+            children: [
+              { size: 0.5, node: note('w', 'week') },
+              { size: 0.5, node: note('d', 'day') },
+            ],
+          },
+        },
+      ],
+    }
+
+    expect(nodeTitle(node, 'en-US', ISO_WEEK)).toBe('Calendar, Week 52, Monday')
+  })
+})
+
+describe('short subtitles', () => {
+  it('leave the year out, as on the phone', () => {
+    expect(pageSubtitle('day', '2026-12-23', 'en-US', { year: false })).toBe('Dec 23')
+    expect(pageSubtitle('week', '2026-12-21', 'en-US', { year: false }).replace(/\s/g, ' ')).toBe(
+      'Dec 21 – 27',
     )
   })
 })

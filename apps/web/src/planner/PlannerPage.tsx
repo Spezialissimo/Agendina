@@ -28,7 +28,7 @@ import {
 import { useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useMemo, useState, type ContextType } from 'react'
 import { Navigate, useNavigate, useParams } from 'react-router'
-import { useApi, useScreen, useToday } from '../app/AppProviders.tsx'
+import { useApi, useLocale, useScreen, useToday } from '../app/AppProviders.tsx'
 import { CommandPalette } from '../commands/CommandPalette.tsx'
 import { COMMANDS, type CommandId } from '../commands/registry.ts'
 import { useShortcuts } from '../commands/useShortcuts.ts'
@@ -46,6 +46,7 @@ import { PageFocus, PageFocusContext, focusTarget, type PageFocusApi } from './p
 import { useCurrentDay } from './useCurrentDay.ts'
 import { useLiveUpdates } from './useLiveUpdates.ts'
 import { useSettings } from './useSettings.ts'
+import { nodeTitle } from './weeks.ts'
 import { readOpenChildren, useOpenChildren, writeOpenChildren } from './openChildren.ts'
 import {
   forgetOpenDrawers,
@@ -140,6 +141,7 @@ export function PlannerPage() {
 function Planner({ focus }: { focus: DayKey }) {
   const today = useToday()
   const screen = useScreen()
+  const locale = useLocale()
   const api = useApi()
   const navigate = useNavigate()
   const queryClient = useQueryClient()
@@ -628,6 +630,7 @@ function Planner({ focus }: { focus: DayKey }) {
               <DrawerFrame
                 layout={resolveLayout(active.layout, focus, settings.weekRule)}
                 openDrawers={openDrawers}
+                nameOf={(node) => nodeTitle(node, locale, settings.weekRule)}
                 onToggle={toggleDrawer}
                 resizable={!active.preset}
                 onResizeDrawer={(edge, size) => {

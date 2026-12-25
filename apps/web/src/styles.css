@@ -760,7 +760,7 @@ button.week-grid-row[aria-current] {
 }
 
 .separator {
-  flex: 0 0 1rem;
+  flex: 0 0 0.75rem;
   position: relative;
   cursor: col-resize;
   touch-action: none;
@@ -789,11 +789,11 @@ button.week-grid-row[aria-current] {
   background: var(--rule);
 }
 
-/* An accordion: one child open in its room, the others thin title bars in their places. */
+/* An accordion: one child open in its room, the others title bars in their places. */
 .accordion {
   display: flex;
   flex: 1;
-  gap: 0.25rem;
+  gap: 8px;
   min-width: 0;
   min-height: 0;
 }
@@ -810,37 +810,58 @@ button.week-grid-row[aria-current] {
 }
 
 .accordion-bar {
+  display: flex;
   flex: none;
-  overflow: hidden;
-  padding: 0.35rem 0.75rem;
+  align-items: center;
+  gap: 12px;
+  min-height: 48px;
+  padding: 4px 16px 4px 32px;
   border: none;
-  border-radius: 4px;
+  border-radius: var(--radius);
   background: var(--chip);
   color: var(--soft);
   font: inherit;
-  font-size: 0.8125rem;
   text-align: start;
-  text-overflow: ellipsis;
-  white-space: nowrap;
   cursor: pointer;
 }
 
+.accordion-bar > svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
+
 .accordion-bar-label {
-  display: block;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 12px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.accordion-bar-title {
+  color: var(--ink);
+  font: 600 18px/24px var(--font-writing);
 }
 
 /* Only the label is written sideways: Firefox does not stretch a sideways button to the pages'
    height. */
 .accordion-row > .accordion-bar {
-  display: flex;
-  padding: 0.75rem 0.35rem;
+  flex-direction: column;
+  width: 48px;
+  padding: 14px 0;
 }
 
 .accordion-row > .accordion-bar > .accordion-bar-label {
+  flex: 0 1 auto;
+  order: 1;
+  min-height: 0;
   max-height: 100%;
+  overflow: hidden;
   writing-mode: vertical-rl;
+  rotate: 180deg;
 }
 
 /* Opening an accordion child from its bar or a drawer from its button (slide.ts): each bar,
@@ -984,13 +1005,13 @@ button.week-grid-row[aria-current] {
   flex-direction: row-reverse;
 }
 
-/* Closed, the strip keeps the same distance from the main area as an open drawer's separator. */
+/* Closed, the strip keeps the distance of two pages from the main area. */
 .drawer[data-drawer='left']:not([data-open]) {
-  margin-right: 1rem;
+  margin-right: 0.75rem;
 }
 
 .drawer[data-drawer='right']:not([data-open]) {
-  margin-left: 1rem;
+  margin-left: 0.75rem;
 }
 
 .drawer-pages {
@@ -1000,8 +1021,104 @@ button.week-grid-row[aria-current] {
   min-height: 0;
 }
 
-/* A drawer's button is a hairline along its edge, like the edge of a sheet, so it does not draw
-   the eye; hovered or focused, its whole width is tinted and the » shows. */
+/* A drawer on the planner. Closed, it is a strip at the screen's edge naming the pages inside;
+   open, its pages lie on their own ground, with a handle to close it. */
+.drawer-frame:not(.layout-editor-frame) > .drawer {
+  gap: 0;
+}
+
+.drawer-frame:not(.layout-editor-frame) > .drawer[data-open] > .drawer-pages {
+  padding: 12px;
+  background: var(--chip);
+}
+
+.drawer-frame:not(.layout-editor-frame) > .drawer[data-drawer='left'] > .drawer-pages {
+  border-radius: 0 12px 12px 0;
+}
+
+.drawer-frame:not(.layout-editor-frame) > .drawer[data-drawer='right'] > .drawer-pages {
+  border-radius: 12px 0 0 12px;
+}
+
+/* The separator gives an open drawer its distance from the main area; without one, a margin. */
+.drawer-frame:not(.layout-editor-frame) > .drawer > .separator {
+  flex-basis: 8px;
+}
+
+.drawer-frame:not(.layout-editor-frame)
+  > .drawer[data-drawer='left'][data-open]:not(:has(> .separator)) {
+  margin-right: 8px;
+}
+
+.drawer-frame:not(.layout-editor-frame)
+  > .drawer[data-drawer='right'][data-open]:not(:has(> .separator)) {
+  margin-left: 8px;
+}
+
+.drawer-handle {
+  display: flex;
+  flex: none;
+  position: relative;
+  align-self: center;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 72px;
+  padding: 0;
+  border: 0;
+  border-radius: 0 10px 10px 0;
+  background: var(--chip);
+  color: var(--ink);
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.drawer[data-drawer='right'] > .drawer-handle {
+  border-radius: 10px 0 0 10px;
+}
+
+.drawer:not([data-open]) > .drawer-handle {
+  flex-direction: column;
+  align-self: stretch;
+  justify-content: flex-start;
+  gap: 18px;
+  width: 40px;
+  height: auto;
+  min-height: 0;
+  padding: 14px 0;
+}
+
+.drawer-handle > svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
+
+.drawer-name {
+  min-height: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  writing-mode: vertical-rl;
+  rotate: 180deg;
+}
+
+/* At the screen's edge an outline outside would be cut off. */
+.drawer-handle:focus-visible {
+  outline-offset: -2px;
+}
+
+/* The strips and drawers reach the edge of the window. */
+.pages:has(> .drawer-frame:not(.layout-editor-frame) > .drawer[data-drawer='left']) {
+  padding-left: 0;
+}
+
+.pages:has(> .drawer-frame:not(.layout-editor-frame) > .drawer[data-drawer='right']) {
+  padding-right: 0;
+}
+
+/* The layout editor's button for a drawer is a hairline along its edge. */
 .drawer-button {
   display: flex;
   flex: none;
@@ -1044,25 +1161,6 @@ button.week-grid-row[aria-current] {
     background: var(--soft);
     opacity: 0.4;
   }
-}
-
-/* » points inwards on a closed drawer, outwards on an open one. */
-.drawer-glyph {
-  position: relative;
-  display: inline-block;
-  line-height: 1;
-  opacity: 0;
-  transition: opacity 0.15s;
-}
-
-.drawer-button:hover .drawer-glyph,
-.drawer-button:focus-visible .drawer-glyph {
-  opacity: 1;
-}
-
-.drawer[data-drawer='left'][data-open] .drawer-glyph,
-.drawer[data-drawer='right']:not([data-open]) .drawer-glyph {
-  rotate: 180deg;
 }
 
 .layout-editor {
@@ -1348,6 +1446,9 @@ button.week-grid-row[aria-current] {
   width: 100%;
   height: 100%;
   min-height: 2.1rem;
+  /* The selected day's fill keeps off its neighbours. */
+  border: 2px solid transparent;
+  background-clip: padding-box;
   font-size: inherit;
 }
 
@@ -1360,7 +1461,7 @@ button.week-grid-row[aria-current] {
   background: var(--page);
   border: 1px solid var(--rule);
   border-radius: var(--radius);
-  padding: 1.5rem 1.75rem;
+  padding: 26px 32px;
   overflow: auto;
 }
 
@@ -1370,29 +1471,132 @@ button.week-grid-row[aria-current] {
   border-color: var(--soft);
 }
 
+/* The title with its date beside it, then the save status and the text size. */
 .page-header {
-  display: grid;
-  grid-template-columns: 1fr auto auto;
-  align-items: start;
-  column-gap: 0.75rem;
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+  container: page-header / inline-size;
 }
 
-.page-header h2,
-.page-header .page-subtitle {
-  grid-column: 1;
-  font-family: var(--font-writing);
+.page-title {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 12px;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .page-header h2 {
+  min-width: 0;
   margin: 0;
-  font-size: calc(1.75rem * var(--text-scale));
+  font-family: var(--font-writing);
+  /* Smaller where "Wednesday" would not fit beside the tools, so that no word is broken. */
+  font-size: min(1.75rem * var(--text-scale), max(1rem, (100cqi - 110px) / 5.6));
   line-height: calc(36 / 28);
 }
 
-.page-text-size {
-  grid-column: 2;
-  grid-row: 1;
-  font-size: 0.9rem;
+.page-tools {
+  display: flex;
+  flex: none;
+  align-items: baseline;
+  gap: 12px;
+}
+
+/* A fixed room for the status, which grows out of it to the left: a longer one moves nothing. */
+.page-status {
+  position: relative;
+  width: 52px;
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.page-status::before {
+  content: '\200b';
+}
+
+.page-header .page-text-size {
+  min-height: 0;
+  margin: -4px -6px -4px 0;
+  padding: 4px 6px;
+  font-size: 15px;
+}
+
+/* A very narrow page: the status and "Aa" get a row of their own, above the title, which has the
+   whole width. The row is always there, so nothing moves when they show. */
+@container page-header (max-width: 259.98px) {
+  .page-header h2 {
+    font-size: min(1.75rem * var(--text-scale), max(1rem, 17.5cqi));
+  }
+
+  .page-tools {
+    order: -1;
+    flex: 0 0 100%;
+    justify-content: flex-end;
+  }
+
+  .page-status {
+    flex: 1;
+    width: auto;
+    min-height: 18px;
+    text-align: right;
+  }
+
+  .page-status::before {
+    content: none;
+  }
+
+  .page-header .save-status {
+    position: static;
+    white-space: normal;
+  }
+}
+
+/* Where there is no room for a long status beside the title, it goes in the margin above. */
+@container page-header (min-width: 260px) and (max-width: 419.98px) {
+  .page-status:has(> [data-status='dirty']) {
+    position: static;
+  }
+
+  .page-header .save-status[data-status='dirty'] {
+    top: auto;
+    bottom: 100%;
+  }
+}
+
+@container page-header (min-width: 260px) and (max-width: 559.98px) {
+  .page-status:has(> :is([data-status='offline'], [data-status='conflict'])) {
+    position: static;
+  }
+
+  .page-header .save-status:is([data-status='offline'], [data-status='conflict']) {
+    top: auto;
+    bottom: 100%;
+  }
+}
+
+/* A drawer's pages are closer set. */
+.drawer-frame:not(.layout-editor-frame) .drawer-pages .page {
+  padding: 20px 24px;
+}
+
+.drawer-frame:not(.layout-editor-frame) .drawer-pages .page-header h2 {
+  font-size: min(1.5rem * var(--text-scale), max(1rem, (100cqi - 110px) / 5.6));
+  line-height: calc(32 / 24);
+}
+
+.drawer-frame:not(.layout-editor-frame) .drawer-pages .calendar-page {
+  padding: 12px 20px 16px;
+}
+
+@media (max-width: 419.98px) {
+  .planner[data-screen='desktop'] .page {
+    padding: 20px 16px;
+  }
 }
 
 /* The page's text scales together: the editor, the title and the subtitle all use this factor. */
@@ -1484,7 +1688,7 @@ button.week-grid-row[aria-current] {
 }
 
 .page-subtitle {
-  margin: 0.25rem 0 0;
+  margin: 0;
   color: var(--soft);
   font-size: calc(0.875rem * var(--text-scale));
 }
@@ -1902,7 +2106,7 @@ button.week-grid-row[aria-current] {
   flex: 1;
   display: flex;
   min-height: 12rem;
-  margin-top: 1.25rem;
+  margin-top: 14px;
 }
 
 .editor .cm-editor {
@@ -1940,11 +2144,15 @@ button.week-grid-row[aria-current] {
 }
 
 .save-status {
-  margin: 0.5rem 0 0;
-  min-height: 1.2em;
-  font-size: 0.75rem;
+  position: absolute;
+  top: 0;
+  right: 0;
+  margin: 0;
+  background: var(--page);
   color: var(--soft);
-  text-align: right;
+  font-size: 13px;
+  line-height: 18px;
+  white-space: nowrap;
 }
 
 .save-status[data-status='offline'],
@@ -2043,6 +2251,31 @@ button.week-grid-row[aria-current] {
   line-height: calc(27 / 18);
 }
 
+/* A heading's spacing, blank lines around it included (livePreview.ts, headingBlanks). */
+.editor .cm-line:is(.cm-h1, .cm-h2, .cm-h3, .cm-h4, .cm-h5, .cm-h6) {
+  padding: calc(22px * var(--text-scale, 1)) 0 calc(4px * var(--text-scale, 1));
+}
+
+/* At the top of a page the editor's own margin is part of the space. */
+.editor .cm-line:is(.cm-h1, .cm-h2, .cm-h3, .cm-h4, .cm-h5, .cm-h6):first-child {
+  padding-top: calc(22px * var(--text-scale, 1) - 14px);
+}
+
+.editor .cm-line.cm-blank + .cm-line:is(.cm-h1, .cm-h2, .cm-h3, .cm-h4, .cm-h5, .cm-h6) {
+  padding-top: calc(18px * var(--text-scale, 1));
+}
+
+.editor .cm-line:is(.cm-h1, .cm-h2, .cm-h3, .cm-h4, .cm-h5, .cm-h6):has(+ .cm-blank) {
+  padding-bottom: 0;
+}
+
+/* Thin, not gone: a click can still land on it. */
+.editor .cm-line.cm-blank:not(.cm-blank-open) {
+  height: calc(4px * var(--text-scale, 1));
+  overflow: hidden;
+  line-height: calc(4px * var(--text-scale, 1));
+}
+
 .editor .cm-strong {
   font-weight: 650;
 }
@@ -2075,8 +2308,7 @@ button.week-grid-row[aria-current] {
 }
 
 .editor .cm-quote {
-  border-left: 3px solid var(--rule);
-  padding-left: 0.75rem;
+  padding-left: 26px;
   color: var(--soft);
   font-style: italic;
 }
@@ -2095,7 +2327,7 @@ button.week-grid-row[aria-current] {
   font-size: inherit;
   width: calc(16em / 17);
   height: calc(16em / 17);
-  margin: 0 0.35em 0 0;
+  margin: 0 calc(6em / 17) 0 0;
   vertical-align: -0.15em;
   cursor: pointer;
 }
@@ -2115,27 +2347,39 @@ button.week-grid-row[aria-current] {
 }
 
 .editor .cm-table-widget {
-  padding: 0.25rem 0;
+  padding: 6px 0;
 }
 
 .editor .cm-table-widget table {
-  border-collapse: collapse;
+  overflow: clip;
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  border-collapse: separate;
+  border-spacing: 0;
+}
+
+/* A column of checkboxes gets room to be ticked in. */
+.editor .cm-table-widget table:has(.cm-check-col) {
+  min-width: min(100%, 330px);
 }
 
 .editor .cm-table-widget th,
 .editor .cm-table-widget td {
-  border: 1px solid var(--rule);
-  padding: 0.3rem 0.75rem;
+  border-bottom: 1px solid var(--rule);
+  padding: 3px 12px;
   text-align: left;
   cursor: text;
 }
 
-.editor .cm-table-widget th {
-  font-weight: 600;
-  background: color-mix(in srgb, var(--rule) 45%, transparent);
+.editor .cm-table-widget tr:last-child > * {
+  border-bottom: 0;
 }
 
-.editor .cm-table-widget td:has(.cm-checkbox) {
+.editor .cm-table-widget th {
+  font-weight: 600;
+}
+
+.editor .cm-table-widget :is(th.cm-check-col, td:has(.cm-checkbox)) {
   text-align: center;
 }
 
@@ -2187,6 +2431,32 @@ button.week-grid-row[aria-current] {
 
 .planner[data-screen='phone'] main.pages {
   padding: 0 0.5rem 0.75rem;
+}
+
+.planner[data-screen='phone'] .page {
+  padding: 20px 22px;
+}
+
+.planner[data-screen='phone'] .save-status {
+  font-size: 14px;
+}
+
+.planner[data-screen='phone'] .editor {
+  margin-top: 10px;
+}
+
+/* To-dos a finger can tell apart. */
+.planner[data-screen='phone'] .editor .cm-line:has(.cm-checkbox) {
+  padding-block: 5px;
+}
+
+.planner[data-screen='phone'] .accordion-bar {
+  min-height: 56px;
+  padding: 4px 18px 4px 22px;
+}
+
+.planner[data-screen='phone'] .accordion-bar-title {
+  font-size: 19px;
 }
 
 .planner[data-screen='phone'] .week-arrow {
@@ -2331,10 +2601,6 @@ button.week-grid-row[aria-current] {
     height: 44px;
   }
 
-  .accordion-bar {
-    min-height: 44px;
-  }
-
   .accordion-row > .accordion-bar {
     min-width: 44px;
     min-height: 0;
@@ -2343,6 +2609,23 @@ button.week-grid-row[aria-current] {
   .drawer-button {
     min-width: 44px;
     min-height: 44px;
+  }
+
+  /* Drawn narrower than a finger: the touch area reaches further. */
+  .drawer-handle::after {
+    content: '';
+    position: absolute;
+    inset: 0 -10px;
+  }
+
+  .drawer:not([data-open]) > .drawer-handle::after {
+    inset: 0 -2px;
+  }
+
+  .page-header .page-text-size {
+    min-height: 44px;
+    margin: -13px -10px -13px -8px;
+    font-size: 16px;
   }
 
   .week-day {

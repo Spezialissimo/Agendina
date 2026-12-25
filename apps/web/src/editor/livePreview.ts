@@ -1,6 +1,20 @@
 import { syntaxTree } from '@codemirror/language'
-import { type EditorState, type Range, StateEffect, StateField } from '@codemirror/state'
-import { Decoration, type DecorationSet, EditorView, WidgetType } from '@codemirror/view'
+import {
+  EditorSelection,
+  type EditorState,
+  Prec,
+  type Range,
+  StateEffect,
+  StateField,
+} from '@codemirror/state'
+import {
+  type Command,
+  Decoration,
+  type DecorationSet,
+  EditorView,
+  keymap,
+  WidgetType,
+} from '@codemirror/view'
 import type { SyntaxNode } from '@lezer/common'
 import { findCheckboxes, isChecked, rowCheckboxes, toggleCheckbox } from './checkboxes.ts'
 import { fullTree, splitCells } from './tables.ts'
@@ -180,6 +194,71 @@ export function livePreview(state: EditorState, { focused = true } = {}): Previe
   return items
 }
 
+/** A blank line that gives up its height to a heading's spacing; `open` while the cursor is on it. */
+export interface HeadingBlank {
+  from: number
+  open: boolean
+}
+
+/**
+ * The blank line right after and right before each heading. The heading's own spacing stands for
+ * them, so they take (almost) no height, unless the cursor is on one. One of several counts, and
+ * never the last line, which is where one writes.
+ */
+export function headingBlanks(state: EditorState, { focused = true } = {}): HeadingBlank[] {
+  const { doc } = state
+  const blank = (line: number) => doc.line(line).text.trim() === ''
+  const found = new Set<number>()
+  fullTree(state).iterate({
+    enter(ref) {
+      if (!/^ATXHeading[1-6]$/.test(ref.name)) return
+      const heading = doc.lineAt(ref.from).number
+      // The first line has nothing above for the heading to be spaced from.
+      if (heading > 2 && blank(heading - 1)) found.add(heading - 1)
+      if (heading + 1 < doc.lines && blank(heading + 1)) found.add(heading + 1)
+    },
+  })
+  const cursor = doc.lineAt(state.selection.main.head).number
+  return [...found]
+    .sort((a, b) => a - b)
+    .map((line) => ({ from: doc.line(line).from, open: focused && line === cursor }))
+}
+
+/**
+ * Up and down step onto a blank line that has given up its height, rather than over it: CodeMirror
+ * moves by position on screen, where such a line is too thin to be found.
+ */
+function ontoBlank(forward: boolean, extend: boolean): Command {
+  return (view) => {
+    const { state } = view
+    const range = state.selection.main
+    if (state.selection.ranges.length > 1 || (!extend && !range.empty)) return false
+    const lineOf = (pos: number) => state.doc.lineAt(pos).number
+    const moved = view.moveVertically(range, forward)
+    const step = forward ? 1 : -1
+    const next = lineOf(range.head) + step
+    // Only a whole line passed over: within a wrapped line the move stays on its number.
+    if (forward ? next >= lineOf(moved.head) : next <= lineOf(moved.head)) return false
+    const at = state.doc.line(next).from
+    if (!headingBlanks(state).some((blank) => blank.from === at)) return false
+    view.dispatch({
+      selection: extend
+        ? EditorSelection.range(range.anchor, at, moved.goalColumn)
+        : EditorSelection.cursor(at, undefined, undefined, moved.goalColumn),
+      scrollIntoView: true,
+      userEvent: 'select',
+    })
+    return true
+  }
+}
+
+const blankLineKeys = Prec.high(
+  keymap.of([
+    { key: 'ArrowDown', run: ontoBlank(true, false), shift: ontoBlank(true, true) },
+    { key: 'ArrowUp', run: ontoBlank(false, false), shift: ontoBlank(false, true) },
+  ]),
+)
+
 function checkboxInput(checked: boolean, label: string): HTMLInputElement {
   const input = document.createElement('input')
   input.type = 'checkbox'
@@ -220,6 +299,7 @@ class TableWidget extends WidgetType {
     const wrapper = document.createElement('div')
     wrapper.className = 'cm-table-widget'
     const table = document.createElement('table')
+    const checkColumns = new Set<number>()
     const lines = this.source.split('\n')
     const header = splitCells(lines[0] ?? '').map((c) => c.text)
     let offset = 0
@@ -235,6 +315,7 @@ class TableWidget extends WidgetType {
         element.dataset.col = String(col)
         const box = boxes.find((b) => b.col === col)
         if (box !== undefined) {
+          checkColumns.add(col)
           const input = checkboxInput(box.checked, box.label)
           input.dataset.offset = String(lineOffset + box.offset)
           element.append(input)
@@ -245,6 +326,10 @@ class TableWidget extends WidgetType {
       })
       table.append(row)
     })
+    // A column of checkboxes is centred, its heading with it.
+    for (const col of checkColumns) {
+      table.querySelector(`th[data-col="${String(col)}"]`)?.classList.add('cm-check-col')
+    }
     wrapper.append(table)
     return wrapper
   }
@@ -331,9 +416,13 @@ const focusedField = StateField.define<boolean>({
 })
 
 function decorations(state: EditorState): DecorationSet {
-  const ranges: Range<Decoration>[] = livePreview(state, {
-    focused: state.field(focusedField),
-  }).map((item) => {
+  const focused = state.field(focusedField)
+  const blanks = headingBlanks(state, { focused }).map((blank) =>
+    Decoration.line({ class: blank.open ? 'cm-blank cm-blank-open' : 'cm-blank' }).range(
+      blank.from,
+    ),
+  )
+  const ranges: Range<Decoration>[] = livePreview(state, { focused }).map((item) => {
     switch (item.kind) {
       case 'hide':
         return Decoration.replace({}).range(item.from, item.to)
@@ -357,7 +446,7 @@ function decorations(state: EditorState): DecorationSet {
         }).range(item.from, item.to)
     }
   })
-  return Decoration.set(ranges, true)
+  return Decoration.set([...ranges, ...blanks], true)
 }
 
 const previewField = StateField.define<DecorationSet>({
@@ -376,6 +465,7 @@ const previewField = StateField.define<DecorationSet>({
 export const livePreviewExtension = [
   focusedField,
   clicks,
+  blankLineKeys,
   EditorView.focusChangeEffect.of((_state, focusing) => setFocused.of(focusing)),
   previewField,
 ]
