@@ -331,6 +331,8 @@ input[type='checkbox']:disabled {
 
 .planner {
   display: grid;
+  /* Never wider than the screen, whatever is in it. */
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto 1fr;
   height: 100%;
   /* The notch and the home bar; zero on a desktop. */
@@ -338,24 +340,36 @@ input[type='checkbox']:disabled {
     env(safe-area-inset-left);
 }
 
+/* The name, the week's days and the rest: the days in the middle of the screen while the sides
+   leave room, else in the middle of what is left; never over them. */
 .topbar {
-  display: flex;
+  position: relative;
+  /* Above the pages, for the month that drops from it. */
+  z-index: 10;
+  display: grid;
+  grid-template-columns: minmax(max-content, 1fr) auto minmax(max-content, 1fr);
   align-items: center;
-  gap: 1rem;
-  padding: 0.5rem 1rem;
-  border-bottom: 1px solid var(--rule);
+  column-gap: 0.5rem;
+  height: 56px;
+  padding: 0 1rem;
 }
 
 .brand {
-  font-family: var(--font-ui);
+  grid-column: 1;
   font-weight: 600;
-  font-size: 1.1rem;
+  font-size: 1rem;
 }
 
 .topbar-actions {
+  grid-column: 3;
+  justify-self: end;
   display: flex;
+  align-items: center;
   gap: 0.25rem;
-  margin-left: auto;
+}
+
+.topbar-day {
+  display: contents;
 }
 
 .icon {
@@ -385,120 +399,136 @@ input[type='checkbox']:disabled {
 /* Week strip */
 
 .week-strip {
+  grid-column: 2;
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 0.5rem;
-  flex: 1;
+  gap: 2px;
 }
 
-/* Beside other panels, the strip stands: its days one under the other. */
-.week-strip[data-orientation='vertical'] {
-  flex-direction: column;
-}
-
-.week-strip[data-orientation='vertical'] .week-days {
-  flex-direction: column;
-}
-
-/* The month pops up on the side of the strip with room for it (`placePopup`), measured at its
-   own width rather than squeezed to the button's. */
+/* The month drops below its button, moved right as far as keeps it on the screen
+   (`popupShift`), measured at its own width rather than squeezed to the button's. */
 .month-picker > .month-calendar {
   width: max-content;
+  /* A phone on its side is lower than the month. */
+  max-height: calc(100dvh - 4rem);
+  overflow-y: auto;
 }
 
-.month-picker > .month-calendar[data-side] {
-  inset: auto;
-}
-
-.month-picker > .month-calendar[data-side='below'] {
-  top: calc(100% + 0.5rem);
-}
-
-.month-picker > .month-calendar[data-side='above'] {
-  bottom: calc(100% + 0.5rem);
-}
-
-.month-picker > .month-calendar[data-side='right'] {
-  left: calc(100% + 0.5rem);
-}
-
-.month-picker > .month-calendar[data-side='left'] {
-  right: calc(100% + 0.5rem);
-}
-
-.month-picker > .month-calendar:is([data-side='below'], [data-side='above'])[data-align='end'] {
-  right: 0;
-}
-
-.month-picker > .month-calendar:is([data-side='below'], [data-side='above'])[data-align='start'] {
-  left: 0;
-}
-
-.month-picker > .month-calendar:is([data-side='right'], [data-side='left'])[data-align='start'] {
-  top: 0;
-}
-
-.month-picker > .month-calendar:is([data-side='right'], [data-side='left'])[data-align='end'] {
-  bottom: 0;
+.week-arrow svg {
+  width: 16px;
+  height: 16px;
 }
 
 .week-label {
-  display: grid;
-  min-width: 9rem;
-  text-align: center;
-}
-
-.week-number {
-  font-family: var(--font-ui);
+  padding: 0 0.875rem 0 0.375rem;
   font-weight: 600;
-}
-
-.week-range {
-  font-size: 0.75rem;
-  color: var(--soft);
+  white-space: nowrap;
 }
 
 .week-days {
   display: flex;
-  gap: 0.25rem;
+  gap: 2px;
   list-style: none;
   margin: 0;
   padding: 0;
 }
 
+/* The border shows the selected day's chip also where the system replaces the colours. */
 .week-day {
-  display: grid;
-  justify-items: center;
-  width: 2.75rem;
-  padding: 0.25rem 0;
-  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.375rem;
+  height: 36px;
+  padding: 0 0.625rem;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
   color: var(--soft);
   text-decoration: none;
+  white-space: nowrap;
 }
 
-.week-day:hover {
-  background: var(--chip);
-}
-
-.week-day[data-today] {
-  color: var(--ink);
-  font-weight: 700;
+/* A border, so that the dot too stays where the system replaces the colours. */
+.week-day[data-today]::before {
+  content: '';
+  flex: none;
+  border: 3px solid var(--green);
+  border-radius: 3px;
 }
 
 .week-day[aria-current='date'] {
-  background: var(--chip);
+  border-color: var(--rule);
+  background: var(--page);
   color: var(--ink);
 }
 
-.week-day-name {
-  font-size: 0.7rem;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
+.week-day-date {
+  color: var(--ink);
+  font-weight: 600;
 }
 
-.week-day-date {
-  font-weight: 600;
+@media (hover: hover) {
+  .week-day:not([aria-current='date']):hover {
+    background: var(--chip);
+  }
+}
+
+/* A narrow window: first one letter for each day, then no week number. */
+@media (max-width: 1040px) {
+  .planner[data-screen='desktop'] .week-day {
+    padding: 0 0.375rem;
+  }
+
+  .planner[data-screen='desktop'] .week-day-name {
+    font-size: 0;
+  }
+
+  .planner[data-screen='desktop'] .week-day-name::after {
+    content: attr(data-letter);
+    font-size: 0.875rem;
+  }
+
+  .planner[data-screen='desktop'] .week-label {
+    padding: 0 0.5rem 0 0.25rem;
+  }
+}
+
+@media (max-width: 860px) {
+  .planner[data-screen='desktop'] .week-label {
+    display: none;
+  }
+}
+
+/* And then the space around them: the bar fits down to 680px. */
+@media (max-width: 760px) {
+  .planner[data-screen='desktop'] .week-strip,
+  .planner[data-screen='desktop'] .week-days {
+    gap: 0;
+  }
+
+  .planner[data-screen='desktop'] .week-arrow {
+    width: 1.75rem;
+  }
+
+  .planner[data-screen='desktop'] .week-day {
+    gap: 0.25rem;
+    padding: 0 0.1875rem;
+  }
+}
+
+/* Narrower still (a tablet held upright, where each day is 44px for a finger): the days get a row
+   of their own. */
+@media (max-width: 679px), (pointer: coarse) and (max-width: 799px) {
+  .planner[data-screen='desktop'] .topbar:has(.week-strip) {
+    height: auto;
+    grid-template-rows: 56px auto;
+  }
+
+  .planner[data-screen='desktop'] .week-strip {
+    grid-area: 2 / 1 / 3 / -1;
+    padding-bottom: 0.5rem;
+  }
 }
 
 /* Month calendar */
@@ -618,7 +648,7 @@ button.week-grid-row[aria-current] {
 .pages {
   display: flex;
   min-height: 0;
-  padding: 1rem;
+  padding: 0 1rem 1rem;
 }
 
 .split {
@@ -636,22 +666,6 @@ button.week-grid-row[aria-current] {
   display: flex;
   min-width: 0;
   min-height: 0;
-}
-
-/* The week strip is resized like a page, but never below its content, nor is any group it is in. */
-.split-row > .split-child:has(.week-strip, .layout-panel[data-week-strip]) {
-  min-width: max-content;
-}
-
-.split-column > .split-child:has(.week-strip, .layout-panel[data-week-strip]) {
-  min-height: max-content;
-}
-
-/* In such a group, the pages beside the strip need no room of their own: the splitters share
-   out the space, so the group is only as big as the strip needs. */
-.split-child:has(.week-strip, .layout-panel[data-week-strip])
-  .split-child:not(:has(.week-strip, .layout-panel[data-week-strip])) {
-  contain: size;
 }
 
 .separator {
@@ -839,15 +853,13 @@ button.week-grid-row[aria-current] {
   color: var(--ink);
 }
 
-/* Drawers: the main area in the middle; top and bottom drawers across the whole width, left and
-   right ones between them. An open drawer pushes the main area aside (its share is set inline). */
+/* Drawers: the main area in the middle, a drawer on its left and right. An open drawer pushes
+   the main area aside (its share is set inline). */
 .drawer-frame {
   display: grid;
   flex: 1;
-  grid-template-areas:
-    'top top top'
-    'left main right'
-    'bottom bottom bottom';
+  grid-template-areas: 'left main right';
+  grid-template-rows: minmax(0, 1fr);
   min-width: 0;
   min-height: 0;
 }
@@ -872,11 +884,6 @@ button.week-grid-row[aria-current] {
   z-index: 1;
 }
 
-.drawer[data-drawer='top'] {
-  grid-area: top;
-  flex-direction: column;
-}
-
 .drawer[data-drawer='left'] {
   grid-area: left;
 }
@@ -886,26 +893,13 @@ button.week-grid-row[aria-current] {
   flex-direction: row-reverse;
 }
 
-.drawer[data-drawer='bottom'] {
-  grid-area: bottom;
-  flex-direction: column-reverse;
-}
-
 /* Closed, the strip keeps the same distance from the main area as an open drawer's separator. */
-.drawer[data-drawer='top']:not([data-open]) {
-  margin-bottom: 1rem;
-}
-
 .drawer[data-drawer='left']:not([data-open]) {
   margin-right: 1rem;
 }
 
 .drawer[data-drawer='right']:not([data-open]) {
   margin-left: 1rem;
-}
-
-.drawer[data-drawer='bottom']:not([data-open]) {
-  margin-top: 1rem;
 }
 
 .drawer-pages {
@@ -940,17 +934,6 @@ button.week-grid-row[aria-current] {
   inset: 0 calc(50% - 0.5px);
   background: var(--rule);
   transition: background 0.15s;
-}
-
-.drawer[data-drawer='top'] > .drawer-button,
-.drawer[data-drawer='bottom'] > .drawer-button {
-  width: auto;
-  height: 0.875rem;
-}
-
-.drawer[data-drawer='top'] > .drawer-button::before,
-.drawer[data-drawer='bottom'] > .drawer-button::before {
-  inset: calc(50% - 0.5px) 0;
 }
 
 .drawer-button:hover,
@@ -989,30 +972,6 @@ button.week-grid-row[aria-current] {
 .drawer[data-drawer='left'][data-open] .drawer-glyph,
 .drawer[data-drawer='right']:not([data-open]) .drawer-glyph {
   rotate: 180deg;
-}
-
-.drawer[data-drawer='top']:not([data-open]) .drawer-glyph,
-.drawer[data-drawer='bottom'][data-open] .drawer-glyph {
-  rotate: 90deg;
-}
-
-.drawer[data-drawer='top'][data-open] .drawer-glyph,
-.drawer[data-drawer='bottom']:not([data-open]) .drawer-glyph {
-  rotate: -90deg;
-}
-
-.drawer[data-drawer='top'] > .separator,
-.drawer[data-drawer='bottom'] > .separator {
-  cursor: row-resize;
-}
-
-.drawer[data-drawer='top'] > .separator::after,
-.drawer[data-drawer='bottom'] > .separator::after {
-  inset: calc(50% - 1px) 0;
-}
-
-.topbar-actions[hidden] {
-  display: none;
 }
 
 .layout-editor {
@@ -1071,20 +1030,12 @@ button.week-grid-row[aria-current] {
 }
 
 /* In the layout editor, an edge without a drawer keeps only a narrow strip for its button. */
-.layout-editor-frame > .drawer[data-drawer='top']:not([data-open]) {
-  margin-bottom: 0.5rem;
-}
-
 .layout-editor-frame > .drawer[data-drawer='left']:not([data-open]) {
   margin-right: 0.5rem;
 }
 
 .layout-editor-frame > .drawer[data-drawer='right']:not([data-open]) {
   margin-left: 0.5rem;
-}
-
-.layout-editor-frame > .drawer[data-drawer='bottom']:not([data-open]) {
-  margin-top: 0.5rem;
 }
 
 /* A drawer in the layout editor: always open, its controls above its pages. */
@@ -1262,17 +1213,6 @@ button.week-grid-row[aria-current] {
 .layout-drag-card .layout-panel-body {
   display: block;
   padding: 1rem 1.25rem;
-}
-
-/* The week strip lying across: as low as it can be, its controls in one row. */
-.split-column
-  > .split-child
-  > .layout-panel[data-week-strip]
-  :is(.layout-panel-main, .layout-panel-center) {
-  flex-direction: row;
-  align-items: center;
-  justify-content: center;
-  gap: 1rem;
 }
 
 .layout-panel-title {
@@ -1650,10 +1590,19 @@ button.week-grid-row[aria-current] {
   /* The main area and the drawers around it, as on the planner (.drawer-frame). */
   display: grid;
   grid-template-areas:
-    'top top top'
-    'left main right'
-    'bottom bottom bottom';
+    'strip strip strip'
+    'left main right';
+  grid-template-rows: auto minmax(0, 1fr);
   aspect-ratio: 16 / 10;
+}
+
+.layout-preview-strip {
+  grid-area: strip;
+  height: 12%;
+  min-height: 6px;
+  margin-bottom: 3px;
+  border-radius: 2px;
+  background: var(--chip);
 }
 
 .layout-preview-main,
@@ -1672,13 +1621,6 @@ button.week-grid-row[aria-current] {
   border: 0 dashed var(--soft);
 }
 
-.layout-preview-drawer[data-drawer='top'] {
-  grid-area: top;
-  margin-bottom: 3px;
-  padding-bottom: 2px;
-  border-bottom-width: 1px;
-}
-
 .layout-preview-drawer[data-drawer='left'] {
   grid-area: left;
   margin-right: 3px;
@@ -1691,13 +1633,6 @@ button.week-grid-row[aria-current] {
   margin-left: 3px;
   padding-left: 2px;
   border-left-width: 1px;
-}
-
-.layout-preview-drawer[data-drawer='bottom'] {
-  grid-area: bottom;
-  margin-top: 3px;
-  padding-top: 2px;
-  border-top-width: 1px;
 }
 
 .layout-preview-split {
@@ -1845,6 +1780,12 @@ button.week-grid-row[aria-current] {
 }
 
 /* The name of the layout being edited, under the editor's title. */
+.layout-editor-switch {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
 .layout-editor-name {
   display: flex;
   align-items: center;
@@ -2112,31 +2053,65 @@ button.week-grid-row[aria-current] {
 
 /* The phone view: pop-ups are screens of their own, and nothing scrolls sideways. */
 
-/* The strip is 660 px wide on a desktop: here it is one low row of the arrows and the days,
-   which share out the width. */
+/* The bar is two rows: the name with Today and the buttons, then the days, which share out the
+   width between arrows drawn narrow. */
+.planner[data-screen='phone'] .topbar {
+  grid-template-columns: 1fr auto;
+  grid-template-rows: 52px auto;
+  height: auto;
+  padding: 0 0.375rem 0 1rem;
+}
+
+.planner[data-screen='phone'] .brand {
+  font-size: 1.0625rem;
+}
+
+.planner[data-screen='phone'] .topbar-actions {
+  grid-column: 2;
+  gap: 0;
+}
+
+.planner[data-screen='phone'] .topbar-actions .button {
+  padding: 0 0.75rem;
+  font-size: 1rem;
+}
+
 .planner[data-screen='phone'] .week-strip {
-  position: relative;
-  gap: 0.15rem;
+  grid-column: 1 / -1;
+  gap: 0;
   min-width: 0;
-  padding: 0.15rem max(0.25rem, env(safe-area-inset-left)) 0.5rem
-    max(0.25rem, env(safe-area-inset-right));
+  /* To the screen's edges, past the bar's padding. */
+  margin: 0 -0.25rem 0 -0.875rem;
+  padding-bottom: 0.625rem;
 }
 
-/* With the strip's own padding, this leaves the same gap above the days as below them. */
 .planner[data-screen='phone'] main.pages {
-  padding-top: 0.375rem;
+  padding: 0 0.5rem 0.75rem;
 }
 
-.planner[data-screen='phone'] .week-strip > .icon {
+.planner[data-screen='phone'] .week-arrow {
+  position: relative;
   flex: none;
   width: 2rem;
-  height: 44px;
+  height: 52px;
+}
+
+/* Drawn 32px wide, 44px for a finger: out to the screen's edge and over the day beside it. */
+.planner[data-screen='phone'] .week-arrow::after {
+  content: '';
+  position: absolute;
+  z-index: 1;
+  inset: 0 -10px 0 -2px;
+}
+
+.planner[data-screen='phone'] .week-arrow:last-child::after {
+  inset: 0 -2px 0 -10px;
 }
 
 .planner[data-screen='phone'] .week-days {
   flex: 1;
   min-width: 0;
-  gap: 0.15rem;
+  gap: 0;
 }
 
 .planner[data-screen='phone'] .week-days > li {
@@ -2145,12 +2120,25 @@ button.week-grid-row[aria-current] {
 }
 
 .planner[data-screen='phone'] .week-day {
-  box-sizing: border-box;
-  width: auto;
+  position: relative;
+  flex-direction: column;
+  gap: 0;
+  height: 52px;
   min-width: 0;
-  min-height: 44px;
-  align-content: center;
-  padding: 0.1rem 0;
+  padding: 0;
+  font-size: 0.75rem;
+  line-height: 1rem;
+}
+
+.planner[data-screen='phone'] .week-day-date {
+  font-size: 1.0625rem;
+  line-height: 1.25rem;
+}
+
+.planner[data-screen='phone'] .week-day[data-today]::before {
+  position: absolute;
+  bottom: 1px;
+  border-width: 2.5px;
 }
 
 /* A tap shows no flash of the browser's colour: a day picked just takes the selected fill, and the
@@ -2167,25 +2155,6 @@ button.week-grid-row[aria-current] {
 .planner[data-screen='phone'] .icon:active {
   background: var(--chip);
   color: var(--ink);
-}
-
-/* Today is quietly underlined, apart from the selected day's fill: both show when they differ. */
-.planner[data-screen='phone'] .week-day[data-today] .week-day-date {
-  text-decoration: underline 2px color-mix(in srgb, var(--ink) 45%, transparent);
-  text-underline-offset: 4px;
-}
-
-/* Opened from the command palette, the month drops below the strip, in the middle. Its picker has
-   no button here, so it takes no place (nor gap) in the row. */
-.planner[data-screen='phone'] .week-strip .month-picker {
-  display: contents;
-}
-
-.planner[data-screen='phone'] .week-strip .month-calendar {
-  top: calc(100% + 0.25rem);
-  left: 50%;
-  right: auto;
-  translate: -50% 0;
 }
 
 .planner[data-screen='phone'] .palette-backdrop {

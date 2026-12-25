@@ -14,6 +14,7 @@ import {
   setDrawerSize,
   setPanelContent,
   setSplitSizes,
+  setWeekStrip,
   shiftPanel,
   type Arrangement,
   type Edge,
@@ -24,6 +25,7 @@ import {
   type PanelSide,
 } from '@agendina/core'
 import { createContext, useContext, useEffect, useId, useMemo, useRef, useState } from 'react'
+import { Switch } from '../app/Switch.tsx'
 import { DrawerSeparator, drawerTracks } from './DrawerFrame.tsx'
 import { SplitView } from './LayoutView.tsx'
 import { dropTarget, measurePanels, useGlidingPanels, type PanelRect } from './layoutDrag.ts'
@@ -50,14 +52,9 @@ const DRAG_THRESHOLD_PX = 6
 
 /** How each edge is named: "Left drawer", "Add a drawer on the left". */
 const EDGE_NAMES: Record<Edge, { title: string; where: string }> = {
-  top: { title: 'Top drawer', where: 'at the top' },
   left: { title: 'Left drawer', where: 'on the left' },
   right: { title: 'Right drawer', where: 'on the right' },
-  bottom: { title: 'Bottom drawer', where: 'at the bottom' },
 }
-
-/** Along a row for the left and right drawers: their size is a share of the width. */
-const ROW: Record<Edge, boolean> = { top: false, left: true, right: true, bottom: false }
 
 /** A page being carried to another place. */
 interface Drag {
@@ -126,7 +123,6 @@ const DragContext = createContext<{
 
 export function contentLabel(content: PanelContent): string {
   if (content.kind === 'calendar') return 'Calendar'
-  if (content.kind === 'weekStrip') return 'Week strip'
   const { kind, offset } = content
   if (offset === 0) return `Selected ${kind}`
   const side = offset < 0 ? 'before' : 'after'
@@ -137,7 +133,6 @@ export function contentLabel(content: PanelContent): string {
 
 function contentHint(content: PanelContent): string {
   if (content.kind === 'calendar') return 'A month to pick a day from.'
-  if (content.kind === 'weekStrip') return 'The days of the week, to pick one.'
   return content.offset === 0
     ? `The ${content.kind} you select.`
     : `Written in where it is, next to the ${content.kind} you select.`
@@ -166,7 +161,7 @@ function choicesFor(current: PanelContent): { group: string; contents: PanelCont
   return [
     { group: 'Days', contents: pagesOf('day') },
     { group: 'Weeks', contents: pagesOf('week') },
-    { group: 'Navigation', contents: [{ kind: 'weekStrip' }, { kind: 'calendar' }] },
+    { group: 'Navigation', contents: [{ kind: 'calendar' }] },
   ]
 }
 
@@ -330,6 +325,16 @@ export function LayoutEditor({ layout, name, onRename, onChange, onCancel, onSav
             />
           </label>
         </div>
+        <div className="layout-editor-switch">
+          <span aria-hidden="true">Week strip</span>
+          <Switch
+            label="Week strip"
+            checked={layout.weekStrip}
+            onChange={(shown) => {
+              onChange(setWeekStrip(layout, shown))
+            }}
+          />
+        </div>
         <div className="conflict-actions">
           <button type="button" className="button quiet" onClick={onCancel}>
             Cancel
@@ -410,10 +415,9 @@ function EditorFrame({ layout, checks, onChange }: Omit<NodeProps, 'node'>) {
       ]),
     ),
   )
-  /** The length of the pages area along the drawer's axis, which its size is a share of. */
-  const extent = (edge: Edge) => {
-    const rect = frame.current?.getBoundingClientRect()
-    const length = (ROW[edge] ? rect?.width : rect?.height) ?? 0
+  /** The width of the pages area, which a drawer's size is a share of. */
+  const extent = () => {
+    const length = frame.current?.getBoundingClientRect().width ?? 0
     return length > 0 ? length : 1
   }
 
@@ -474,7 +478,7 @@ function EditorFrame({ layout, checks, onChange }: Omit<NodeProps, 'node'>) {
             <DrawerSeparator
               edge={edge}
               size={sizeOf(edge)}
-              extent={() => extent(edge)}
+              extent={extent}
               onDrag={(size) => {
                 setResizing(size === undefined ? undefined : { edge, size })
               }}
@@ -560,7 +564,6 @@ function Panel({ node, layout, checks, onChange }: { node: PanelNode } & NodePro
       aria-label={`${label} panel`}
       data-selected={('offset' in current && current.offset === 0) || undefined}
       data-panel-id={node.id}
-      data-week-strip={current.kind === 'weekStrip' || undefined}
       // The whole page is picked up, from anywhere on it but its controls.
       onPointerDown={(event) => {
         if (event.button !== 0) return

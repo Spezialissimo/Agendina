@@ -228,11 +228,15 @@ test('keeps the week open when the arrows change the week', async ({ page }) => 
   await expect(page.locator('[data-page-kind="day"]')).toHaveCount(0)
 })
 
-test('marks today with an underline, and taps without a coloured flash', async ({ page }) => {
+test('marks today with a green dot, and taps without a coloured flash', async ({ page }) => {
   const strip = page.getByRole('navigation', { name: 'Week' })
   const today = strip.locator('.week-day[data-today]')
-  await expect(today).toHaveCSS('box-shadow', 'none')
-  await expect(today.locator('.week-day-date')).toHaveCSS('text-decoration-line', 'underline')
+  const dot = () =>
+    page.evaluate<string>(
+      `getComputedStyle(document.querySelector('.week-day[data-today]'), '::before').borderTopStyle`,
+    )
+  await expect(today).toHaveCount(1)
+  expect(await dot()).toBe('solid')
 
   const other = strip.locator('.week-day:not([data-today])').first()
   // The real guard against the flash: a transient highlight cannot be observed after the tap.
@@ -251,7 +255,7 @@ test('marks today with an underline, and taps without a coloured flash', async (
   await expect(other).toHaveCSS('background-color', selectedFill)
   await expect(other).toHaveCSS('outline-style', 'none')
   // Today stays marked while another day is selected.
-  await expect(today.locator('.week-day-date')).toHaveCSS('text-decoration-line', 'underline')
+  expect(await dot()).toBe('solid')
 })
 
 test('leaves a tapped arrow unfilled: no hover stays behind on a touch screen', async ({
@@ -274,24 +278,22 @@ test('shows no coloured flash on the sign-in screen either', async ({ page }) =>
   await expect(signIn).toHaveCSS('-webkit-tap-highlight-color', 'rgba(0, 0, 0, 0)')
 })
 
-test('centres the week strip between the top bar and the page', async ({ page }) => {
+test('has the days on a row of their own, below Today and above the page', async ({ page }) => {
   await expect(page.locator('.week-day').first()).toBeVisible()
   const edges = await page.evaluate<{
-    bar: number
+    buttons: number
     top: number
     bottom: number
     below: number
   }>(`(() => {
     const rect = (selector) => document.querySelector(selector).getBoundingClientRect()
     return {
-      bar: rect('.topbar').bottom,
+      buttons: rect('.topbar-actions').bottom,
       top: rect('.week-day').top,
       bottom: rect('.week-day').bottom,
       below: rect('.planner [data-page-kind]').top,
     }
   })()`)
-  const above = edges.top - edges.bar
-  const under = edges.below - edges.bottom
-  expect(Math.abs(above - under)).toBeLessThanOrEqual(3)
-  expect(under).toBeGreaterThanOrEqual(6)
+  expect(edges.top).toBeGreaterThanOrEqual(edges.buttons)
+  expect(edges.below - edges.bottom).toBeGreaterThanOrEqual(6)
 })

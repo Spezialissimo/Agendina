@@ -340,7 +340,7 @@ describe('focus follows navigation', () => {
       const { user } = await open('/day/2026-10-28')
       await editor('Wednesday, October 28, 2026')
 
-      await user.click(within(strip()).getByRole('button', { name: 'Choose a day' }))
+      await user.click(screen.getByRole('button', { name: 'Choose a day' }))
       const calendar = screen.getByRole('dialog', { name: 'October 2026' })
       await user.click(within(calendar).getByRole('button', { name: 'Next month' }))
       await user.click(
@@ -410,7 +410,7 @@ describe('focus follows navigation', () => {
     })
   })
 
-  describe('by keyboard on the week strip', () => {
+  describe('by keyboard on the top bar', () => {
     const strip = () => screen.getByRole('navigation', { name: 'Week' })
 
     it.each([
@@ -420,7 +420,7 @@ describe('focus follows navigation', () => {
     ])('keeps focus on %s when pressed with the keyboard', async (name, key, path, page) => {
       const { user, router } = await open('/day/2026-10-28')
       await editor('Wednesday, October 28, 2026')
-      const button = within(strip()).getByRole('button', { name })
+      const button = screen.getByRole('button', { name })
       act(() => {
         button.focus()
       })

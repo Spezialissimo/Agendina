@@ -17,7 +17,7 @@ export function settingsWithLayout(
   // A preset's arrangement keeps the preset, with the sizes of `layout`.
   const layouts =
     Object.keys(whole.drawers).length === 0
-      ? adoptLegacyLayout(DEFAULT_LAYOUTS, whole.main)
+      ? adoptLegacyLayout(DEFAULT_LAYOUTS, whole)
       : saveEditedLayout(DEFAULT_LAYOUTS, { editing: undefined, layout: whole, screen: 'desktop' })
   return UserSettings.parse({ ...DEFAULT_SETTINGS, ...settings, layouts })
 }

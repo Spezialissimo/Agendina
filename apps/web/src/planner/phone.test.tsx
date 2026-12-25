@@ -15,6 +15,7 @@ const WEEK = 'Week 44'
 
 /** A desktop layout with only the week page: nothing like Phone journal. */
 const WEEK_ONLY: Layout = {
+  weekStrip: false,
   main: { type: 'panel', id: 'week', panel: { type: 'note', kind: 'week', offset: 0 } },
   drawers: {
     left: {
@@ -24,6 +25,9 @@ const WEEK_ONLY: Layout = {
     },
   },
 }
+
+/** The bar above the pages (jsdom takes every page's `header` for a banner too). */
+const topBarElement = () => screen.getByText('Agendina').closest('header') as HTMLElement
 
 describe('the phone', () => {
   let server: TestServer
@@ -62,6 +66,18 @@ describe('the phone', () => {
     expect(screen.queryByRole('textbox', { name: WEEK })).not.toBeInTheDocument()
     // Phone journal keeps its strip as it ships: nothing to drag on a phone.
     expect(screen.queryByRole('separator')).not.toBeInTheDocument()
+  })
+
+  it('has Today, the calendar, the commands and Settings above the days', async () => {
+    await open()
+
+    const banner = topBarElement()
+    const days = within(banner).getByRole('navigation', { name: 'Week' })
+    for (const name of ['Today', 'Choose a day', 'Commands', 'Settings', 'Sign out']) {
+      const button = within(banner).getByRole('button', { name })
+      // Before the days, as they are above them.
+      expect(button.compareDocumentPosition(days)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+    }
   })
 
   it('keeps the strip to one compact row: the arrows and the days', async () => {
@@ -114,6 +130,18 @@ describe('the phone', () => {
     })
     expect(strip().getByRole('link', { name: /^Mon 2/ })).toHaveAttribute('aria-current', 'date')
     expect(strip().getAllByRole('link')).toHaveLength(7)
+  })
+
+  it('opens the month from the calendar button', async () => {
+    const { user, router } = await open()
+
+    await user.click(screen.getByRole('button', { name: 'Choose a day' }))
+    const month = within(await screen.findByRole('dialog', { name: 'October 2026' }))
+    await user.click(month.getByRole('button', { name: /October 29/ }))
+
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe('/day/2026-10-29')
+    })
   })
 
   it('reaches Today and Choose a day from the commands', async () => {

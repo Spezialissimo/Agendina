@@ -5,7 +5,6 @@ import { AccordionView } from './AccordionView.tsx'
 import { CalendarPage } from './CalendarPage.tsx'
 import { NotePage } from './NotePage.tsx'
 import { arrowStep, KEYBOARD_STEP, useSeparatorDrag } from './separator.ts'
-import { WeekStrip } from './WeekStrip.tsx'
 
 interface Props {
   layout: ResolvedNode
@@ -15,29 +14,18 @@ interface Props {
   open: OpenChildren
   /** Called when the user opens a closed child of an accordion. */
   onOpen: (accordionId: string, childId: string) => void
-  /** The direction of the split around this node, if any. */
-  parent?: 'row' | 'column' | undefined
 }
 
-export function LayoutView({ layout, onResize, open, onOpen, parent }: Props) {
+export function LayoutView({ layout, onResize, open, onOpen }: Props) {
   // The phone shows its preset as it ships: a splitter there would only get in a finger's way.
   const resizable = useScreen() !== 'phone'
   if (layout.type === 'panel') {
     const { view } = layout
     if (view.type === 'calendar') return <CalendarPage view={view} />
-    if (view.type === 'weekStrip') {
-      return <WeekStrip view={view} orientation={parent === 'row' ? 'vertical' : 'horizontal'} />
-    }
     return <NotePage view={view} />
   }
   const renderChild = (child: ResolvedNode) => (
-    <LayoutView
-      layout={child}
-      onResize={onResize}
-      open={open}
-      onOpen={onOpen}
-      parent={layout.direction}
-    />
+    <LayoutView layout={child} onResize={onResize} open={open} onOpen={onOpen} />
   )
   if (layout.type === 'accordion') {
     return (
@@ -82,7 +70,7 @@ export function SplitView<Node extends { id: string }>({
   const children = () => [...(container.current?.querySelectorAll(':scope > .split-child') ?? [])]
   /**
    * The sizes as on the screen, which a resize starts from: a panel kept bigger than its share
-   * by its content (the week strip) would otherwise not move for the first part of a drag.
+   * by its content would otherwise not move for the first part of a drag.
    */
   const onScreen = (): number[] => {
     const lengths = children().map(lengthOf)

@@ -10,7 +10,8 @@ import { contentLabel } from '../planner/LayoutEditor.tsx'
 
 /**
  * A miniature of a layout: each page a box, in its place and at its size, and each drawer a band
- * on its edge, drawn open as on the planner (DrawerFrame.tsx). Decorative.
+ * on its edge, drawn open as on the planner (DrawerFrame.tsx), below the week strip if the layout
+ * shows it. Decorative.
  */
 export function LayoutPreview({ layout }: { layout: Layout }) {
   const edges = DRAWER_EDGES.filter((edge) => layout.drawers[edge] !== undefined)
@@ -22,6 +23,7 @@ export function LayoutPreview({ layout }: { layout: Layout }) {
         Object.fromEntries(edges.map((edge) => [edge, layout.drawers[edge]?.size])),
       )}
     >
+      {layout.weekStrip && <div className="layout-preview-strip" />}
       <div className="layout-preview-main">
         <PreviewNode node={layout.main} />
       </div>

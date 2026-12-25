@@ -6,18 +6,15 @@ import {
   addDays,
   canAddLayout,
   drawerWithPage,
-  drawerWithWeekStrip,
   isDayKey,
   layoutsFor,
   nextLayoutName,
   pageInDirection,
-  panelsOf,
   resolveKeymap,
   resizeDrawer,
   resizeLayout,
   resolveLayout,
   revealPage,
-  revealWeekStrip,
   saveEditedLayout,
   weekStart,
   type DayKey,
@@ -32,7 +29,6 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useMemo, useState, type ContextType } from 'react'
 import { Navigate, useNavigate, useParams } from 'react-router'
 import { useApi, useScreen, useToday } from '../app/AppProviders.tsx'
-import { CommandIcon, SettingsIcon, SignOutIcon } from '../app/icons.tsx'
 import { CommandPalette } from '../commands/CommandPalette.tsx'
 import { COMMANDS, type CommandId } from '../commands/registry.ts'
 import { useShortcuts } from '../commands/useShortcuts.ts'
@@ -44,6 +40,7 @@ import { DrawerFrame } from './DrawerFrame.tsx'
 import { LayoutEditor } from './LayoutEditor.tsx'
 import { LayoutView } from './LayoutView.tsx'
 import { TemplateDialog } from '../templates/TemplateDialog.tsx'
+import { TopBar } from './TopBar.tsx'
 import { MonthPopupContext, PlannerContext } from './PlannerContext.tsx'
 import { PageFocus, PageFocusContext, focusTarget, type PageFocusApi } from './pageFocus.ts'
 import { useCurrentDay } from './useCurrentDay.ts'
@@ -124,14 +121,10 @@ function firstNotePage(layout: ResolvedNode): NoteView | undefined {
 /** The edge a "Toggle … drawer" command acts on; undefined for any other command. */
 function drawerEdgeOf(id: CommandId): Edge | undefined {
   switch (id) {
-    case 'drawer.toggleTop':
-      return 'top'
     case 'drawer.toggleLeft':
       return 'left'
     case 'drawer.toggleRight':
       return 'right'
-    case 'drawer.toggleBottom':
-      return 'bottom'
     default:
       return undefined
   }
@@ -219,10 +212,8 @@ function Planner({ focus }: { focus: DayKey }) {
     },
     [openEdgesNow, setOpenEdges],
   )
-  const hasWeekStrip =
-    layout !== undefined && panelsOf(layout).some(({ panel }) => panel.type === 'weekStrip')
-  // The month closes with the strip it pops up from, so that it is not open when a strip is back.
-  if (calendarOpen && !hasWeekStrip) setCalendarOpen(false)
+  // The month closes with the top bar's controls, so that it is not open when they are back.
+  if (calendarOpen && editingLayout) setCalendarOpen(false)
   const monthPopup = useMemo(
     () => ({ open: calendarOpen, setOpen: setCalendarOpen }),
     [calendarOpen],
@@ -340,7 +331,7 @@ function Planner({ focus }: { focus: DayKey }) {
   /**
    * Opens a closed child from its bar. The bar goes away with its focus, so the cursor goes into
    * the child's selected page, or else its first page, unless by touch. A child without a page
-   * (a calendar, a week strip) gets focus on its first control instead.
+   * (a calendar) gets focus on its first control instead.
    */
   const openChild = useCallback(
     (accordionId: string, childId: string) => {
@@ -357,7 +348,8 @@ function Planner({ focus }: { focus: DayKey }) {
       const target =
         child === undefined
           ? undefined
-          : (focusTarget({ main: child, drawers: {} }, 'day') ?? firstNotePage(child))
+          : (focusTarget({ weekStrip: false, main: child, drawers: {} }, 'day') ??
+            firstNotePage(child))
       if (target !== undefined) {
         pageFocus.request(target.kind, target.key, day)
         slide(write)
@@ -400,7 +392,8 @@ function Planner({ focus }: { focus: DayKey }) {
       const target =
         drawer === undefined
           ? undefined
-          : (focusTarget({ main: drawer.node, drawers: {} }, 'day') ?? firstNotePage(drawer.node))
+          : (focusTarget({ weekStrip: false, main: drawer.node, drawers: {} }, 'day') ??
+            firstNotePage(drawer.node))
       if (target !== undefined) {
         pageFocus.request(target.kind, target.key, day)
         slide(open, { edge })
@@ -442,7 +435,8 @@ function Planner({ focus }: { focus: DayKey }) {
       const day = currentDay()
       const main = resolveLayout(layout, day, weekRule).main
       const target =
-        focusTarget({ main, drawers: {} }, pageFocus.side ?? 'day') ?? firstNotePage(main)
+        focusTarget({ weekStrip: false, main, drawers: {} }, pageFocus.side ?? 'day') ??
+        firstNotePage(main)
       if (target !== undefined) pageFocus.request(target.kind, target.key, day)
     },
     [layout, weekRule, pageFocus, currentDay, openEdgesNow, setOpenEdges],
@@ -466,18 +460,6 @@ function Planner({ focus }: { focus: DayKey }) {
     },
     [layout, openEdgesNow, showDrawers],
   )
-  /**
-   * Opens the accordion children around the week strip, read and written at call time, and the
-   * drawer holding it.
-   */
-  const revealStrip = useCallback(() => {
-    if (active === undefined || weekRule === undefined) return
-    const resolved = resolveLayout(active.layout, currentDay(), weekRule)
-    const open = readOpenChildren(active.id)
-    const revealed = revealWeekStrip(resolved, open)
-    if (revealed !== open) writeOpenChildren(active.id, revealed)
-    openDrawer(drawerWithWeekStrip(resolved))
-  }, [active, weekRule, currentDay, openDrawer])
   const pageFocusApi = useMemo<PageFocusApi>(
     () => ({ store: pageFocus, focusAfterNavigation }),
     [pageFocus, focusAfterNavigation],
@@ -523,11 +505,7 @@ function Planner({ focus }: { focus: DayKey }) {
           go(today)
           break
         case 'calendar.open':
-          // The month pops up from the week strip, which may be in a closed accordion child.
-          if (hasWeekStrip) {
-            revealStrip()
-            setCalendarOpen(true)
-          }
+          setCalendarOpen(true)
           break
         case 'page.moveLeft':
           moveToPage('left')
@@ -544,10 +522,8 @@ function Planner({ focus }: { focus: DayKey }) {
         case 'drawer.toggleAll':
           toggleAllDrawers()
           break
-        case 'drawer.toggleTop':
         case 'drawer.toggleLeft':
         case 'drawer.toggleRight':
-        case 'drawer.toggleBottom':
           toggleOneDrawer(drawerEdgeOf(id))
           break
         case 'palette.open':
@@ -595,8 +571,6 @@ function Planner({ focus }: { focus: DayKey }) {
       active,
       canEditLayout,
       startLayoutEdit,
-      hasWeekStrip,
-      revealStrip,
       toggleAllDrawers,
       toggleOneDrawer,
     ],
@@ -608,46 +582,18 @@ function Planner({ focus }: { focus: DayKey }) {
   return (
     <PageFocusContext value={pageFocusApi}>
       <div className="planner" data-screen={screen}>
-        <header className="topbar">
-          <span className="brand">Agendina</span>
-          <div className="topbar-actions" hidden={editingLayout}>
-            {screen === 'phone' && (
-              <button
-                type="button"
-                className="icon"
-                aria-label="Commands"
-                title="Commands"
-                onClick={() => {
-                  run('palette.open')
-                }}
-              >
-                <CommandIcon />
-              </button>
-            )}
-            <button
-              type="button"
-              className="icon"
-              aria-label="Settings"
-              title="Settings"
-              onClick={() => {
-                run('settings.open')
-              }}
-            >
-              <SettingsIcon />
-            </button>
-            <button
-              type="button"
-              className="icon"
-              aria-label="Sign out"
-              title="Sign out"
-              onClick={() => {
-                run('account.signOut')
-              }}
-            >
-              <SignOutIcon />
-            </button>
-          </div>
-        </header>
+        {editingLayout ? (
+          // Nothing leads away from the layout being edited.
+          <header className="topbar">
+            <span className="brand">Agendina</span>
+          </header>
+        ) : (
+          <PlannerContext value={live ? plannerContext : undefined}>
+            <MonthPopupContext value={monthPopup}>
+              <TopBar focus={focus} weekStrip={layout?.weekStrip === true} onRun={run} />
+            </MonthPopupContext>
+          </PlannerContext>
+        )}
         <main className="pages">
           {isError && <p role="alert">Your settings could not be loaded.</p>}
           {saveFailed && (
@@ -679,34 +625,31 @@ function Planner({ focus }: { focus: DayKey }) {
           )}
           {settings !== undefined && active !== undefined && live && !editingLayout && (
             <PlannerContext value={plannerContext}>
-              <MonthPopupContext value={monthPopup}>
-                <DrawerFrame
-                  layout={resolveLayout(active.layout, focus, settings.weekRule)}
-                  openDrawers={openDrawers}
-                  onToggle={toggleDrawer}
-                  resizable={!active.preset}
-                  onResizeDrawer={(edge, size) => {
-                    update({
-                      ...settings,
-                      layouts: resizeDrawer(settings.layouts, active.id, edge, size),
-                    })
-                  }}
-                  renderNode={(node, parent) => (
-                    <LayoutView
-                      layout={node}
-                      parent={parent}
-                      open={openChildren}
-                      onOpen={openChild}
-                      onResize={(splitId, sizes) => {
-                        update({
-                          ...settings,
-                          layouts: resizeLayout(settings.layouts, active.id, splitId, sizes),
-                        })
-                      }}
-                    />
-                  )}
-                />
-              </MonthPopupContext>
+              <DrawerFrame
+                layout={resolveLayout(active.layout, focus, settings.weekRule)}
+                openDrawers={openDrawers}
+                onToggle={toggleDrawer}
+                resizable={!active.preset}
+                onResizeDrawer={(edge, size) => {
+                  update({
+                    ...settings,
+                    layouts: resizeDrawer(settings.layouts, active.id, edge, size),
+                  })
+                }}
+                renderNode={(node) => (
+                  <LayoutView
+                    layout={node}
+                    open={openChildren}
+                    onOpen={openChild}
+                    onResize={(splitId, sizes) => {
+                      update({
+                        ...settings,
+                        layouts: resizeLayout(settings.layouts, active.id, splitId, sizes),
+                      })
+                    }}
+                  />
+                )}
+              />
             </PlannerContext>
           )}
         </main>
@@ -748,7 +691,6 @@ function Planner({ focus }: { focus: DayKey }) {
             keymap={keymap}
             isAvailable={(id) => {
               if (id === 'layout.edit') return canEditLayout
-              if (id === 'calendar.open') return hasWeekStrip
               if (id === 'drawer.toggleAll') return Object.keys(layout?.drawers ?? {}).length > 0
               const edge = drawerEdgeOf(id)
               return edge === undefined || layout?.drawers[edge] !== undefined

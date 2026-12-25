@@ -4,7 +4,10 @@ import { z } from 'zod'
 
 const STORAGE_KEY = 'agendina.drawers'
 
-const Edges = z.array(z.enum(DRAWER_EDGES))
+// An edge remembered before that no longer exists is dropped alone: the others stay open.
+const Edges = z
+  .array(z.unknown())
+  .transform((edges) => edges.filter((edge): edge is Edge => DRAWER_EDGES.includes(edge as Edge)))
 
 /** The drawers open in a layout, and those open last (which ⌘\ reopens once all are closed). */
 const DrawerState = z.object({ open: Edges, last: Edges })

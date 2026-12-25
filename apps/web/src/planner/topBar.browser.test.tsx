@@ -1,165 +1,165 @@
-import { describe, expect, it } from 'vitest'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { MemoryRouter } from 'react-router'
+import { afterEach, describe, expect, it } from 'vitest'
+import { page } from 'vitest/browser'
 import { render } from 'vitest-browser-react'
-import type { ReactNode } from 'react'
+import { Api } from '../api/client.ts'
 import { AppProviders } from '../app/AppProviders.tsx'
-import { MonthPicker } from './MonthPicker.tsx'
+import { PageFocus, PageFocusContext } from './pageFocus.ts'
+import { MonthPopupContext, PlannerContext } from './PlannerContext.tsx'
+import { TopBar } from './TopBar.tsx'
+// The app's fonts, as widths depend on them.
+import '@fontsource-variable/inter'
 import '../styles.css'
 
 /**
- * The real stylesheet in the markup LayoutView produces, as the whole app needs a server that
- * browser mode does not have. What is checked is the layout, which jsdom cannot compute.
+ * The real top bar and stylesheet, as the whole app needs a server that browser mode does not
+ * have. What is checked is the layout, which jsdom cannot compute.
  */
 const RULE = { firstDay: 1, minimalDays: 4 } as const
 
-function Screen({ children }: { children: ReactNode }) {
-  return (
-    <AppProviders now={() => new Date('2026-10-26T12:00:00')} locale="en-US">
-      <div style={{ position: 'fixed', inset: 0, display: 'flex' }}>{children}</div>
-    </AppProviders>
-  )
-}
+/** A week without notes. */
+const api = new Api(() => Promise.resolve(Response.json({ notes: [] })))
 
-function Child({ grow, children }: { grow: number; children: ReactNode }) {
-  return (
-    <div className="split-child" style={{ flexGrow: grow, flexBasis: 0 }}>
-      {children}
-    </div>
-  )
-}
-
-const Page = ({ label }: { label: string }) => (
-  <section className="page" aria-label={label} style={{ flex: 1 }} />
-)
-
-function Strip({
-  orientation,
-  length = 500,
+async function show({
+  screen = 'desktop',
+  weekStrip = true,
+  monthOpen = false,
 }: {
-  orientation: 'horizontal' | 'vertical'
-  /** How long the content is along the strip. */
-  length?: number
-}) {
-  return (
-    <nav className="week-strip" aria-label="Week" data-orientation={orientation}>
-      {/* Content that cannot shrink, like the days with the week label and the buttons. */}
-      <div
-        data-testid="content"
-        style={
-          orientation === 'horizontal'
-            ? { width: length, height: 40, flex: 'none' }
-            : { width: 60, height: length, flex: 'none' }
-        }
-      />
-      <MonthPicker
-        focus="2026-10-26"
-        rule={RULE}
-        onPick={() => undefined}
-        open
-        setOpen={() => undefined}
-        strip={orientation === 'horizontal' ? 'across' : 'standing'}
-      />
-    </nav>
+  screen?: 'desktop' | 'phone'
+  weekStrip?: boolean
+  monthOpen?: boolean
+} = {}) {
+  // Loaded before anything is measured.
+  await document.fonts.load('500 14px "Inter Variable"')
+  await render(
+    <AppProviders
+      api={api}
+      // Wednesday, the widest name, selected and today, in a week of two-digit days: the widest bar.
+      now={() => new Date('2026-09-23T12:00:00')}
+      locale="en-US"
+      screen={screen}
+    >
+      <QueryClientProvider client={new QueryClient()}>
+        <MemoryRouter>
+          <PageFocusContext
+            value={{ store: new PageFocus(), focusAfterNavigation: () => undefined }}
+          >
+            <PlannerContext value={{ weekRule: RULE }}>
+              <MonthPopupContext value={{ open: monthOpen, setOpen: () => undefined }}>
+                <div className="planner" data-screen={screen}>
+                  <TopBar focus="2026-09-23" weekStrip={weekStrip} onRun={() => undefined} />
+                </div>
+              </MonthPopupContext>
+            </PlannerContext>
+          </PageFocusContext>
+        </MemoryRouter>
+      </QueryClientProvider>
+    </AppProviders>,
   )
 }
 
-const box = (selector: string) => {
+const rectOf = (selector: string) => {
   const element = document.querySelector(selector)
   if (element === null) throw new Error(`no ${selector}`)
   return element.getBoundingClientRect()
 }
 
-const onScreen = (rect: DOMRect) => {
-  expect(rect.left).toBeGreaterThanOrEqual(0)
-  expect(rect.top).toBeGreaterThanOrEqual(0)
-  expect(rect.right).toBeLessThanOrEqual(window.innerWidth)
-  expect(rect.bottom).toBeLessThanOrEqual(window.innerHeight)
+/** Every pair of `selector`'s elements whose boxes intersect, and those past the screen's edge. */
+function clashes(selector: string): string[] {
+  const shown = [...document.querySelectorAll(selector)]
+    .map((element) => ({
+      name: element.getAttribute('aria-label') ?? element.textContent,
+      box: element.getBoundingClientRect(),
+    }))
+    .filter(({ box }) => box.width > 0)
+  return shown.flatMap(({ name, box }, i) => [
+    ...(box.left < -0.5 || box.right > window.innerWidth + 0.5 ? [`${name} is off screen`] : []),
+    ...shown
+      .slice(i + 1)
+      .filter(
+        ({ box: other }) =>
+          box.left < other.right - 0.5 &&
+          other.left < box.right - 0.5 &&
+          box.top < other.bottom - 0.5 &&
+          other.top < box.bottom - 0.5,
+      )
+      .map((other) => `${name} over ${other.name}`),
+  ])
 }
 
-describe('week strip layout in a real browser', () => {
-  it('is never narrower than its content, above a page in a narrow column on the left', async () => {
-    await render(
-      <Screen>
-        <div className="split split-row">
-          <Child grow={0.05}>
-            <div className="split split-column">
-              <Child grow={0.1}>
-                <Strip orientation="horizontal" />
-              </Child>
-              <Child grow={0.9}>
-                <Page label="Day" />
-              </Child>
-            </div>
-          </Child>
-          <Child grow={0.95}>
-            <Page label="Week" />
-          </Child>
-        </div>
-      </Screen>,
-    )
+const CONTROLS = '.topbar :is(.brand, button, a, .week-label)'
 
-    const strip = box('.week-strip')
-    expect(strip.width).toBeGreaterThanOrEqual(box('[data-testid="content"]').width)
-    // It pushes the week page aside rather than lying over it.
-    expect(strip.right).toBeLessThanOrEqual(box('[aria-label="Week"].page').left)
+describe('the top bar in a real browser', () => {
+  afterEach(async () => {
+    await page.viewport(414, 896)
   })
 
-  it('is never lower than its content, beside a page in a low row at the top', async () => {
-    await render(
-      <Screen>
-        <div className="split split-column">
-          <Child grow={0.05}>
-            <div className="split split-row">
-              <Child grow={0.1}>
-                <Strip orientation="vertical" />
-              </Child>
-              <Child grow={0.9}>
-                <Page label="Day" />
-              </Child>
-            </div>
-          </Child>
-          <Child grow={0.95}>
-            <Page label="Week" />
-          </Child>
-        </div>
-      </Screen>,
-    )
+  it('does not overlap at 700px wide', async () => {
+    await page.viewport(700, 800)
 
-    const strip = box('.week-strip')
-    expect(strip.height).toBeGreaterThanOrEqual(box('[data-testid="content"]').height)
-    expect(strip.bottom).toBeLessThanOrEqual(box('[aria-label="Week"].page').top)
+    await show()
+
+    expect(clashes('.topbar > *')).toEqual([])
+    expect(clashes(CONTROLS)).toEqual([])
+    expect(rectOf('.topbar').height).toBe(56)
   })
 
-  it('opens its month above when it lies across the bottom of the screen', async () => {
-    await render(
-      <Screen>
-        <div className="split split-column">
-          <Child grow={0.9}>
-            <Page label="Day" />
-          </Child>
-          <Child grow={0.1}>
-            <Strip orientation="horizontal" length={200} />
-          </Child>
-        </div>
-      </Screen>,
-    )
+  it.each([600, 679, 680, 760, 761, 860, 861, 1040, 1041, 1440])(
+    'does not overlap at %ipx wide either',
+    async (width) => {
+      await page.viewport(width, 800)
 
-    onScreen(box('.month-calendar'))
+      await show()
+
+      expect(clashes('.topbar > *')).toEqual([])
+      expect(clashes(CONTROLS)).toEqual([])
+    },
+  )
+
+  it('centres the days when there is room', async () => {
+    await page.viewport(1440, 900)
+
+    await show()
+
+    const nav = rectOf('.week-strip')
+    expect((nav.left + nav.right) / 2).toBeCloseTo(720, 0)
+    expect(rectOf('.week-label').width).toBeGreaterThan(0)
   })
 
-  it('opens its month on the left when it stands at the right of the screen', async () => {
-    await render(
-      <Screen>
-        <div className="split split-row">
-          <Child grow={0.9}>
-            <Page label="Day" />
-          </Child>
-          <Child grow={0.1}>
-            <Strip orientation="vertical" length={200} />
-          </Child>
-        </div>
-      </Screen>,
-    )
+  it('has the days on a second row on the phone, with 44px for a finger on the arrows', async () => {
+    await page.viewport(393, 852)
 
-    onScreen(box('.month-calendar'))
+    await show({ screen: 'phone' })
+
+    const settings = rectOf('[aria-label="Settings"]')
+    const previous = rectOf('[aria-label="Previous week"]')
+    expect(previous.top).toBeGreaterThanOrEqual(settings.bottom)
+    expect(previous.width).toBe(32)
+    expect(clashes(CONTROLS)).toEqual([])
+    const middle = previous.top + previous.height / 2
+    const hit = (x: number) =>
+      document.elementFromPoint(x, middle)?.closest('button')?.getAttribute('aria-label')
+    expect([hit(0.5), hit(43.5)]).toEqual(['Previous week', 'Previous week'])
+    const width = window.innerWidth
+    expect([hit(width - 43.5), hit(width - 1)]).toEqual(['Next week', 'Next week'])
+  })
+
+  it.each([
+    ['desktop', 1440, 900],
+    ['desktop', 700, 800],
+    ['phone', 393, 852],
+    ['phone', 360, 640],
+    ['phone', 740, 360],
+  ] as const)('opens the month below its button, on the %s at %ix%i', async (screen, w, h) => {
+    await page.viewport(w, h)
+
+    await show({ screen, monthOpen: true })
+
+    const month = rectOf('.month-calendar')
+    expect(month.top).toBeGreaterThanOrEqual(rectOf('[aria-label="Choose a day"]').bottom)
+    expect(month.left).toBeGreaterThanOrEqual(0)
+    expect(month.right).toBeLessThanOrEqual(w)
+    expect(month.bottom).toBeLessThanOrEqual(h)
   })
 })
