@@ -8,8 +8,6 @@ import { AppProviders } from '../app/AppProviders.tsx'
 import { PageFocus, PageFocusContext } from './pageFocus.ts'
 import { MonthPopupContext, PlannerContext } from './PlannerContext.tsx'
 import { TopBar } from './TopBar.tsx'
-// The app's fonts, as widths depend on them.
-import '@fontsource-variable/inter'
 import '../styles.css'
 
 /**

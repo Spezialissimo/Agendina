@@ -2227,6 +2227,9 @@ a.button {
   background: transparent;
   color: var(--ink);
   font-size: calc(1.0625rem * var(--text-scale, 1));
+  /* Glyph widths as the font has them: Chromium on Linux rounds each to a whole pixel, which
+     moves list indents and line breaks. */
+  text-rendering: geometricPrecision;
 }
 
 .editor .cm-editor.cm-focused {

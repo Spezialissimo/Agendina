@@ -200,6 +200,42 @@ const left = (view: EditorView, line: number, text: string) => {
 }
 
 describe('lists', () => {
+  it('measures in the writing font', async () => {
+    await editor(LIST)
+    const loaded = [...document.fonts].filter((face) => face.status === 'loaded')
+    expect(loaded.map((face) => face.family)).toContain('Source Serif 4 Variable')
+  })
+
+  it.each(['small', 'medium', 'large'])(
+    'indents two levels by 26px each at the %s text size',
+    async (size) => {
+      const view = await editor(LIST)
+      document.querySelector('.page')?.setAttribute('data-text-size', size)
+      view.requestMeasure()
+      const scale = Number(getComputedStyle(view.dom).getPropertyValue('--text-scale'))
+      /** Where the box or bullet of a line starts, after `spaces` of indent. */
+      const marker = (line: number, spaces: number) =>
+        view.coordsAtPos(view.state.doc.line(line).from + spaces, 1)?.left ?? Number.NaN
+
+      await expect.poll(() => marker(2, 2) - marker(1, 0)).toBeCloseTo(26 * scale, 0)
+      expect(marker(3, 4) - marker(2, 2)).toBeCloseTo(26 * scale, 0)
+    },
+  )
+
+  it('puts the cursor where a click lands among the indenting spaces', async () => {
+    const view = await editor(LIST)
+    view.focus()
+    const { from } = view.state.doc.line(2)
+    view.dispatch({ selection: EditorSelection.cursor(from) })
+    await expect.poll(() => view.coordsAtPos(from + 1, 1)).not.toBeNull()
+    const at = view.coordsAtPos(from + 1, 1)
+    if (at === null) throw new Error('not drawn')
+
+    const x = at.left + 1
+    const y = (at.top + at.bottom) / 2
+    expect(view.posAtCoords({ x, y })).toBe(from + 1)
+  })
+
   it.each(['without the cursor', 'with the cursor'])(
     'indents each level by 26px, %s on the line',
     async (where) => {
@@ -222,11 +258,16 @@ describe('lists', () => {
     view.focus()
     const { from } = view.state.doc.line(2)
     view.dispatch({ selection: EditorSelection.cursor(from) })
-    const xs = () => [0, 1, 2].map((n) => view.coordsAtPos(from + n, 1)?.left ?? Number.NaN)
+    /** Where the cursor is drawn at each position, coming from the left or from the right. */
+    const xs = (side: -1 | 1) =>
+      [0, 1, 2].map((n) => view.coordsAtPos(from + n, side)?.left ?? Number.NaN)
 
     // Two spaces, one level: each takes half of it, and the cursor can stand between them.
-    await expect.poll(() => (xs()[2] ?? 0) - (xs()[0] ?? 0)).toBeCloseTo(26, 0)
-    expect((xs()[1] ?? 0) - (xs()[0] ?? 0)).toBeCloseTo(13, 0)
+    await expect.poll(() => (xs(1)[2] ?? 0) - (xs(1)[0] ?? 0)).toBeCloseTo(26, 0)
+    const start = xs(1)[0] ?? 0
+    expect((xs(1)[1] ?? 0) - start).toBeCloseTo(13, 0)
+    expect((xs(-1)[1] ?? 0) - start).toBeCloseTo(13, 0)
+    expect((xs(-1)[2] ?? 0) - start).toBeCloseTo(26, 0)
     expect(view.state.doc.toString()).toBe(LIST)
   })
 

@@ -9,6 +9,7 @@ export default defineConfig({
   test: {
     name: 'web-browser',
     include: ['src/**/*.browser.test.tsx'],
+    setupFiles: ['src/test/fonts.ts'],
     browser: {
       enabled: true,
       headless: true,
