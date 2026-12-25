@@ -11,7 +11,7 @@ import {
   type Weekday,
 } from '@agendina/core'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { useId, useState, type KeyboardEvent } from 'react'
+import { useId, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { useApi, useLocale, useScreen } from '../app/AppProviders.tsx'
 import { AUTH_QUERY, useAuthState } from '../auth/AuthGate.tsx'
 import { format } from '../planner/weeks.ts'
@@ -26,6 +26,8 @@ interface Props {
   /** Makes a new layout, starting from the one on show. */
   onNewLayout: () => void
   onClose: () => void
+  /** The planner's error messages, hidden with it. */
+  notices: ReactNode
 }
 
 const WEEKDAYS: Weekday[] = [1, 2, 3, 4, 5, 6, 7]
@@ -45,6 +47,7 @@ export function SettingsDialog({
   onEditLayout,
   onNewLayout,
   onClose,
+  notices,
 }: Props) {
   const locale = useLocale()
   const screen = useScreen()
@@ -88,6 +91,7 @@ export function SettingsDialog({
             Close
           </button>
         </header>
+        {notices}
         <fieldset>
           <legend>Weeks</legend>
           <label>

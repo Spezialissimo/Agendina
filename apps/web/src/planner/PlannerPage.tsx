@@ -254,7 +254,11 @@ function Planner({ focus, settingsOpen }: { focus: DayKey; settingsOpen: boolean
 
   const [pageFocus] = useState(() => new PageFocus())
   useEffect(() => pageFocus.connect(document), [pageFocus])
-  const { viewRef, remember, forget } = useReturnFocus(settingsOpen, pageFocus)
+  const editing = editingLayout || templateEdit !== undefined
+  // Settings never covers an editor with unsaved work, and the planner is hidden only when there
+  // is something to show in its place.
+  const settingsShown = settingsOpen && settings !== undefined && !editing
+  const { viewRef, remember, forget } = useReturnFocus(settingsShown, pageFocus)
   // A request for another day lapses (e.g. the browser's back button went elsewhere meanwhile).
   // Compared with the day open right now, not the one rendered: a second shortcut pressed before
   // this render has already asked for the day after, and that request must stay.
@@ -590,17 +594,32 @@ function Planner({ focus, settingsOpen }: { focus: DayKey; settingsOpen: boolean
   /** Closes Settings for something on the day's page, which takes the focus from there. */
   const leaveSettings = () => {
     forget()
-    closeSettings()
+    // Replaced, so that Back does not return to Settings from there.
+    void navigate(`/day/${currentDay()}`, { replace: true })
   }
 
-  const busy = paletteOpen || settingsOpen || editingLayout || templateEdit !== undefined
+  const busy = paletteOpen || settingsShown || editing
   useShortcuts(keymap, run, !busy)
+
+  const notices = (
+    <>
+      {isError && <p role="alert">Your settings could not be loaded.</p>}
+      {saveFailed && (
+        <p role="alert">Your settings could not be saved. They will be saved when possible.</p>
+      )}
+      {signOutFailed && (
+        <p role="alert">Could not sign out. Check your connection and try again.</p>
+      )}
+    </>
+  )
 
   return (
     <PageFocusContext value={pageFocusApi}>
       <div className="planner" data-screen={screen}>
+        {/* Back or Forward to Settings while an editor is open leads to the day's page. */}
+        {settingsOpen && editing && <Navigate to={`/day/${focus}`} replace />}
         {/* Kept while Settings is open: editors, choices and scroll positions stay. */}
-        <div className="planner-view" ref={viewRef} hidden={settingsOpen}>
+        <div className="planner-view" ref={viewRef} hidden={settingsShown}>
           {editingLayout ? (
             // Nothing leads away from the layout being edited.
             <header className="topbar">
@@ -614,15 +633,7 @@ function Planner({ focus, settingsOpen }: { focus: DayKey; settingsOpen: boolean
             </PlannerContext>
           )}
           <main className="pages">
-            {isError && <p role="alert">Your settings could not be loaded.</p>}
-            {saveFailed && (
-              <p role="alert">
-                Your settings could not be saved. They will be saved when possible.
-              </p>
-            )}
-            {signOutFailed && (
-              <p role="alert">Could not sign out. Check your connection and try again.</p>
-            )}
+            {!settingsShown && notices}
             {settings !== undefined && editingLayout && (
               <LayoutEditor
                 layout={layoutDraft.layout}
@@ -676,8 +687,9 @@ function Planner({ focus, settingsOpen }: { focus: DayKey; settingsOpen: boolean
             )}
           </main>
         </div>
-        {settingsOpen && settings !== undefined && (
+        {settingsShown && (
           <SettingsDialog
+            notices={notices}
             settings={settings}
             onChange={update}
             onEditTemplate={(kind) => {

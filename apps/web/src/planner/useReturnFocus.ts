@@ -1,16 +1,26 @@
 import { EditorView } from '@codemirror/view'
-import { useLayoutEffect, useMemo, useRef } from 'react'
+import { useInsertionEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { focusedEditor } from '../editor/focusedEditor.ts'
 import type { PageFocus } from './pageFocus.ts'
 
 /**
- * Gives focus back when the planner comes into view again after `hidden`. `remember` notes where
- * it is, before the planner is hidden: in the planner, or in the page editor last used when it is
- * in a pop-up over it (the command palette). Put `viewRef` on the hidden element.
+ * Gives focus back when the planner comes into view again after `hidden`. Where it is in the
+ * planner is noted as that is hidden. A command run from a pop-up over it (the command palette)
+ * calls `remember` first, which then notes the page editor last used. Put `viewRef` on the hidden
+ * element.
  */
 export function useReturnFocus(hidden: boolean, pageFocus: PageFocus) {
   const viewRef = useRef<HTMLDivElement>(null)
   const target = useRef<HTMLElement | undefined>(undefined)
+
+  // However the planner comes to be hidden, e.g. by the browser's Forward button. An insertion
+  // effect, as it runs before what takes the planner's place grabs the focus.
+  useInsertionEffect(() => {
+    const active = document.activeElement
+    if (hidden && active instanceof HTMLElement && viewRef.current?.contains(active) === true) {
+      target.current = active
+    }
+  }, [hidden])
 
   useLayoutEffect(() => {
     if (hidden) return

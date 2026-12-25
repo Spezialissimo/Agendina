@@ -316,6 +316,24 @@ describe('settings', () => {
       })
     })
 
+    it('gives the cursor back after Forward into Settings and Back', async () => {
+      const { user, textbox, back, router } = await openPlanner()
+      await user.click(screen.getByRole('button', { name: 'Settings' }))
+      await screen.findByRole('dialog', { name: 'Settings' })
+      await back()
+      typeInto(textbox, 'Run 5km')
+      placeCursor(textbox, 3)
+
+      await act(() => router.navigate(1))
+      await screen.findByRole('dialog', { name: 'Settings' })
+      await back()
+
+      await waitFor(() => {
+        expect(textbox).toHaveFocus()
+      })
+      expect(selectionOf(textbox)).toEqual({ anchor: 3, head: 3 })
+    })
+
     it('leaves the cursor out of the page when Settings is closed by touch', async () => {
       const { user, textbox } = await openPlanner()
       placeCursor(textbox, 0)
@@ -342,6 +360,157 @@ describe('settings', () => {
       await waitFor(() => {
         expect(button).toHaveFocus()
       })
+    })
+  })
+
+  describe('Back and Forward around an editor opened from Settings', () => {
+    type User = ReturnType<typeof renderApp>['user']
+
+    const runCommand = async (user: User, title: string) => {
+      await user.keyboard('{Meta>}k{/Meta}')
+      await user.type(screen.getByRole('combobox', { name: 'Search commands' }), `${title}{Enter}`)
+    }
+
+    const EDITORS = [
+      {
+        editor: 'day template',
+        button: 'Edit day template',
+        command: 'Edit day template',
+        /** Writes something not saved; returns a check that it is still there, with the focus. */
+        write: async () => {
+          const field = await screen.findByRole('textbox', { name: 'Day template' })
+          typeInto(field, 'Stretch')
+          return () => {
+            expect(screen.getByRole('textbox', { name: 'Day template' })).toBe(field)
+            expect(editorText(field)).toBe('Stretch')
+            expect(field).toHaveFocus()
+          }
+        },
+      },
+      {
+        editor: 'new layout',
+        button: 'New layout',
+        command: 'Edit layout',
+        write: async (user: User) => {
+          const field = await screen.findByRole('textbox', { name: 'Name' })
+          await user.clear(field)
+          await user.type(field, 'Mine')
+          return () => {
+            expect(screen.getByRole('textbox', { name: 'Name' })).toBe(field)
+            expect(field).toHaveValue('Mine')
+            expect(field).toHaveFocus()
+          }
+        },
+      },
+    ]
+
+    const openPlanner = async () => {
+      const view = renderApp(server, '/day/2026-10-26')
+      await screen.findByRole('textbox', { name: 'Monday, October 26, 2026' })
+      const go = (delta: number) => act(() => view.router.navigate(delta))
+      const openSettings = () => view.user.click(screen.getByRole('button', { name: 'Settings' }))
+      /** Settings is not on show, and the address is the day's page. */
+      const expectNoSettings = async () => {
+        await waitFor(() => {
+          expect(view.router.state.location.pathname).toBe('/day/2026-10-26')
+        })
+        expect(screen.queryByRole('dialog', { name: 'Settings' })).not.toBeInTheDocument()
+      }
+      return { ...view, go, openSettings, expectNoSettings }
+    }
+
+    it.each(EDITORS)('keeps the $editor on Back and Forward', async ({ button, write }) => {
+      const { user, router, go, openSettings, expectNoSettings } = await openPlanner()
+      await openSettings()
+      await user.click(await screen.findByRole('button', { name: button }))
+      const stillThere = await write(user)
+      await expectNoSettings()
+
+      await go(-1)
+      // The entry gone back to is the day's own, not one of Settings sent on from there.
+      expect(router.state.historyAction).toBe('POP')
+      await expectNoSettings()
+      stillThere()
+
+      await go(1)
+      await expectNoSettings()
+      stillThere()
+    })
+
+    it.each(EDITORS)(
+      'keeps the $editor on Back to where Settings was',
+      async ({ button, write }) => {
+        const { user, go, openSettings, expectNoSettings } = await openPlanner()
+        await openSettings()
+        await user.click(await screen.findByRole('button', { name: 'Close' }))
+        await screen.findByRole('navigation', { name: 'Week' })
+        await openSettings()
+        await user.click(await screen.findByRole('button', { name: button }))
+        const stillThere = await write(user)
+        await expectNoSettings()
+
+        await go(-1)
+        await go(-1)
+
+        await expectNoSettings()
+        stillThere()
+      },
+    )
+
+    it.each(EDITORS)(
+      'keeps the $editor on Forward to where Settings was',
+      async ({ command, write }) => {
+        const { user, go, openSettings, expectNoSettings } = await openPlanner()
+        await openSettings()
+        await screen.findByRole('dialog', { name: 'Settings' })
+        await go(-1)
+        await runCommand(user, command)
+        const stillThere = await write(user)
+
+        await go(1)
+
+        await expectNoSettings()
+        stillThere()
+      },
+    )
+  })
+
+  describe('when the settings fail', () => {
+    /** The server, answering 500 to the settings request made with `method`. */
+    const failing = (method: 'GET' | 'PUT'): TestServer => ({
+      ...server,
+      fetch: (input, init) =>
+        input === '/api/settings' && (init?.method ?? 'GET') === method
+          ? Promise.resolve(Response.json({ error: 'internal' }, { status: 500 }))
+          : server.fetch(input, init),
+    })
+
+    it.each(['/day/2026-10-26', '/day/2026-10-26/settings'])(
+      'to load, says so and keeps the planner (%s)',
+      async (path) => {
+        const { user } = renderApp(failing('GET'), path)
+        const message = await screen.findByRole('alert')
+        expect(message).toHaveTextContent('Your settings could not be loaded.')
+
+        await user.click(screen.getByRole('button', { name: 'Settings' }))
+
+        expect(screen.getByRole('alert')).toHaveTextContent('Your settings could not be loaded.')
+        expect(screen.getByRole('button', { name: 'Settings' })).toBeInTheDocument()
+      },
+    )
+
+    it('to save, says so while Settings is open', async () => {
+      const { user } = renderApp(failing('PUT'), '/day/2026-10-26/settings')
+      const dialog = await screen.findByRole('dialog', { name: 'Settings' })
+
+      await user.selectOptions(
+        within(dialog).getByRole('combobox', { name: 'Weeks start on' }),
+        'Sunday',
+      )
+
+      expect(await within(dialog).findByRole('alert')).toHaveTextContent(
+        'Your settings could not be saved.',
+      )
     })
   })
 
