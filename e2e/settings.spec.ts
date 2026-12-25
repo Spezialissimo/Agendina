@@ -1,6 +1,6 @@
 import { addDays } from '@agendina/core'
 import { expect, test } from '@playwright/test'
-import { enterAs, savedOnServer } from './helpers.ts'
+import { dayPage, enterAs, savedOnServer } from './helpers.ts'
 
 test('settings: week start, and downloading every page', async ({ page }, testInfo) => {
   // Its own account per run (retries, --repeat-each): the week start is an account-wide setting.
@@ -44,5 +44,103 @@ test('settings: week start, and downloading every page', async ({ page }, testIn
     const { readFile } = await import('node:fs/promises')
     // Zip archives list their file names uncompressed.
     expect((await readFile(path)).includes(`weeks/${monday}.md`)).toBe(true)
+  })
+})
+
+test('settings: the pages are as they were left', async ({ page }, testInfo) => {
+  const day = '2027-04-06'
+  await enterAs(
+    page,
+    `settings-pages-${String(testInfo.retry)}-${String(testInfo.repeatEachIndex)}@example.com`,
+  )
+  const lines = Array.from({ length: 80 }, (_, i) => `line ${String(i + 1)}`)
+  const save = async (content: string, baseRevision: number) => {
+    const headers = { origin: new URL(page.url()).origin }
+    const data = { content, baseRevision }
+    expect((await page.request.put(`/api/notes/day/${day}`, { data, headers })).ok()).toBe(true)
+  }
+  await save(lines.join('\n'), 0)
+  const editor = dayPage(page, day)
+  const line = (text: string) => editor.getByText(text, { exact: true })
+  // A long page scrolls in its editor. In a string: these files are not typed for the DOM.
+  const scroller = `document.querySelector('[data-page-key="${day}"] .cm-scroller')`
+  const scrollTop = () => page.evaluate<number>(`${scroller}.scrollTop`)
+  const settingsButton = page.getByRole('button', { name: 'Settings' })
+  const dialog = page.getByRole('dialog', { name: 'Settings' })
+
+  await test.step('scroll position, a smaller window and a change from elsewhere', async () => {
+    await page.goto(`/day/${day}`)
+    await expect(line('line 1')).toBeVisible()
+    await page.evaluate(`${scroller}.scrollTop = 800`)
+    await line('line 40').click()
+    await page.keyboard.press('End')
+    const before = await scrollTop()
+    expect(before).toBeGreaterThan(0)
+
+    await settingsButton.click()
+    await expect(dialog).toBeVisible()
+    await expect(editor).toBeHidden()
+    const size = page.viewportSize()
+    if (size === null) throw new Error('No viewport')
+    await page.setViewportSize({ width: size.width - 300, height: size.height - 100 })
+    await save([...lines.slice(0, 79), 'line 80 from another tab'].join('\n'), 1)
+    // Coming back to the window asks the server what changed, without waiting for the next poll.
+    const reloaded = page.waitForResponse((res) => res.url().endsWith(`/api/notes/day/${day}`))
+    await page.evaluate("window.dispatchEvent(new Event('focus'))")
+    await reloaded
+    await page.keyboard.press('Escape')
+
+    await expect(dialog).toBeHidden()
+    await expect(settingsButton).toBeFocused()
+    expect(await scrollTop()).toBe(before)
+    await expect(editor).toContainText('line 40')
+    await line('line 41').click()
+    await page.keyboard.press('End')
+    await page.keyboard.type(' clicked')
+    await savedOnServer(page, `day/${day}`, /line 41 clicked\n[^]*from another tab$/)
+    await page.setViewportSize(size)
+  })
+
+  await test.step('the cursor goes back where it was', async () => {
+    const before = await scrollTop()
+    await page.keyboard.press('ControlOrMeta+k')
+    await page.getByRole('combobox', { name: 'Search commands' }).fill('settings')
+    await page.keyboard.press('Enter')
+    await expect(dialog).toBeVisible()
+    await dialog.getByRole('button', { name: 'Close' }).click()
+
+    await expect(editor).toBeFocused()
+    expect(await scrollTop()).toBe(before)
+    await page.keyboard.type(' again')
+    await savedOnServer(page, `day/${day}`, /line 41 clicked again\n/)
+  })
+
+  await test.step('clicking beside the pop-up, and Back', async () => {
+    await editor.click()
+    const before = await scrollTop()
+    await settingsButton.click()
+    await expect(dialog).toBeVisible()
+    await page.mouse.click(5, 5)
+    await expect(dialog).toBeHidden()
+    await expect(settingsButton).toBeFocused()
+    expect(await scrollTop()).toBe(before)
+
+    await settingsButton.click()
+    await expect(dialog).toBeVisible()
+    await page.goBack()
+    await expect(dialog).toBeHidden()
+    expect(await scrollTop()).toBe(before)
+  })
+
+  await test.step('opened by its address, the pages are drawn when it closes', async () => {
+    await page.goto(`/day/${day}/settings`)
+    await expect(dialog).toBeVisible()
+    await page.keyboard.press('Escape')
+
+    await expect(line('line 1')).toBeVisible()
+    await line('line 2').click()
+    await page.keyboard.press('End')
+    await page.keyboard.type(' from the address')
+    await savedOnServer(page, `day/${day}`, /\nline 2 from the address\n/)
   })
 })

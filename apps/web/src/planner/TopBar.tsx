@@ -31,7 +31,9 @@ export function TopBar({ focus, weekStrip, onRun }: Props) {
       className="icon"
       aria-label={label}
       title={label}
-      onClick={() => {
+      onClick={(event) => {
+        // Safari does not focus a clicked button, and Settings gives the focus back to it.
+        event.currentTarget.focus()
         onRun(id)
       }}
     >

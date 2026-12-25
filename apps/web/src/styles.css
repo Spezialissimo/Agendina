@@ -340,6 +340,15 @@ input[type='checkbox']:disabled {
     env(safe-area-inset-left);
 }
 
+/* The top bar and the pages, which are rows of `.planner` themselves. */
+.planner-view {
+  display: contents;
+}
+
+.planner-view[hidden] {
+  display: none;
+}
+
 /* The name, the week's days and the rest: the days in the middle of the screen while the sides
    leave room, else in the middle of what is left; never over them. */
 .topbar {

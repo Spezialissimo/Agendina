@@ -36,6 +36,7 @@ import { toggleAtCursor } from '../editor/checkboxes.ts'
 import { applyToFocusedEditor, focusedEditor } from '../editor/focusedEditor.ts'
 import { addColumn, addRow } from '../editor/tables.ts'
 import { SettingsDialog } from '../settings/SettingsDialog.tsx'
+import { parseSettingsPath, settingsPath } from '../settings/settingsPath.ts'
 import { DrawerFrame } from './DrawerFrame.tsx'
 import { LayoutEditor } from './LayoutEditor.tsx'
 import { LayoutView } from './LayoutView.tsx'
@@ -45,6 +46,7 @@ import { MonthPopupContext, PlannerContext } from './PlannerContext.tsx'
 import { PageFocus, PageFocusContext, focusTarget, type PageFocusApi } from './pageFocus.ts'
 import { useCurrentDay } from './useCurrentDay.ts'
 import { useLiveUpdates } from './useLiveUpdates.ts'
+import { useReturnFocus } from './useReturnFocus.ts'
 import { useSettings } from './useSettings.ts'
 import { nodeTitle } from './weeks.ts'
 import { readOpenChildren, useOpenChildren, writeOpenChildren } from './openChildren.ts'
@@ -132,13 +134,15 @@ function drawerEdgeOf(id: CommandId): Edge | undefined {
 }
 
 export function PlannerPage() {
-  const { day } = useParams()
+  const { day, '*': rest = '' } = useParams()
   const today = useToday()
   if (day === undefined || !isDayKey(day)) return <Navigate to={`/day/${today}`} replace />
-  return <Planner focus={day} />
+  const settingsAt = parseSettingsPath(rest)
+  if (settingsAt === undefined) return <Navigate to={`/day/${day}`} replace />
+  return <Planner focus={day} settingsOpen={settingsAt.open} />
 }
 
-function Planner({ focus }: { focus: DayKey }) {
+function Planner({ focus, settingsOpen }: { focus: DayKey; settingsOpen: boolean }) {
   const today = useToday()
   const screen = useScreen()
   const locale = useLocale()
@@ -149,7 +153,6 @@ function Planner({ focus }: { focus: DayKey }) {
   const live = useLiveUpdates()
   const [paletteOpen, setPaletteOpen] = useState(false)
   const [calendarOpen, setCalendarOpen] = useState(false)
-  const [settingsOpen, setSettingsOpen] = useState(false)
   // The template pop-up: `from` is the selected page of its kind when it opened.
   const [templateEdit, setTemplateEdit] = useState<{ kind: NoteKind; from: DayKey } | undefined>(
     undefined,
@@ -251,6 +254,7 @@ function Planner({ focus }: { focus: DayKey }) {
 
   const [pageFocus] = useState(() => new PageFocus())
   useEffect(() => pageFocus.connect(document), [pageFocus])
+  const { viewRef, remember, forget } = useReturnFocus(settingsOpen, pageFocus)
   // A request for another day lapses (e.g. the browser's back button went elsewhere meanwhile).
   // Compared with the day open right now, not the one rendered: a second shortcut pressed before
   // this render has already asked for the day after, and that request must stay.
@@ -537,7 +541,8 @@ function Planner({ focus }: { focus: DayKey }) {
           break
         }
         case 'settings.open':
-          setSettingsOpen(true)
+          remember()
+          void navigate(settingsPath(currentDay()))
           break
         case 'layout.edit':
           if (active !== undefined && canEditLayout) startLayoutEdit(active.id)
@@ -575,8 +580,18 @@ function Planner({ focus }: { focus: DayKey }) {
       startLayoutEdit,
       toggleAllDrawers,
       toggleOneDrawer,
+      remember,
     ],
   )
+
+  const closeSettings = () => {
+    void navigate(`/day/${currentDay()}`)
+  }
+  /** Closes Settings for something on the day's page, which takes the focus from there. */
+  const leaveSettings = () => {
+    forget()
+    closeSettings()
+  }
 
   const busy = paletteOpen || settingsOpen || editingLayout || templateEdit !== undefined
   useShortcuts(keymap, run, !busy)
@@ -584,97 +599,100 @@ function Planner({ focus }: { focus: DayKey }) {
   return (
     <PageFocusContext value={pageFocusApi}>
       <div className="planner" data-screen={screen}>
-        {editingLayout ? (
-          // Nothing leads away from the layout being edited.
-          <header className="topbar">
-            <span className="brand">Agendina</span>
-          </header>
-        ) : (
-          <PlannerContext value={live ? plannerContext : undefined}>
-            <MonthPopupContext value={monthPopup}>
-              <TopBar focus={focus} weekStrip={layout?.weekStrip === true} onRun={run} />
-            </MonthPopupContext>
-          </PlannerContext>
-        )}
-        <main className="pages">
-          {isError && <p role="alert">Your settings could not be loaded.</p>}
-          {saveFailed && (
-            <p role="alert">Your settings could not be saved. They will be saved when possible.</p>
-          )}
-          {signOutFailed && (
-            <p role="alert">Could not sign out. Check your connection and try again.</p>
-          )}
-          {settings !== undefined && editingLayout && (
-            <LayoutEditor
-              layout={layoutDraft.layout}
-              name={layoutDraft.name}
-              onRename={changeLayoutName}
-              onChange={changeLayoutDraft}
-              onCancel={() => {
-                setLayoutDraft(undefined)
-              }}
-              onSave={() => {
-                const layouts = saveEditedLayout(settings.layouts, {
-                  ...layoutDraft,
-                  screen: 'desktop',
-                })
-                if (layouts !== settings.layouts) update({ ...settings, layouts })
-                // The saved layout may have other drawers on the same edges: all start closed.
-                if (layoutDraft.editing !== undefined) forgetOpenDrawers(layoutDraft.editing)
-                setLayoutDraft(undefined)
-              }}
-            />
-          )}
-          {settings !== undefined && active !== undefined && live && !editingLayout && (
-            <PlannerContext value={plannerContext}>
-              <DrawerFrame
-                layout={resolveLayout(active.layout, focus, settings.weekRule)}
-                openDrawers={openDrawers}
-                nameOf={(node) => nodeTitle(node, locale, settings.weekRule)}
-                onToggle={toggleDrawer}
-                resizable={!active.preset}
-                onResizeDrawer={(edge, size) => {
-                  update({
-                    ...settings,
-                    layouts: resizeDrawer(settings.layouts, active.id, edge, size),
-                  })
-                }}
-                renderNode={(node) => (
-                  <LayoutView
-                    layout={node}
-                    open={openChildren}
-                    onOpen={openChild}
-                    onResize={(splitId, sizes) => {
-                      update({
-                        ...settings,
-                        layouts: resizeLayout(settings.layouts, active.id, splitId, sizes),
-                      })
-                    }}
-                  />
-                )}
-              />
+        {/* Kept while Settings is open: editors, choices and scroll positions stay. */}
+        <div className="planner-view" ref={viewRef} hidden={settingsOpen}>
+          {editingLayout ? (
+            // Nothing leads away from the layout being edited.
+            <header className="topbar">
+              <span className="brand">Agendina</span>
+            </header>
+          ) : (
+            <PlannerContext value={live ? plannerContext : undefined}>
+              <MonthPopupContext value={monthPopup}>
+                <TopBar focus={focus} weekStrip={layout?.weekStrip === true} onRun={run} />
+              </MonthPopupContext>
             </PlannerContext>
           )}
-        </main>
+          <main className="pages">
+            {isError && <p role="alert">Your settings could not be loaded.</p>}
+            {saveFailed && (
+              <p role="alert">
+                Your settings could not be saved. They will be saved when possible.
+              </p>
+            )}
+            {signOutFailed && (
+              <p role="alert">Could not sign out. Check your connection and try again.</p>
+            )}
+            {settings !== undefined && editingLayout && (
+              <LayoutEditor
+                layout={layoutDraft.layout}
+                name={layoutDraft.name}
+                onRename={changeLayoutName}
+                onChange={changeLayoutDraft}
+                onCancel={() => {
+                  setLayoutDraft(undefined)
+                }}
+                onSave={() => {
+                  const layouts = saveEditedLayout(settings.layouts, {
+                    ...layoutDraft,
+                    screen: 'desktop',
+                  })
+                  if (layouts !== settings.layouts) update({ ...settings, layouts })
+                  // The saved layout may have other drawers on the same edges: all start closed.
+                  if (layoutDraft.editing !== undefined) forgetOpenDrawers(layoutDraft.editing)
+                  setLayoutDraft(undefined)
+                }}
+              />
+            )}
+            {settings !== undefined && active !== undefined && live && !editingLayout && (
+              <PlannerContext value={plannerContext}>
+                <DrawerFrame
+                  layout={resolveLayout(active.layout, focus, settings.weekRule)}
+                  openDrawers={openDrawers}
+                  nameOf={(node) => nodeTitle(node, locale, settings.weekRule)}
+                  onToggle={toggleDrawer}
+                  resizable={!active.preset}
+                  onResizeDrawer={(edge, size) => {
+                    update({
+                      ...settings,
+                      layouts: resizeDrawer(settings.layouts, active.id, edge, size),
+                    })
+                  }}
+                  renderNode={(node) => (
+                    <LayoutView
+                      layout={node}
+                      open={openChildren}
+                      onOpen={openChild}
+                      onResize={(splitId, sizes) => {
+                        update({
+                          ...settings,
+                          layouts: resizeLayout(settings.layouts, active.id, splitId, sizes),
+                        })
+                      }}
+                    />
+                  )}
+                />
+              </PlannerContext>
+            )}
+          </main>
+        </div>
         {settingsOpen && settings !== undefined && (
           <SettingsDialog
             settings={settings}
             onChange={update}
             onEditTemplate={(kind) => {
-              setSettingsOpen(false)
+              leaveSettings()
               run(kind === 'day' ? 'template.editDay' : 'template.editWeek')
             }}
             onEditLayout={(id) => {
-              setSettingsOpen(false)
+              leaveSettings()
               startLayoutEdit(id)
             }}
             onNewLayout={() => {
-              setSettingsOpen(false)
+              leaveSettings()
               startLayoutEdit(undefined)
             }}
-            onClose={() => {
-              setSettingsOpen(false)
-            }}
+            onClose={closeSettings}
           />
         )}
         {templateEdit !== undefined && plannerContext !== undefined && (

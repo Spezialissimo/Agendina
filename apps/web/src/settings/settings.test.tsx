@@ -1,9 +1,9 @@
 import { DEFAULT_SETTINGS } from '@agendina/contract'
 import { US_WEEK } from '@agendina/core'
-import { screen, waitFor, within } from '@testing-library/react'
+import { act, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { Api } from '../api/client.ts'
-import { editorText, typeInto } from '../test/editor.ts'
+import { editorText, placeCursor, replaceText, selectionOf, typeInto } from '../test/editor.ts'
 import { renderApp } from '../test/render.tsx'
 import { startTestServer, type TestServer } from '../test/server.ts'
 
@@ -22,6 +22,15 @@ describe('settings', () => {
   })
 
   const weekStrip = () => screen.getByRole('navigation', { name: 'Week' })
+
+  /** The week strip is out of reach while Settings is open: closes it to look, then reopens. */
+  const behindSettings = async (user: ReturnType<typeof renderApp>['user'], look: () => void) => {
+    await user.click(screen.getByRole('button', { name: 'Close' }))
+    await screen.findByRole('navigation', { name: 'Week' })
+    look()
+    await user.click(screen.getByRole('button', { name: 'Settings' }))
+    return screen.findByRole('dialog', { name: 'Settings' })
+  }
 
   const openSettings = async (path: string) => {
     const view = renderApp(server, path)
@@ -46,7 +55,9 @@ describe('settings', () => {
         'Sunday',
       )
 
-      expect(within(weekStrip()).getAllByRole('link')[0]).toHaveAccessibleName(/^Sun 25/)
+      await behindSettings(user, () => {
+        expect(within(weekStrip()).getAllByRole('link')[0]).toHaveAccessibleName(/^Sun 25/)
+      })
       await waitFor(async () => {
         expect((await api.settings()).weekRule.firstDay).toBe(7)
       })
@@ -54,15 +65,20 @@ describe('settings', () => {
 
     it('numbers weeks from the week with 1 January, or the first with four days of the year', async () => {
       // Friday 1 January 2027: ISO puts it in week 53 of 2026, the US rule in week 1.
-      const { user, dialog } = await openSettings('/day/2027-01-01')
-      const numbering = within(dialog).getByRole('combobox', { name: 'Week 1 is' })
-      expect(within(weekStrip()).getByText('Week 53')).toBeInTheDocument()
+      const { user } = renderApp(server, '/day/2027-01-01')
+      await screen.findByRole('navigation', { name: 'Week' })
+      const shows = (week: string) => () => {
+        expect(within(weekStrip()).getByText(week)).toBeInTheDocument()
+      }
+      shows('Week 53')()
+      await user.click(screen.getByRole('button', { name: 'Settings' }))
+      const numbering = () => screen.findByRole('combobox', { name: 'Week 1 is' })
 
-      await user.selectOptions(numbering, 'Week with January 1')
-      expect(within(weekStrip()).getByText('Week 1')).toBeInTheDocument()
+      await user.selectOptions(await numbering(), 'Week with January 1')
+      await behindSettings(user, shows('Week 1'))
 
-      await user.selectOptions(numbering, 'First week with 4 days (ISO)')
-      expect(within(weekStrip()).getByText('Week 53')).toBeInTheDocument()
+      await user.selectOptions(await numbering(), 'First week with 4 days (ISO)')
+      await behindSettings(user, shows('Week 53'))
       await waitFor(async () => {
         expect((await api.settings()).weekRule.minimalDays).toBe(4)
       })
@@ -124,6 +140,208 @@ describe('settings', () => {
       await user.type(screen.getByRole('combobox', { name: 'Search commands' }), 'settings{Enter}')
 
       expect(screen.getByRole('dialog', { name: 'Settings' })).toBeInTheDocument()
+    })
+  })
+
+  describe('its address', () => {
+    const TODAY = 'Monday, October 26, 2026'
+    const dayEditor = () => screen.findByRole('textbox', { name: TODAY })
+    const settingsDialog = () => screen.queryByRole('dialog', { name: 'Settings' })
+
+    /** Renders `path` with today's page ready. */
+    const openPlanner = async (path = '/day/2026-10-26') => {
+      const view = renderApp(server, path)
+      const textbox = await dayEditor()
+      const back = () => act(() => view.router.navigate(-1))
+      return { ...view, textbox, back, path: () => view.router.state.location.pathname }
+    }
+
+    it('is below the day’s, and closing leads back to the day’s page', async () => {
+      const { user, router } = renderApp(server, '/day/2026-10-27')
+      await screen.findByRole('navigation', { name: 'Week' })
+      const path = () => router.state.location.pathname
+
+      await user.click(screen.getByRole('button', { name: 'Settings' }))
+      await waitFor(() => {
+        expect(path()).toBe('/day/2026-10-27/settings')
+      })
+      // The planner is out of sight and out of reach, not gone.
+      expect(screen.queryByRole('textbox')).not.toBeInTheDocument()
+      expect(screen.queryByRole('navigation', { name: 'Week' })).not.toBeInTheDocument()
+
+      await user.click(screen.getByRole('button', { name: 'Close' }))
+      await waitFor(() => {
+        expect(path()).toBe('/day/2026-10-27')
+      })
+      expect(settingsDialog()).not.toBeInTheDocument()
+      expect(screen.getByRole('navigation', { name: 'Week' })).toBeInTheDocument()
+    })
+
+    it('keeps what was typed offline while Settings is open', async () => {
+      const { user, textbox, back } = await openPlanner()
+      server.setOffline(true)
+      typeInto(textbox, 'Written on the train')
+
+      await user.click(screen.getByRole('button', { name: 'Settings' }))
+      expect(await screen.findByRole('dialog', { name: 'Settings' })).toBeInTheDocument()
+      await back()
+
+      expect(await dayEditor()).toBe(textbox)
+      expect(editorText(textbox)).toBe('Written on the train')
+      server.setOffline(false)
+      window.dispatchEvent(new Event('online'))
+      await waitFor(async () => {
+        expect((await api.getNote('day', '2026-10-26'))?.content).toBe('Written on the train')
+      })
+    })
+
+    it('keeps a conflict while Settings is open', async () => {
+      await api.saveNote('day', '2026-10-26', 'Run 5km', 0)
+      const { user, textbox } = await openPlanner()
+      await waitFor(() => {
+        expect(editorText(textbox)).toBe('Run 5km')
+      })
+      await api.saveNote('day', '2026-10-26', 'Run 10km', 1)
+      replaceText(textbox, 'Run 8km')
+      const keepMine = await screen.findByRole('radio', { name: /Keep mine/ }, { timeout: 3000 })
+      await user.click(keepMine)
+
+      await user.click(screen.getByRole('button', { name: 'Settings' }))
+      await user.click(await screen.findByRole('button', { name: 'Close' }))
+
+      await waitFor(() => {
+        expect(settingsDialog()).not.toBeInTheDocument()
+      })
+      expect(screen.getByRole('radio', { name: /Keep mine/ })).toBeChecked()
+    })
+
+    it('goes back to the planner with the browser’s Back button', async () => {
+      const { user, back, path } = await openPlanner()
+      await user.click(screen.getByRole('button', { name: 'Settings' }))
+      expect(await screen.findByRole('dialog', { name: 'Settings' })).toBeInTheDocument()
+
+      await back()
+
+      expect(path()).toBe('/day/2026-10-26')
+      expect(settingsDialog()).not.toBeInTheDocument()
+      expect(await dayEditor()).toBeInTheDocument()
+    })
+
+    it('opens a category from its address', async () => {
+      const { router } = renderApp(server, '/day/2026-10-26/settings/templates')
+
+      expect(await screen.findByRole('dialog', { name: 'Settings' })).toBeInTheDocument()
+      expect(router.state.location.pathname).toBe('/day/2026-10-26/settings/templates')
+    })
+
+    it('leads to the day’s page from an address it does not know', async () => {
+      const { router } = renderApp(server, '/day/2026-10-27/settings/nope')
+
+      await screen.findByRole('navigation', { name: 'Week' })
+      expect(router.state.location.pathname).toBe('/day/2026-10-27')
+      expect(settingsDialog()).not.toBeInTheDocument()
+      // Replaced, so that Back does not come here again.
+      expect(router.state.historyAction).toBe('REPLACE')
+    })
+
+    it('leads to today from a day that is none', async () => {
+      const { router } = renderApp(server, '/day/nope/settings')
+
+      await waitFor(() => {
+        expect(router.state.location.pathname).toBe('/day/2026-10-26')
+      })
+    })
+
+    it('has no shortcuts while open', async () => {
+      const { user, router } = renderApp(server, '/day/2026-10-26/settings')
+      await screen.findByRole('dialog', { name: 'Settings' })
+
+      await user.keyboard('{Meta>}k{/Meta}')
+
+      expect(screen.queryByRole('dialog', { name: 'Commands' })).not.toBeInTheDocument()
+      expect(router.state.location.pathname).toBe('/day/2026-10-26/settings')
+    })
+
+    it.each(['day', 'week'])('edits the %s template on the day’s page', async (kind) => {
+      const { user, router } = renderApp(server, '/day/2026-10-27/settings/templates')
+
+      await user.click(await screen.findByRole('button', { name: `Edit ${kind} template` }))
+
+      const name = kind === 'day' ? 'Day template' : 'Week template'
+      expect(await screen.findByRole('dialog', { name })).toBeInTheDocument()
+      await waitFor(() => {
+        expect(router.state.location.pathname).toBe('/day/2026-10-27')
+      })
+      expect(settingsDialog()).not.toBeInTheDocument()
+    })
+
+    it('makes a new layout on the day’s page', async () => {
+      const { user, router } = renderApp(server, '/day/2026-10-27/settings/layout')
+
+      await user.click(await screen.findByRole('button', { name: 'New layout' }))
+
+      expect(await screen.findByRole('button', { name: 'Cancel' })).toBeInTheDocument()
+      await waitFor(() => {
+        expect(router.state.location.pathname).toBe('/day/2026-10-27')
+      })
+      expect(settingsDialog()).not.toBeInTheDocument()
+    })
+
+    it('gives the cursor back to the page it was in', async () => {
+      await api.saveSettings({ ...DEFAULT_SETTINGS, keymap: { 'settings.open': ['Mod+Comma'] } })
+      const { user, textbox } = await openPlanner()
+      typeInto(textbox, 'Run 5km')
+      placeCursor(textbox, 3)
+
+      await user.keyboard('{Meta>}[Comma]{/Meta}')
+      expect(await screen.findByRole('dialog', { name: 'Settings' })).toBeInTheDocument()
+      await user.keyboard('{Escape}')
+
+      await waitFor(() => {
+        expect(textbox).toHaveFocus()
+      })
+      expect(selectionOf(textbox)).toEqual({ anchor: 3, head: 3 })
+    })
+
+    it('gives the cursor back after opening from the command palette', async () => {
+      const { user, textbox } = await openPlanner()
+      placeCursor(textbox, 0)
+
+      await user.keyboard('{Meta>}k{/Meta}')
+      await user.type(screen.getByRole('combobox', { name: 'Search commands' }), 'settings{Enter}')
+      await user.click(await screen.findByRole('button', { name: 'Close' }))
+
+      await waitFor(() => {
+        expect(textbox).toHaveFocus()
+      })
+    })
+
+    it('leaves the cursor out of the page when Settings is closed by touch', async () => {
+      const { user, textbox } = await openPlanner()
+      placeCursor(textbox, 0)
+      await user.keyboard('{Meta>}k{/Meta}')
+      await user.type(screen.getByRole('combobox', { name: 'Search commands' }), 'settings{Enter}')
+
+      const close = await screen.findByRole('button', { name: 'Close' })
+      await user.pointer({ keys: '[TouchA]', target: close })
+
+      await waitFor(() => {
+        expect(settingsDialog()).not.toBeInTheDocument()
+      })
+      expect(textbox).not.toHaveFocus()
+    })
+
+    it('gives focus back to the Settings button', async () => {
+      const { user } = await openPlanner()
+      const button = screen.getByRole('button', { name: 'Settings' })
+
+      await user.click(button)
+      await screen.findByRole('dialog', { name: 'Settings' })
+      await user.keyboard('{Escape}')
+
+      await waitFor(() => {
+        expect(button).toHaveFocus()
+      })
     })
   })
 
