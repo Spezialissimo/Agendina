@@ -1,5 +1,5 @@
 import { addDays } from '@agendina/core'
-import { expect, test } from '@playwright/test'
+import { expect, test, type Locator } from '@playwright/test'
 import { dayPage, enterAs, savedOnServer } from './helpers.ts'
 
 test('settings: week start, and downloading every page', async ({ page }, testInfo) => {
@@ -20,8 +20,7 @@ test('settings: week start, and downloading every page', async ({ page }, testIn
 
   await test.step('weeks start on Sunday, and the page is still there', async () => {
     await page.getByRole('button', { name: 'Settings' }).click()
-    const settings = page.getByRole('dialog', { name: 'Settings' })
-    await settings.getByRole('combobox', { name: 'Weeks start on' }).selectOption('Sunday')
+    await page.getByRole('combobox', { name: 'Week starts on' }).selectOption('Sunday')
     await page.keyboard.press('Escape')
 
     const days = page.getByRole('navigation', { name: 'Week' }).getByRole('link')
@@ -35,6 +34,7 @@ test('settings: week start, and downloading every page', async ({ page }, testIn
 
   await test.step('all pages download as a zip of markdown files', async () => {
     await page.getByRole('button', { name: 'Settings' }).click()
+    await page.getByRole('link', { name: 'Your pages' }).click()
     const downloading = page.waitForEvent('download')
     await page.getByRole('link', { name: 'Download all pages' }).click()
     const download = await downloading
@@ -66,7 +66,8 @@ test('settings: the pages are as they were left', async ({ page }, testInfo) => 
   const scroller = `document.querySelector('[data-page-key="${day}"] .cm-scroller')`
   const scrollTop = () => page.evaluate<number>(`${scroller}.scrollTop`)
   const settingsButton = page.getByRole('button', { name: 'Settings' })
-  const dialog = page.getByRole('dialog', { name: 'Settings' })
+  const settings = page.getByRole('navigation', { name: 'Settings' })
+  const backToPlanner = page.getByRole('link', { name: 'Back to planner' })
 
   await test.step('scroll position, a smaller window and a change from elsewhere', async () => {
     await page.goto(`/day/${day}`)
@@ -78,7 +79,7 @@ test('settings: the pages are as they were left', async ({ page }, testInfo) => 
     expect(before).toBeGreaterThan(0)
 
     await settingsButton.click()
-    await expect(dialog).toBeVisible()
+    await expect(settings).toBeVisible()
     await expect(editor).toBeHidden()
     const size = page.viewportSize()
     if (size === null) throw new Error('No viewport')
@@ -90,7 +91,7 @@ test('settings: the pages are as they were left', async ({ page }, testInfo) => 
     await reloaded
     await page.keyboard.press('Escape')
 
-    await expect(dialog).toBeHidden()
+    await expect(settings).toBeHidden()
     await expect(settingsButton).toBeFocused()
     expect(await scrollTop()).toBe(before)
     await expect(editor).toContainText('line 40')
@@ -106,8 +107,8 @@ test('settings: the pages are as they were left', async ({ page }, testInfo) => 
     await page.keyboard.press('ControlOrMeta+k')
     await page.getByRole('combobox', { name: 'Search commands' }).fill('settings')
     await page.keyboard.press('Enter')
-    await expect(dialog).toBeVisible()
-    await dialog.getByRole('button', { name: 'Close' }).click()
+    await expect(settings).toBeVisible()
+    await backToPlanner.click()
 
     await expect(editor).toBeFocused()
     expect(await scrollTop()).toBe(before)
@@ -115,26 +116,20 @@ test('settings: the pages are as they were left', async ({ page }, testInfo) => 
     await savedOnServer(page, `day/${day}`, /line 41 clicked again\n/)
   })
 
-  await test.step('clicking beside the pop-up, and Back', async () => {
+  await test.step('the browser’s Back button, from another category too', async () => {
     await editor.click()
     const before = await scrollTop()
     await settingsButton.click()
-    await expect(dialog).toBeVisible()
-    await page.mouse.click(5, 5)
-    await expect(dialog).toBeHidden()
-    await expect(settingsButton).toBeFocused()
-    expect(await scrollTop()).toBe(before)
-
-    await settingsButton.click()
-    await expect(dialog).toBeVisible()
+    await settings.getByRole('link', { name: 'Templates' }).click()
+    await expect(page.getByRole('heading', { name: 'Templates' })).toBeVisible()
     await page.goBack()
-    await expect(dialog).toBeHidden()
+    await expect(settings).toBeHidden()
     expect(await scrollTop()).toBe(before)
   })
 
   await test.step('opened by its address, the pages are drawn when it closes', async () => {
     await page.goto(`/day/${day}/settings`)
-    await expect(dialog).toBeVisible()
+    await expect(settings).toBeVisible()
     await page.keyboard.press('Escape')
 
     await expect(line('line 1')).toBeVisible()
@@ -143,4 +138,45 @@ test('settings: the pages are as they were left', async ({ page }, testInfo) => 
     await page.keyboard.type(' from the address')
     await savedOnServer(page, `day/${day}`, /\nline 2 from the address\n/)
   })
+})
+
+test('settings: by keyboard, a layout is applied, and a deletion kept', async ({
+  page,
+  browserName,
+}, testInfo) => {
+  await enterAs(
+    page,
+    `settings-keys-${String(testInfo.retry)}-${String(testInfo.repeatEachIndex)}@example.com`,
+  )
+  await page.goto('/day/2027-04-06/settings/layout')
+  await page.getByRole('button', { name: 'Duplicate and edit Open planner' }).click()
+  await page.getByRole('button', { name: 'Save layout' }).click()
+  const settingsButton = page.getByRole('button', { name: 'Settings' })
+  await settingsButton.focus()
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('heading', { name: 'General' })).toBeFocused()
+  // Safari leaves links and buttons out of the Tab order unless Option is held.
+  const tab = browserName === 'webkit' ? 'Alt+Tab' : 'Tab'
+  const tabTo = async (target: Locator) => {
+    await expect(async () => {
+      await page.keyboard.press(tab)
+      await expect(target).toBeFocused({ timeout: 100 })
+    }).toPass({ intervals: [0] })
+  }
+
+  await page.getByRole('link', { name: 'Layout' }).focus()
+  await page.keyboard.press('Enter')
+  await tabTo(page.getByRole('button', { name: 'Apply Open planner', exact: true }))
+  await page.keyboard.press('Enter')
+  await expect(page.getByText('Applied', { exact: true })).toBeFocused()
+
+  await tabTo(page.getByRole('button', { name: 'Delete Open planner copy' }))
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('button', { name: 'Keep' })).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('button', { name: 'Delete Open planner copy' })).toBeFocused()
+
+  await page.keyboard.press('Escape')
+  await expect(page).toHaveURL(/\/day\/2027-04-06$/)
+  await expect(settingsButton).toBeFocused()
 })

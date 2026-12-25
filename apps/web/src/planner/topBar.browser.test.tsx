@@ -166,6 +166,17 @@ describe('the top bar in a real browser', () => {
     expect(found).toEqual([])
   })
 
+  it.each(['phone', 'desktop'] as const)('shows the name at 320px, on the %s', async (screen) => {
+    await page.viewport(320, 740)
+    await touch(true)
+
+    await show({ screen })
+
+    const width = rectOf('.brand').width
+    await touch(false)
+    expect(width).toBeGreaterThan(0)
+  })
+
   describe.each([
     ['a mouse', false],
     ['a finger', true],

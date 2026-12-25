@@ -558,10 +558,14 @@ describe('drawers', () => {
   })
 
   describe('in another layout', () => {
-    const settingsDialog = () => within(screen.getByRole('dialog', { name: 'Settings' }))
+    const settingsPage = () => within(screen.getByRole('main'))
     const openSettings = async (user: ReturnType<typeof renderApp>['user']) => {
       await user.click(screen.getByRole('button', { name: 'Settings' }))
-      return settingsDialog()
+      await user.click(screen.getByRole('link', { name: 'Layout' }))
+      return settingsPage()
+    }
+    const closeSettings = async (user: ReturnType<typeof renderApp>['user']) => {
+      await user.click(screen.getByRole('link', { name: 'Back to planner' }))
     }
 
     it('remembers the open drawers of each layout', async () => {
@@ -582,9 +586,9 @@ describe('drawers', () => {
       await user.click(openButton())
       await screen.findByRole('textbox', { name: TUESDAY })
 
-      const dialog = await openSettings(user)
-      await user.click(dialog.getByRole('radio', { name: 'Evenings' }))
-      await user.click(dialog.getByRole('button', { name: 'Close' }))
+      const page = await openSettings(user)
+      await user.click(page.getByRole('button', { name: 'Apply Evenings' }))
+      await closeSettings(user)
 
       expect(await screen.findByRole('button', { name: /^Show left drawer: / })).toHaveAttribute(
         'aria-expanded',
@@ -595,8 +599,8 @@ describe('drawers', () => {
       ).not.toBeInTheDocument()
 
       await openSettings(user)
-      await user.click(settingsDialog().getByRole('radio', { name: 'Mornings' }))
-      await user.click(settingsDialog().getByRole('button', { name: 'Close' }))
+      await user.click(settingsPage().getByRole('button', { name: 'Apply Mornings' }))
+      await closeSettings(user)
 
       expect(await screen.findByRole('textbox', { name: TUESDAY })).toBeInTheDocument()
       expect(closeButton()).toHaveAttribute('aria-expanded', 'true')
@@ -608,8 +612,8 @@ describe('drawers', () => {
       await user.click(openButton())
       await screen.findByRole('textbox', { name: TUESDAY })
 
-      const dialog = await openSettings(user)
-      await user.click(dialog.getByRole('button', { name: 'Edit Custom layout 1' }))
+      const page = await openSettings(user)
+      await user.click(page.getByRole('button', { name: 'Edit Custom layout 1' }))
       await screen.findByRole('region', { name: 'Layout' })
       await user.click(screen.getByRole('button', { name: 'Remove left drawer' }))
       await user.click(screen.getByRole('button', { name: 'Add a drawer on the left' }))

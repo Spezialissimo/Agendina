@@ -2,7 +2,7 @@ import type { DayKey } from '@agendina/core'
 import { useContext, type ReactNode } from 'react'
 import { useNavigate } from 'react-router'
 import { useScreen, useToday } from '../app/AppProviders.tsx'
-import { CommandIcon, SettingsIcon, SignOutIcon } from '../app/icons.tsx'
+import { CommandIcon, SettingsIcon } from '../app/icons.tsx'
 import type { CommandId } from '../commands/registry.ts'
 import { MonthPicker } from './MonthPicker.tsx'
 import { MonthPopupContext, PlannerContext, usePlannerContext } from './PlannerContext.tsx'
@@ -46,7 +46,6 @@ export function TopBar({ focus, weekStrip, onRun }: Props) {
       {ready && <DayControls focus={focus} />}
       {phone && button('palette.open', 'Commands', <CommandIcon />)}
       {button('settings.open', 'Settings', <SettingsIcon />)}
-      {button('account.signOut', 'Sign out', <SignOutIcon />)}
     </div>
   )
   return (

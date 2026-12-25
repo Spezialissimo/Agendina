@@ -13,6 +13,7 @@ import { arrangeGroup, setWeekStrip } from './layoutEdit.ts'
 import {
   DEFAULT_LAYOUTS,
   MAX_CUSTOM_LAYOUTS,
+  MAX_LAYOUT_NAME,
   OPEN_PLANNER_ID,
   PHONE_JOURNAL_ID,
   PRESETS,
@@ -20,7 +21,9 @@ import {
   adoptLegacyLayout,
   allLayouts,
   canAddLayout,
+  copyName,
   deleteLayout,
+  duplicateLayout,
   layoutsFor,
   nextLayoutName,
   renameLayout,
@@ -133,13 +136,24 @@ describe('presets', () => {
       screen: 'desktop',
     })
 
-    expect(desktopNames(layouts)).toEqual(['Open planner', 'Custom layout 1'])
+    expect(desktopNames(layouts)).toEqual(['Open planner', 'Open planner copy'])
     expect(activeLayout(layouts, 'desktop')).toMatchObject({
-      name: 'Custom layout 1',
+      name: 'Open planner copy',
       preset: false,
       layout: DAY_ONLY,
     })
     expect(allLayouts(layouts)[0]?.layout).toEqual(OPEN_PLANNER)
+  })
+
+  it('names the copy of a preset after it when no name is given', () => {
+    const edit = { editing: OPEN_PLANNER_ID, layout: DAY_ONLY, screen: 'desktop' } as const
+    const once = saveEditedLayout(DEFAULT_LAYOUTS, { ...edit, name: '  ' })
+
+    expect(desktopNames(saveEditedLayout(once, edit))).toEqual([
+      'Open planner',
+      'Open planner copy',
+      'Open planner copy 2',
+    ])
   })
 
   // "Duplicate and edit": the copy is made even when nothing was changed.
@@ -151,7 +165,7 @@ describe('presets', () => {
       screen: 'desktop',
     })
 
-    expect(desktopNames(saved)).toEqual(['Open planner', 'Custom layout 1'])
+    expect(desktopNames(saved)).toEqual(['Open planner', 'Open planner copy'])
     expect(activeLayout(saved, 'desktop').layout).toEqual(activeLayout(resized, 'desktop').layout)
   })
 })
@@ -542,5 +556,79 @@ describe('resizing a drawer', () => {
   it('never changes a preset, or a drawer that does not exist', () => {
     expect(resizeDrawer(withDrawer, OPEN_PLANNER_ID, 'left', 0.2)).toBe(withDrawer)
     expect(resizeDrawer(withDrawer, 'custom-1', 'right', 0.2)).toBe(withDrawer)
+  })
+})
+
+describe('the name of a copy', () => {
+  const named = (...names: string[]): Layouts => ({
+    ...DEFAULT_LAYOUTS,
+    custom: names.map((name, i) => ({ id: `custom-${String(i + 1)}`, name, layout: DAY_ONLY })),
+  })
+
+  it('adds "copy" to the name, then a number', () => {
+    expect(copyName(DEFAULT_LAYOUTS, 'Open planner')).toBe('Open planner copy')
+    expect(copyName(named('Open planner copy'), 'Open planner')).toBe('Open planner copy 2')
+    expect(copyName(named('Open planner copy', 'Open planner copy 2'), 'Open planner')).toBe(
+      'Open planner copy 3',
+    )
+    // The first free name.
+    expect(copyName(named('Open planner copy 2'), 'Open planner')).toBe('Open planner copy')
+  })
+
+  it('shortens a long name to keep within the longest allowed', () => {
+    const long = 'x'.repeat(MAX_LAYOUT_NAME)
+    const first = copyName(DEFAULT_LAYOUTS, long)
+    expect(first).toBe(`${'x'.repeat(MAX_LAYOUT_NAME - 5)} copy`)
+    expect(copyName(named(first), long)).toBe(`${'x'.repeat(MAX_LAYOUT_NAME - 7)} copy 2`)
+  })
+
+  it('cuts no character in half, and leaves no double space', () => {
+    const emoji = `${'x'.repeat(MAX_LAYOUT_NAME - 6)}\u{1F600}yyyy`
+    expect(copyName(DEFAULT_LAYOUTS, emoji)).toBe(`${'x'.repeat(MAX_LAYOUT_NAME - 6)} copy`)
+    const spaced = `${'x'.repeat(MAX_LAYOUT_NAME - 6)} yyyyy`
+    expect(copyName(DEFAULT_LAYOUTS, spaced)).toBe(`${'x'.repeat(MAX_LAYOUT_NAME - 6)} copy`)
+  })
+})
+
+describe('duplicating a layout', () => {
+  const two = create(create(DEFAULT_LAYOUTS, DAY_ONLY).layouts, TWO_DAYS).layouts
+
+  it('adds the copy after the original, and leaves the layout on show as it is', () => {
+    const copied = duplicateLayout(two, 'custom-1')
+
+    expect(desktopNames(copied)).toEqual([
+      'Open planner',
+      'Custom layout 1',
+      'Custom layout 1 copy',
+      'Custom layout 2',
+    ])
+    expect(copied.custom[1]).toEqual({
+      id: 'custom-3',
+      name: 'Custom layout 1 copy',
+      layout: copied.custom[0]?.layout,
+    })
+    expect(copied.active).toEqual(two.active)
+  })
+
+  it('copies a preset, with its chosen sizes, to the start of the custom layouts', () => {
+    const resized = resizeLayout(two, OPEN_PLANNER_ID, 'pages', [0.6, 0.4])
+
+    const copied = duplicateLayout(resized, OPEN_PLANNER_ID)
+
+    expect(desktopNames(copied)[1]).toBe('Open planner copy')
+    expect(copied.custom[0]?.layout).toEqual(allLayouts(resized)[0]?.layout)
+  })
+
+  it('does nothing without room, or for a layout there is not', () => {
+    const full: Layouts = {
+      ...DEFAULT_LAYOUTS,
+      custom: Array.from({ length: MAX_CUSTOM_LAYOUTS }, (_, i) => ({
+        id: `custom-${String(i + 1)}`,
+        name: `Layout ${String(i + 1)}`,
+        layout: DAY_ONLY,
+      })),
+    }
+    expect(duplicateLayout(full, 'custom-1')).toBe(full)
+    expect(duplicateLayout(two, 'nothing')).toBe(two)
   })
 })

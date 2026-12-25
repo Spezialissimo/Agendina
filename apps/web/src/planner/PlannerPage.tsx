@@ -5,6 +5,7 @@ import {
   treesOf,
   addDays,
   canAddLayout,
+  copyName,
   drawerWithPage,
   isDayKey,
   layoutsFor,
@@ -26,7 +27,7 @@ import {
   type ResolvedNode,
 } from '@agendina/core'
 import { useQueryClient } from '@tanstack/react-query'
-import { useCallback, useEffect, useMemo, useState, type ContextType } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useState, type ContextType } from 'react'
 import { Navigate, useNavigate, useParams } from 'react-router'
 import { useApi, useLocale, useScreen, useToday } from '../app/AppProviders.tsx'
 import { CommandPalette } from '../commands/CommandPalette.tsx'
@@ -35,8 +36,8 @@ import { useShortcuts } from '../commands/useShortcuts.ts'
 import { toggleAtCursor } from '../editor/checkboxes.ts'
 import { applyToFocusedEditor, focusedEditor } from '../editor/focusedEditor.ts'
 import { addColumn, addRow } from '../editor/tables.ts'
-import { SettingsDialog } from '../settings/SettingsDialog.tsx'
-import { parseSettingsPath, settingsPath } from '../settings/settingsPath.ts'
+import { SettingsPage } from '../settings/SettingsPage.tsx'
+import { parseSettingsPath, settingsPath, type SettingsCategory } from '../settings/settingsPath.ts'
 import { DrawerFrame } from './DrawerFrame.tsx'
 import { LayoutEditor } from './LayoutEditor.tsx'
 import { LayoutView } from './LayoutView.tsx'
@@ -139,10 +140,24 @@ export function PlannerPage() {
   if (day === undefined || !isDayKey(day)) return <Navigate to={`/day/${today}`} replace />
   const settingsAt = parseSettingsPath(rest)
   if (settingsAt === undefined) return <Navigate to={`/day/${day}`} replace />
-  return <Planner focus={day} settingsOpen={settingsAt.open} />
+  return (
+    <Planner
+      focus={day}
+      settingsOpen={settingsAt.open}
+      settingsCategory={settingsAt.open ? settingsAt.category : undefined}
+    />
+  )
 }
 
-function Planner({ focus, settingsOpen }: { focus: DayKey; settingsOpen: boolean }) {
+function Planner({
+  focus,
+  settingsOpen,
+  settingsCategory,
+}: {
+  focus: DayKey
+  settingsOpen: boolean
+  settingsCategory: SettingsCategory | undefined
+}) {
   const today = useToday()
   const screen = useScreen()
   const locale = useLocale()
@@ -238,7 +253,12 @@ function Planner({ focus, settingsOpen }: { focus: DayKey; settingsOpen: boolean
       setLayoutDraft({
         editing: id,
         layout: (edited ?? active).layout,
-        name: edited !== undefined && !edited.preset ? edited.name : nextLayoutName(layouts),
+        name:
+          edited === undefined
+            ? nextLayoutName(layouts)
+            : edited.preset
+              ? copyName(layouts, edited.name)
+              : edited.name,
       })
     },
     [screen, layouts, active],
@@ -259,6 +279,15 @@ function Planner({ focus, settingsOpen }: { focus: DayKey; settingsOpen: boolean
   // is something to show in its place.
   const settingsShown = settingsOpen && settings !== undefined && !editing
   const { viewRef, remember, forget } = useReturnFocus(settingsShown, pageFocus)
+  // Settings can come up under an open palette (Forward, or settings that were slow to load),
+  // which would keep the keyboard: what is typed there must not change a setting.
+  useLayoutEffect(() => {
+    if (!settingsShown || !paletteOpen) return
+    remember()
+    // In an effect on purpose: the focus is read, above, before the palette goes.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setPaletteOpen(false)
+  }, [settingsShown, paletteOpen, remember])
   // A request for another day lapses (e.g. the browser's back button went elsewhere meanwhile).
   // Compared with the day open right now, not the one rendered: a second shortcut pressed before
   // this render has already asked for the day after, and that request must stay.
@@ -588,9 +617,6 @@ function Planner({ focus, settingsOpen }: { focus: DayKey; settingsOpen: boolean
     ],
   )
 
-  const closeSettings = () => {
-    void navigate(`/day/${currentDay()}`)
-  }
   /** Closes Settings for something on the day's page, which takes the focus from there. */
   const leaveSettings = () => {
     forget()
@@ -688,7 +714,9 @@ function Planner({ focus, settingsOpen }: { focus: DayKey; settingsOpen: boolean
           </main>
         </div>
         {settingsShown && (
-          <SettingsDialog
+          <SettingsPage
+            day={focus}
+            category={settingsCategory}
             notices={notices}
             settings={settings}
             onChange={update}
@@ -704,7 +732,7 @@ function Planner({ focus, settingsOpen }: { focus: DayKey; settingsOpen: boolean
               leaveSettings()
               startLayoutEdit(undefined)
             }}
-            onClose={closeSettings}
+            onSignOut={() => void signOut()}
           />
         )}
         {templateEdit !== undefined && plannerContext !== undefined && (

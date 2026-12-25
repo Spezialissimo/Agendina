@@ -204,8 +204,9 @@ describe('focus follows navigation', () => {
       placeCursor(await editor('Week 44'), 0)
 
       await user.click(screen.getByRole('button', { name: 'Settings' }))
-      await user.click(screen.getByRole('radio', { name: 'Custom layout 1' }))
-      await user.click(screen.getByRole('button', { name: 'Close' }))
+      await user.click(screen.getByRole('link', { name: 'Layout' }))
+      await user.click(screen.getByRole('button', { name: 'Apply Custom layout 1' }))
+      await user.click(screen.getByRole('link', { name: 'Back to planner' }))
       await user.keyboard(NEXT_DAY)
 
       await expectFocusIn('Thursday, October 29, 2026')

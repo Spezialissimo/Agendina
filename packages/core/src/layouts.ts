@@ -133,10 +133,40 @@ export function resizeDrawer(layouts: Layouts, id: string, edge: Edge, size: num
 }
 
 /**
+ * The name for a copy of the layout called `name`: "X copy", then "X copy 2", with `name` cut
+ * short when the whole would be too long.
+ */
+export function copyName(layouts: Layouts, name: string): string {
+  const taken = new Set(allLayouts(layouts).map((l) => l.name))
+  for (let number = 1; ; number++) {
+    const suffix = number === 1 ? ' copy' : ` copy ${String(number)}`
+    const start = name
+      .slice(0, MAX_LAYOUT_NAME - suffix.length)
+      // Half of a character that takes two code units.
+      .replace(/[\uD800-\uDBFF]$/, '')
+      .trimEnd()
+    if (!taken.has(start + suffix)) return start + suffix
+  }
+}
+
+/** Adds a copy of layout `id` after it, without showing it. A preset's copy comes first. */
+export function duplicateLayout(layouts: Layouts, id: string): Layouts {
+  const original = allLayouts(layouts).find((l) => l.id === id)
+  if (original === undefined || !canAddLayout(layouts)) return layouts
+  const after = layouts.custom.findIndex((c) => c.id === id) + 1
+  const copy = {
+    id: nextLayoutId(layouts),
+    name: copyName(layouts, original.name),
+    layout: original.layout,
+  }
+  return { ...layouts, custom: layouts.custom.toSpliced(after, 0, copy) }
+}
+
+/**
  * Saves what the layout editor made, with the name typed there, and shows it on `screen`. A
  * custom layout is changed in place; a preset ("Duplicate and edit") or a layout made from
  * scratch (`editing: undefined`) becomes a new custom layout. A blank name keeps the name the
- * layout has, or would get.
+ * layout has, or would get: a preset's copy is named after it.
  */
 export function saveEditedLayout(
   layouts: Layouts,
@@ -157,7 +187,9 @@ export function saveEditedLayout(
           screen,
           original.id,
         )
-  return renameLayout(saved, saved.active[screen], name)
+  const preset = PRESETS.find((p) => p.id === editing)
+  const fallback = preset === undefined ? '' : copyName(layouts, preset.name)
+  return renameLayout(saved, saved.active[screen], name.trim() === '' ? fallback : name)
 }
 
 /** Whether there is room for one more custom layout. */
@@ -214,14 +246,14 @@ export function adoptLegacyLayout(layouts: Layouts, layout: Layout): Layouts {
 }
 
 function addCustom(layouts: Layouts, layout: Layout, screen: Screen): Layouts {
-  const id = `custom-${String(
-    highest(
-      layouts.custom.map((c) => c.id),
-      /^custom-(\d+)$/,
-    ) + 1,
-  )}`
+  const id = nextLayoutId(layouts)
   const name = nextLayoutName(layouts)
   return selectLayout({ ...layouts, custom: [...layouts.custom, { id, name, layout }] }, screen, id)
+}
+
+function nextLayoutId(layouts: Layouts): string {
+  const ids = layouts.custom.map((c) => c.id)
+  return `custom-${String(highest(ids, /^custom-(\d+)$/) + 1)}`
 }
 
 /** The highest number `pattern` finds in `values`, or 0. */

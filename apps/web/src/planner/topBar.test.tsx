@@ -45,9 +45,11 @@ describe('the top bar', () => {
     const nav = bar().getByRole('navigation', { name: 'Week' })
     expect(within(nav).getByText('Week 44')).toBeInTheDocument()
     expect(within(nav).getAllByRole('link')).toHaveLength(7)
-    for (const name of ['Today', 'Choose a day', 'Settings', 'Sign out']) {
+    for (const name of ['Today', 'Choose a day', 'Settings']) {
       expect(bar().getByRole('button', { name })).toBeInTheDocument()
     }
+    // Signing out is in Settings.
+    expect(bar().queryByRole('button', { name: 'Sign out' })).not.toBeInTheDocument()
   })
 
   it('selects the day that is clicked', async () => {

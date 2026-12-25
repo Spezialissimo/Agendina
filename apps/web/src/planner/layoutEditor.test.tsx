@@ -55,18 +55,17 @@ describe('layout editor', () => {
   const savedLayout = async () => (await savedWholeLayout()).main
 
   /** The button that edits the layout on show: "Edit …", or "Duplicate and edit …" a preset. */
-  const editActiveLayout = (settings: HTMLElement) => {
-    const name = within(settings).getByRole('radio', { checked: true }).getAttribute('aria-label')
-    return within(settings).getByRole('button', {
-      name: new RegExp(`^(Edit|Duplicate and edit) ${String(name)}$`),
-    })
+  const editActiveLayout = () => {
+    const card = screen.getByText('Applied').closest('li')
+    if (card === null) throw new Error('No applied layout')
+    return within(card).getByRole('button', { name: /^(Edit|Duplicate and edit) / })
   }
 
   const editLayout = async () => {
     const view = renderApp(server, '/day/2026-10-26')
     await view.user.click(await screen.findByRole('button', { name: 'Settings' }))
-    const settings = screen.getByRole('dialog', { name: 'Settings' })
-    await view.user.click(editActiveLayout(settings))
+    await view.user.click(screen.getByRole('link', { name: 'Layout' }))
+    await view.user.click(editActiveLayout())
     await screen.findByRole('region', { name: 'Layout' })
     return view
   }

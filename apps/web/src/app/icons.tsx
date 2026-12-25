@@ -48,10 +48,26 @@ export function SettingsIcon() {
   )
 }
 
-export function SignOutIcon() {
+export function ArrowLeftIcon() {
   return (
-    <Icon>
-      <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9" />
+    <Icon viewBox="0 0 16 16">
+      <path d="M13 8H3m4-4L3 8l4 4" />
+    </Icon>
+  )
+}
+
+export function CheckIcon() {
+  return (
+    <Icon viewBox="0 0 16 16">
+      <path d="m3 8.5 3.2 3.2L13 5" />
+    </Icon>
+  )
+}
+
+export function PlusIcon() {
+  return (
+    <Icon viewBox="0 0 16 16">
+      <path d="M8 3v10M3 8h10" />
     </Icon>
   )
 }

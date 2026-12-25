@@ -36,13 +36,41 @@ test('is the phone view', async ({ page }) => {
   await expect(page.locator('.planner')).toHaveAttribute('data-screen', 'phone')
 })
 
-test('opens Settings over the whole screen', async ({ page }) => {
-  await page.getByRole('button', { name: 'Settings' }).click()
-  await expectFillsScreen(page, page.getByRole('dialog', { name: 'Settings' }))
+/** Settings, on the screen of the templates. */
+async function openTemplateSettings(page: Page) {
+  await page.getByRole('button', { name: 'Settings' }).tap()
+  await page.getByRole('link', { name: 'Templates' }).tap()
+}
+
+test('shows Settings as a list of categories, each on a screen of its own', async ({ page }) => {
+  await page.getByRole('button', { name: 'Settings' }).tap()
+  const list = page.getByRole('navigation', { name: 'Settings' })
+  await expect(list.getByRole('link', { name: 'General' })).toBeVisible()
+  await expect(list.getByRole('link', { name: 'Layout' })).toHaveCount(0)
+
+  const targets = [
+    page.getByRole('link', { name: 'Planner' }),
+    page.getByRole('link', { name: 'General' }),
+    page.getByRole('button', { name: 'Sign out' }),
+  ]
+  for (const target of targets)
+    expect((await target.boundingBox())?.height).toBeGreaterThanOrEqual(44)
+  expect(await offendersWiderThanScreen(page)).toEqual([])
+
+  await list.getByRole('link', { name: 'General' }).tap()
+  await expect(list).toBeHidden()
+  for (const name of ['Week starts on', 'Week 1 is']) {
+    const box = await page.getByRole('combobox', { name }).boundingBox()
+    expect(box?.height, name).toBeGreaterThanOrEqual(44)
+  }
+  expect(await offendersWiderThanScreen(page)).toEqual([])
+  await page.getByRole('link', { name: 'Settings' }).tap()
+  await page.getByRole('link', { name: 'Planner' }).tap()
+  await expect(page.getByRole('navigation', { name: 'Week' })).toBeVisible()
 })
 
 test('opens the template editor over the whole screen', async ({ page }) => {
-  await page.getByRole('button', { name: 'Settings' }).click()
+  await openTemplateSettings(page)
   await page.getByRole('button', { name: 'Edit day template' }).click()
   await expectFillsScreen(page, page.getByRole('dialog', { name: 'Day template' }))
 })
@@ -53,7 +81,7 @@ for (const [kind, name] of [
 ] as const) {
   // An empty template gives the shortest editor, so the least room above the save button.
   test(`keeps the ${kind} template's apply-from calendar on the screen`, async ({ page }) => {
-    await page.getByRole('button', { name: 'Settings' }).tap()
+    await openTemplateSettings(page)
     await page.getByRole('button', { name: `Edit ${kind} template` }).tap()
     const dialog = page.getByRole('dialog', { name })
     await dialog.getByRole('button', { name: `Choose the first ${kind}` }).tap()
@@ -272,6 +300,7 @@ test('leaves a tapped arrow unfilled: no hover stays behind on a touch screen', 
 })
 
 test('shows no coloured flash on the sign-in screen either', async ({ page }) => {
+  await page.getByRole('button', { name: 'Settings' }).tap()
   await page.getByRole('button', { name: 'Sign out' }).tap()
 
   const signIn = page.getByRole('button', { name: 'Sign in' })

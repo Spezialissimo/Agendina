@@ -44,8 +44,13 @@ describe('editing a template', () => {
   const writePage = (kind: 'day' | 'week', key: string, content: string, revision?: number) =>
     api.saveNote(kind, key, content, 0, { templateRevision: revision })
 
-  async function openTemplate(user: User, kind: 'day' | 'week' = 'week') {
+  async function openTemplates(user: User) {
     await user.click(await screen.findByRole('button', { name: 'Settings' }))
+    await user.click(screen.getByRole('link', { name: 'Templates' }))
+  }
+
+  async function openTemplate(user: User, kind: 'day' | 'week' = 'week') {
+    await openTemplates(user)
     await user.click(screen.getByRole('button', { name: `Edit ${kind} template` }))
     return editor(kind === 'day' ? 'Day template' : 'Week template')
   }
@@ -336,24 +341,24 @@ describe('editing a template', () => {
   describe('where it is offered', () => {
     it('is in Settings, which closes when a template is chosen: day', async () => {
       const { user } = renderApp(server, '/day/2026-10-27')
-      await user.click(await screen.findByRole('button', { name: 'Settings' }))
-      const dialog = screen.getByRole('dialog', { name: 'Settings' })
-      expect(within(dialog).getByRole('group', { name: 'Templates' })).toBeInTheDocument()
+      await openTemplates(user)
+      const page = screen.getByRole('main')
+      expect(within(page).getByRole('heading', { name: 'Templates' })).toBeInTheDocument()
 
-      await user.click(within(dialog).getByRole('button', { name: 'Edit day template' }))
+      await user.click(within(page).getByRole('button', { name: 'Edit day template' }))
 
-      expect(screen.queryByRole('dialog', { name: 'Settings' })).not.toBeInTheDocument()
+      expect(screen.queryByRole('link', { name: 'Back to planner' })).not.toBeInTheDocument()
       expect(await editor('Day template')).toBeInTheDocument()
       expect(screen.queryByRole('textbox', { name: 'Week template' })).not.toBeInTheDocument()
     })
 
     it('is in Settings, which closes when a template is chosen: week', async () => {
       const { user } = renderApp(server, '/day/2026-10-27')
-      await user.click(await screen.findByRole('button', { name: 'Settings' }))
+      await openTemplates(user)
 
       await user.click(screen.getByRole('button', { name: 'Edit week template' }))
 
-      expect(screen.queryByRole('dialog', { name: 'Settings' })).not.toBeInTheDocument()
+      expect(screen.queryByRole('link', { name: 'Back to planner' })).not.toBeInTheDocument()
       expect(await editor('Week template')).toBeInTheDocument()
     })
 
@@ -382,7 +387,7 @@ describe('editing a template', () => {
 
     it('puts the cursor in the template editor, from Settings and from the palette', async () => {
       const { user } = renderApp(server, '/day/2026-10-27')
-      await user.click(await screen.findByRole('button', { name: 'Settings' }))
+      await openTemplates(user)
       await user.click(screen.getByRole('button', { name: 'Edit day template' }))
       expect(await editor('Day template')).toHaveFocus()
       await user.click(screen.getByRole('button', { name: 'Cancel' }))
@@ -404,10 +409,10 @@ describe('editing a template', () => {
       } as const
       await api.saveSettings(settingsWithLayout(dayOnly))
       const { user } = renderApp(server, '/day/2026-10-27')
-      await user.click(await screen.findByRole('button', { name: 'Settings' }))
-      const dialog = screen.getByRole('dialog', { name: 'Settings' })
+      await openTemplates(user)
+      const page = screen.getByRole('main')
 
-      await user.click(within(dialog).getByRole('button', { name: 'Edit week template' }))
+      await user.click(within(page).getByRole('button', { name: 'Edit week template' }))
 
       expect(
         await screen.findByRole('button', { name: 'Save and apply from week 44' }),

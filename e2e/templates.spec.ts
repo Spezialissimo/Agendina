@@ -19,6 +19,7 @@ function weeksFor(retry: number) {
 
 async function editTemplate(page: Page, kind: 'day' | 'week') {
   await page.getByRole('button', { name: 'Settings' }).click()
+  await page.getByRole('link', { name: 'Templates' }).click()
   await page.getByRole('button', { name: `Edit ${kind} template` }).click()
 }
 
