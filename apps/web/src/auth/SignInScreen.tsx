@@ -45,13 +45,13 @@ export function SignInScreen({ signupOpen }: { signupOpen: boolean }) {
           autoComplete="current-password"
         />
         {login.isError && <p role="alert">{authErrorMessage(login.error)}</p>}
-        <button type="submit" className="primary" disabled={login.isPending}>
+        <button type="submit" className="button primary" disabled={login.isPending}>
           Sign in
         </button>
         {signupOpen && (
           <button
             type="button"
-            className="link"
+            className="button quiet"
             onClick={() => {
               setCreating(true)
             }}

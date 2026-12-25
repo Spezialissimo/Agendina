@@ -320,6 +320,7 @@ export function LayoutEditor({ layout, name, onRename, onChange, onCancel, onSav
           <label className="layout-editor-name">
             Name
             <input
+              className="field-control"
               type="text"
               value={name}
               maxLength={MAX_LAYOUT_NAME}
@@ -330,12 +331,12 @@ export function LayoutEditor({ layout, name, onRename, onChange, onCancel, onSav
           </label>
         </div>
         <div className="conflict-actions">
-          <button type="button" className="link" onClick={onCancel}>
+          <button type="button" className="button quiet" onClick={onCancel}>
             Cancel
           </button>
           <button
             type="button"
-            className="primary"
+            className="button primary"
             disabled={layoutProblems(layout).length > 0}
             onClick={onSave}
           >
@@ -456,7 +457,7 @@ function EditorFrame({ layout, checks, onChange }: Omit<NodeProps, 'node'>) {
                 <span className="layout-drawer-title">{title}</span>
                 <button
                   type="button"
-                  className="link"
+                  className="button quiet"
                   // Like deleting a page: what is written in the drawer's pages is kept.
                   disabled={!allowed(() => removeDrawer(layout, edge))}
                   onClick={() => {
@@ -503,6 +504,7 @@ function Node({ node, layout, checks, onChange }: NodeProps) {
       <label className="layout-split-bar">
         Arrange pages
         <select
+          className="field-control"
           value={`${node.type}-${node.direction}`}
           onChange={(event) => {
             const chosen = ARRANGEMENTS.find(({ value }) => value === event.target.value)
@@ -575,6 +577,7 @@ function Panel({ node, layout, checks, onChange }: { node: PanelNode } & NodePro
           </div>
           <div className="layout-panel-center">
             <select
+              className="field-control"
               aria-label="Shows"
               value={contentKey(current)}
               onChange={(event) => {
@@ -600,7 +603,7 @@ function Panel({ node, layout, checks, onChange }: { node: PanelNode } & NodePro
             </select>
             <button
               type="button"
-              className="layout-panel-delete"
+              className="button layout-panel-delete"
               // The note itself is not touched: only its place on the screen goes.
               title="Take this page off the layout (what is written in it is kept)"
               disabled={!canDelete}

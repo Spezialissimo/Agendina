@@ -119,7 +119,7 @@ function MonthCalendar({
   return (
     <div
       ref={ref}
-      className="month-calendar"
+      className="popup month-calendar"
       role="dialog"
       aria-label={title}
       data-side={placement?.side}

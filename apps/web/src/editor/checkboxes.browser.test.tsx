@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { page, userEvent } from 'vitest/browser'
 import { render } from 'vitest-browser-react'
 import { PageEditor } from './PageEditor.tsx'
+import '../styles.css'
 
 function Harness({ initial }: { initial: string }) {
   const [value, setValue] = useState(initial)
@@ -45,6 +46,22 @@ describe('checkboxes in a real browser', () => {
 
     await userEvent.click(await checkbox('Call dentist'))
     await expect.poll(reported).toBe('- [ ] Finish report\n- [ ] Call dentist\nnotes')
+  })
+
+  it('stays where it is on its line when ticked', async () => {
+    await render(<Harness initial={'- [ ] Call dentist\nnotes'} />)
+    const top = async () => {
+      const box = (await checkbox('Call dentist')).element()
+      const line = box.closest('.cm-line')
+      if (line === null) throw new Error('no line')
+      return box.getBoundingClientRect().top - line.getBoundingClientRect().top
+    }
+    const before = await top()
+
+    await userEvent.click(await checkbox('Call dentist'))
+
+    await expect.poll(reported).toBe('- [x] Call dentist\nnotes')
+    expect(await top()).toBeCloseTo(before, 1)
   })
 
   it('keeps the focus and the selection of an editor that already has them', async () => {

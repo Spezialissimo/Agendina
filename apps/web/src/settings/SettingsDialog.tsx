@@ -73,7 +73,7 @@ export function SettingsDialog({
   return (
     <div className="palette-backdrop dialog-backdrop" onPointerDown={onClose}>
       <div
-        className="settings"
+        className="popup settings"
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
@@ -84,7 +84,7 @@ export function SettingsDialog({
       >
         <header className="settings-header">
           <h2 id={titleId}>Settings</h2>
-          <button type="button" className="link" onClick={onClose}>
+          <button type="button" className="button quiet" onClick={onClose}>
             Close
           </button>
         </header>
@@ -93,6 +93,7 @@ export function SettingsDialog({
           <label>
             Weeks start on
             <select
+              className="field-control"
               autoFocus
               value={weekRule.firstDay}
               onChange={(event) => {
@@ -109,6 +110,7 @@ export function SettingsDialog({
           <label>
             Week 1 is
             <select
+              className="field-control"
               value={weekRule.minimalDays}
               onChange={(event) => {
                 setWeekRule({
@@ -140,6 +142,7 @@ export function SettingsDialog({
               <button
                 key={kind}
                 type="button"
+                className="button"
                 onClick={() => {
                   onEditTemplate(kind)
                 }}

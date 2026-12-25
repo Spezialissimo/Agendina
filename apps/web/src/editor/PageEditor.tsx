@@ -46,13 +46,13 @@ function tab(view: EditorView, direction: 1 | -1): boolean {
 const menuTheme = EditorView.theme({
   '.cm-tooltip.cm-tooltip-autocomplete': {
     background: 'var(--page)',
-    border: 'none',
-    borderRadius: '8px',
+    border: '1px solid var(--rule)',
+    borderRadius: '12px',
     boxShadow: 'var(--shadow)',
     padding: '0.25rem',
   },
   '.cm-tooltip.cm-tooltip-autocomplete > ul': {
-    fontFamily: 'var(--font-body)',
+    fontFamily: 'var(--font-ui)',
     maxHeight: '18rem',
   },
   '.cm-tooltip.cm-tooltip-autocomplete > ul > li': {
@@ -64,14 +64,14 @@ const menuTheme = EditorView.theme({
     color: 'var(--ink)',
   },
   '.cm-tooltip.cm-tooltip-autocomplete > ul > li[aria-selected]': {
-    background: 'var(--rule)',
+    background: 'var(--chip)',
     color: 'var(--ink)',
   },
   '.cm-completionDetail': {
     fontFamily: 'var(--font-mono)',
     fontStyle: 'normal',
     fontSize: '0.8em',
-    color: 'var(--ink-soft)',
+    color: 'var(--soft)',
   },
   '.cm-completionMatchedText': { textDecoration: 'none', fontWeight: '600' },
 })

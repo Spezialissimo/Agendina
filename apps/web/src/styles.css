@@ -1,36 +1,46 @@
-/* Agendina: crisp, monochrome pages (ADR 0013). Fonts are bundled, so a self-hosted instance makes
+/* Agendina: crisp, quiet pages (ADR 0013). Fonts are bundled, so a self-hosted instance makes
    no third-party requests. */
 
 :root {
-  --paper: #ededed;
+  --desk: #e8eae8;
   --page: #ffffff;
-  --ink: #1f1f1f;
-  --ink-soft: #696969;
-  --rule: #e0e0e0;
-  --chip: #e2e2e2;
-  --accent: var(--ink);
-  --accent-ink: var(--page);
+  --ink: #1c1f1d;
+  --soft: #5c635f;
+  --rule: #d9dcd9;
+  --chip: #dcdfdc;
+  /* Only for what is applied, selected or focused (ADR 0013). */
+  --green: #2c6a4c;
+  --tint: #e4efe8;
   --danger: #a23b2a;
-  /* Only for what floats above the pages (popovers, dialogs); pages have a border. */
-  --shadow: 0 1px 2px rgb(0 0 0 / 6%), 0 8px 24px rgb(0 0 0 / 8%);
-  --radius: 6px;
-  --font-body: 'Inter Variable', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
-  --font-serif: 'Source Serif 4 Variable', 'Iowan Old Style', Georgia, serif;
+  /* The border of buttons and fields: 3:1 on the page, so they can be made out (WCAG 1.4.11). */
+  --edge: #7f8682;
+  --scrim: rgb(28 31 29 / 38%);
+  /* The arrow of a select, in --ink: an image cannot use the token itself. */
+  --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%231c1f1d' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m3 6 5 5 5-5'/%3E%3C/svg%3E");
+  /* Only for what floats above the pages (pop-ups); pages have a border. */
+  --shadow: 0 16px 44px rgb(0 0 0 / 20%);
+  --radius: 8px;
+  --font-ui: 'Inter Variable', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-writing: 'Source Serif 4 Variable', 'Iowan Old Style', Georgia, serif;
   --font-mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
   color-scheme: light;
-  accent-color: var(--accent);
+  accent-color: var(--ink);
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --paper: #1a1a1a;
-    --page: #222222;
-    --ink: #ececec;
-    --ink-soft: #9a9a9a;
-    --rule: #2e2e2e;
-    --chip: #2c2c2c;
+    --desk: #151716;
+    --page: #1f2221;
+    --ink: #e9ebe9;
+    --soft: #9ea5a1;
+    --rule: #343937;
+    --chip: #2a2e2c;
+    --green: #86c3a2;
+    --tint: #20342a;
     --danger: #e08a7a;
-    --shadow: 0 1px 2px rgb(0 0 0 / 40%), 0 8px 24px rgb(0 0 0 / 35%);
+    --edge: #666e6b;
+    --scrim: rgb(0 0 0 / 60%);
+    --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23e9ebe9' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m3 6 5 5 5-5'/%3E%3C/svg%3E");
     color-scheme: dark;
   }
 }
@@ -49,16 +59,16 @@ body,
 }
 
 body {
-  background: var(--paper);
+  background: var(--desk);
   color: var(--ink);
-  font: 16px/1.5 var(--font-body);
+  font: 14px/1.5 var(--font-ui);
   -webkit-font-smoothing: antialiased;
 }
 
 h1,
 h2,
 h3 {
-  font-family: var(--font-body);
+  font-family: var(--font-ui);
   font-weight: 600;
   line-height: 1.2;
 }
@@ -68,29 +78,179 @@ button {
   cursor: pointer;
 }
 
+a {
+  color: var(--ink);
+}
+
 :focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--green);
   outline-offset: 2px;
 }
 
-.primary {
-  background: var(--accent);
-  color: var(--accent-ink);
-  border: 0;
-  border-radius: 8px;
-  padding: 0.6rem 1rem;
+/* Buttons and fields. */
+
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: 36px;
+  padding: 0 0.875rem;
+  border: 1px solid var(--edge);
+  border-radius: var(--radius);
+  background: var(--page);
+  color: var(--ink);
+  font-weight: 500;
 }
 
-.primary:disabled {
-  opacity: 0.6;
-  cursor: progress;
+.button.primary {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--page);
 }
 
-.link {
+.button.danger {
+  border-color: var(--danger);
+  background: var(--danger);
+  color: var(--page);
+}
+
+.button.quiet {
+  padding: 0 0.625rem;
+  border-color: transparent;
   background: none;
+}
+
+.button:disabled {
+  border-color: var(--edge);
+  background: var(--desk);
+  color: var(--soft);
+  cursor: default;
+}
+
+.button.quiet:disabled {
+  border-color: transparent;
+  background: none;
+}
+
+.field-control {
+  height: 36px;
+  padding: 0 0.75rem;
+  border: 1px solid var(--edge);
+  border-radius: var(--radius);
+  background-color: var(--page);
+  color: var(--ink);
+  font: inherit;
+  font-weight: 500;
+}
+
+.field-control[aria-invalid='true'] {
+  border-color: var(--danger);
+  box-shadow: inset 0 0 0 1px var(--danger);
+}
+
+select.field-control {
+  appearance: none;
+  padding-right: 2.125rem;
+  background-image: var(--chevron);
+  background-position: right 10px center;
+  background-size: 14px;
+  background-repeat: no-repeat;
+}
+
+.switch {
+  position: relative;
+  flex: none;
+  width: 44px;
+  height: 26px;
+  padding: 3px;
   border: 0;
-  color: var(--accent);
-  padding: 0.25rem;
+  border-radius: 13px;
+  background: var(--soft);
+}
+
+/* The knob: a border, so that it still shows where the system replaces the colours. */
+.switch::before {
+  content: '';
+  display: block;
+  width: 0;
+  border: 10px solid var(--page);
+  border-radius: 10px;
+  transition: translate 0.15s;
+}
+
+/* A finger gets 44px in height too. */
+.switch::after {
+  content: '';
+  position: absolute;
+  inset: -9px 0;
+}
+
+.switch[aria-checked='true'] {
+  background: var(--green);
+}
+
+.switch[aria-checked='true']::before {
+  translate: 18px 0;
+}
+
+.switch:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+input[type='checkbox'] {
+  appearance: none;
+  position: relative;
+  display: inline-block;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  border: 1.5px solid var(--soft);
+  border-radius: 4px;
+  background: var(--page);
+}
+
+input[type='checkbox']:checked {
+  border-color: var(--ink);
+  background: var(--ink);
+}
+
+input[type='checkbox']:checked::after {
+  content: '';
+  /* Out of the line: a tick with a place in it would move the box's baseline. */
+  position: absolute;
+  inset: 4% auto auto 29%;
+  box-sizing: content-box;
+  width: 27%;
+  height: 52%;
+  border: solid var(--page);
+  border-width: 0 2px 2px 0;
+  rotate: 45deg;
+}
+
+/* What floats above the pages: the month, the palette, dialogs. */
+.popup {
+  border: 1px solid var(--rule);
+  border-radius: 12px;
+  background: var(--page);
+  box-shadow: var(--shadow);
+}
+
+@media (hover: hover) {
+  .button:hover:not(:disabled) {
+    background: var(--chip);
+  }
+
+  .button:is(.primary, .danger):hover:not(:disabled) {
+    background: var(--ink);
+    opacity: 0.88;
+  }
+
+  .button.danger:hover:not(:disabled) {
+    background: var(--danger);
+  }
 }
 
 .splash {
@@ -98,8 +258,8 @@ button {
   place-items: center;
   height: 100%;
   margin: 0;
-  font-family: var(--font-body);
-  color: var(--ink-soft);
+  font-family: var(--font-ui);
+  color: var(--soft);
 }
 
 /* Sign-in and setup */
@@ -130,7 +290,7 @@ button {
 
 .hint {
   margin: -0.5rem 0 0;
-  color: var(--ink-soft);
+  color: var(--soft);
 }
 
 .field {
@@ -140,20 +300,13 @@ button {
 
 .field label {
   font-size: 0.875rem;
-  color: var(--ink-soft);
+  color: var(--soft);
 }
 
-.field input {
-  font: inherit;
-  color: inherit;
-  background: transparent;
-  border: 1px solid var(--rule);
-  border-radius: 8px;
-  padding: 0.55rem 0.7rem;
-}
-
-.field input[aria-invalid='true'] {
-  border-color: var(--danger);
+.field .field-control {
+  height: 44px;
+  font-size: 1rem;
+  font-weight: 400;
 }
 
 .field-error,
@@ -183,7 +336,7 @@ button {
 }
 
 .brand {
-  font-family: var(--font-body);
+  font-family: var(--font-ui);
   font-weight: 600;
   font-size: 1.1rem;
 }
@@ -197,13 +350,13 @@ button {
 .icon {
   display: grid;
   place-items: center;
-  width: 30px;
-  height: 30px;
+  width: 36px;
+  height: 36px;
   padding: 0;
   background: none;
   border: 0;
-  color: var(--ink-soft);
-  border-radius: 6px;
+  color: var(--soft);
+  border-radius: var(--radius);
 }
 
 /* Only where there is a pointer to hover: a touch screen keeps :hover on the last button tapped. */
@@ -286,13 +439,13 @@ button {
 }
 
 .week-number {
-  font-family: var(--font-body);
+  font-family: var(--font-ui);
   font-weight: 600;
 }
 
 .week-range {
   font-size: 0.75rem;
-  color: var(--ink-soft);
+  color: var(--soft);
 }
 
 .week-days {
@@ -309,7 +462,7 @@ button {
   width: 2.75rem;
   padding: 0.25rem 0;
   border-radius: 8px;
-  color: var(--ink-soft);
+  color: var(--soft);
   text-decoration: none;
 }
 
@@ -348,9 +501,6 @@ button {
   top: calc(100% + 0.5rem);
   right: 0;
   z-index: 10;
-  background: var(--page);
-  border-radius: var(--radius);
-  box-shadow: var(--shadow);
   padding: 0.75rem;
 }
 
@@ -358,7 +508,7 @@ button {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  font-family: var(--font-body);
+  font-family: var(--font-ui);
   font-weight: 600;
   margin-bottom: 0.5rem;
 }
@@ -370,7 +520,7 @@ button {
 .month-calendar th {
   font-size: 0.7rem;
   font-weight: 500;
-  color: var(--ink-soft);
+  color: var(--soft);
 }
 
 .month-calendar td button {
@@ -387,8 +537,7 @@ button {
 }
 
 .month-calendar td button[data-outside] {
-  color: var(--ink-soft);
-  opacity: 0.6;
+  color: var(--soft);
 }
 
 .month-calendar td button[data-today] {
@@ -397,8 +546,8 @@ button {
 }
 
 .month-calendar td button[aria-current='date'] {
-  background: var(--accent);
-  color: var(--accent-ink);
+  background: var(--ink);
+  color: var(--page);
 }
 
 /* The week picker: the month in rows, each row a button for its week. */
@@ -423,7 +572,7 @@ button {
 .week-grid-head {
   font-size: 0.7rem;
   font-weight: 500;
-  color: var(--ink-soft);
+  color: var(--soft);
 }
 
 button.week-grid-row:hover {
@@ -432,12 +581,11 @@ button.week-grid-row:hover {
 
 .week-grid-number {
   font-size: 0.75rem;
-  color: var(--ink-soft);
+  color: var(--soft);
 }
 
 .week-grid-row [data-outside] {
-  color: var(--ink-soft);
-  opacity: 0.6;
+  color: var(--soft);
 }
 
 .week-grid-row [data-today] {
@@ -446,13 +594,12 @@ button.week-grid-row:hover {
 
 /* The chosen week stays the same under the pointer; its days take its colours. */
 button.week-grid-row[aria-current] {
-  background: var(--accent);
-  color: var(--accent-ink);
+  background: var(--ink);
+  color: var(--page);
 }
 
 .week-grid-row[aria-current] span {
   color: inherit;
-  opacity: 1;
 }
 
 /* Pages */
@@ -553,7 +700,7 @@ button.week-grid-row[aria-current] {
   border: none;
   border-radius: 4px;
   background: var(--chip);
-  color: var(--ink-soft);
+  color: var(--soft);
   font: inherit;
   font-size: 0.8125rem;
   text-align: start;
@@ -770,7 +917,7 @@ button.week-grid-row[aria-current] {
   border: none;
   border-radius: 4px;
   background: transparent;
-  color: var(--ink-soft);
+  color: var(--soft);
   font: inherit;
   cursor: pointer;
   transition: background 0.15s;
@@ -809,7 +956,7 @@ button.week-grid-row[aria-current] {
 /* Without hover (touch screens) the line is a little stronger, so the drawer can be found. */
 @media (hover: none) {
   .drawer-button::before {
-    background: var(--ink-soft);
+    background: var(--soft);
     opacity: 0.4;
   }
 }
@@ -904,7 +1051,7 @@ button.week-grid-row[aria-current] {
   align-items: center;
   gap: 0.5rem;
   font-size: 0.8rem;
-  color: var(--ink-soft);
+  color: var(--soft);
 }
 
 /* In the layout editor, an edge without a drawer keeps only a narrow strip for its button. */
@@ -933,7 +1080,7 @@ button.week-grid-row[aria-current] {
   min-width: 0;
   min-height: 0;
   padding: 0.5rem;
-  border: 1px dashed var(--ink-soft);
+  border: 1px dashed var(--soft);
   border-radius: var(--radius);
 }
 
@@ -1000,7 +1147,7 @@ button.week-grid-row[aria-current] {
 
 /* The empty place the carried page would land in. */
 .layout-panel-slot {
-  border: 2px dashed var(--ink-soft);
+  border: 2px dashed var(--soft);
   background: color-mix(in srgb, var(--ink) 6%, transparent);
 }
 
@@ -1030,19 +1177,11 @@ button.week-grid-row[aria-current] {
 /* The list and the delete button share one size, one above the other. */
 .layout-editor .layout-panel-center select,
 .layout-panel-delete {
-  box-sizing: border-box;
   width: min(100%, 11rem);
-  height: 2.25rem;
-  padding: 0 0.6rem;
-  border-width: 2px;
-  border-style: solid;
-  border-radius: 6px;
-  font: inherit;
 }
 
 .layout-panel-delete {
   border-color: var(--danger);
-  background: none;
   color: var(--danger);
 }
 
@@ -1065,7 +1204,7 @@ button.week-grid-row[aria-current] {
   border: 0;
   border-radius: 6px;
   background: none;
-  color: var(--ink-soft);
+  color: var(--soft);
   font-size: 1.15rem;
   line-height: 1;
 }
@@ -1122,7 +1261,7 @@ button.week-grid-row[aria-current] {
 
 .layout-panel-title {
   margin: 0;
-  font-family: var(--font-serif);
+  font-family: var(--font-writing);
   font-size: 1.25rem;
 }
 
@@ -1181,7 +1320,7 @@ button.week-grid-row[aria-current] {
 /* The page of the selected day or week: its neighbours are written in too, so only its edge
    tells it apart. */
 .page[aria-current] {
-  border-color: var(--ink-soft);
+  border-color: var(--soft);
 }
 
 .page-header {
@@ -1194,12 +1333,13 @@ button.week-grid-row[aria-current] {
 .page-header h2,
 .page-header .page-subtitle {
   grid-column: 1;
-  font-family: var(--font-serif);
+  font-family: var(--font-writing);
 }
 
 .page-header h2 {
   margin: 0;
-  font-size: calc(1.5rem * var(--text-scale));
+  font-size: calc(1.75rem * var(--text-scale));
+  line-height: calc(36 / 28);
 }
 
 .page-text-size {
@@ -1234,9 +1374,6 @@ button.week-grid-row[aria-current] {
   flex-direction: column;
   width: min(92vw, 60rem);
   max-height: calc(100vh - 2rem);
-  background: var(--page);
-  border-radius: var(--radius);
-  box-shadow: var(--shadow);
   padding: 1rem 1.25rem 1.25rem;
 }
 
@@ -1268,14 +1405,12 @@ button.week-grid-row[aria-current] {
 }
 
 .split-button > .primary:first-of-type {
-  border-radius: 8px 0 0 8px;
+  border-radius: var(--radius) 0 0 var(--radius);
 }
 
 .split-button > .primary:last-of-type {
-  display: grid;
-  place-items: center;
   padding: 0 0.5rem;
-  border-radius: 0 8px 8px 0;
+  border-radius: 0 var(--radius) var(--radius) 0;
 }
 
 /* Floats over the editor, above the button at the bottom of the pop-up: it never resizes it. */
@@ -1303,7 +1438,7 @@ button.week-grid-row[aria-current] {
 
 .page-subtitle {
   margin: 0.25rem 0 0;
-  color: var(--ink-soft);
+  color: var(--soft);
   font-size: calc(0.875rem * var(--text-scale));
 }
 
@@ -1317,14 +1452,11 @@ button.week-grid-row[aria-current] {
   justify-items: center;
   align-items: start;
   padding-top: 15vh;
-  background: rgb(0 0 0 / 25%);
+  background: var(--scrim);
 }
 
 .palette {
   width: min(92vw, 34rem);
-  background: var(--page);
-  border-radius: var(--radius);
-  box-shadow: var(--shadow);
   overflow: hidden;
 }
 
@@ -1363,13 +1495,13 @@ button.week-grid-row[aria-current] {
 }
 
 .palette kbd {
-  font: 0.8rem var(--font-body);
-  color: var(--ink-soft);
+  font: 0.8rem var(--font-ui);
+  color: var(--soft);
   letter-spacing: 0.05em;
 }
 
 .palette-empty {
-  color: var(--ink-soft);
+  color: var(--soft);
   cursor: default;
 }
 
@@ -1380,9 +1512,6 @@ button.week-grid-row[aria-current] {
   /* A taller dialog scrolls instead of running off the screen. */
   max-height: calc(100vh - 2rem);
   overflow-y: auto;
-  background: var(--page);
-  border-radius: var(--radius);
-  box-shadow: var(--shadow);
   padding: 1rem 1.25rem 1.25rem;
 }
 
@@ -1394,7 +1523,7 @@ button.week-grid-row[aria-current] {
 
 .settings h2 {
   margin: 0;
-  font-family: var(--font-body);
+  font-family: var(--font-ui);
   font-size: 1.25rem;
 }
 
@@ -1415,22 +1544,10 @@ button.week-grid-row[aria-current] {
   font-weight: 500;
 }
 
-.settings input[type='checkbox'] {
-  margin: 0;
-}
-
 .settings-actions {
   display: flex;
   flex-wrap: wrap;
   gap: 0.5rem;
-}
-
-.settings-actions button {
-  padding: 0.35rem 0.75rem;
-  border: 2px solid var(--rule);
-  border-radius: 6px;
-  background: var(--page);
-  color: var(--ink);
 }
 
 .settings label {
@@ -1463,16 +1580,16 @@ button.week-grid-row[aria-current] {
   padding: 0.4rem 0.5rem 0.5rem;
   border: 2px solid transparent;
   border-radius: var(--radius);
-  background: var(--paper);
+  background: var(--desk);
   min-width: 0;
 }
 
 .layout-card[data-active] {
-  border-color: var(--accent);
+  border-color: var(--green);
 }
 
 .layout-card:has(input:focus-visible) {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--green);
   outline-offset: 2px;
 }
 
@@ -1480,7 +1597,7 @@ button.week-grid-row[aria-current] {
   display: flex;
   align-items: center;
   gap: 0.25rem;
-  min-height: 30px;
+  min-height: 36px;
 }
 
 .layout-card-name {
@@ -1493,7 +1610,7 @@ button.week-grid-row[aria-current] {
 }
 
 .layout-card-tag {
-  color: var(--ink-soft);
+  color: var(--soft);
   font-size: 0.75rem;
 }
 
@@ -1536,7 +1653,7 @@ button.week-grid-row[aria-current] {
 
 /* A drawer is drawn open, set apart from the main area by a dashed line on its inner side. */
 .layout-preview-drawer {
-  border: 0 dashed var(--ink-soft);
+  border: 0 dashed var(--soft);
 }
 
 .layout-preview-drawer[data-drawer='top'] {
@@ -1601,7 +1718,7 @@ button.week-grid-row[aria-current] {
   padding: 1px 3px;
   border-radius: 2px;
   background: var(--chip);
-  color: var(--ink-soft);
+  color: var(--soft);
   font-size: 0.5rem;
   line-height: 1.1;
   white-space: nowrap;
@@ -1627,7 +1744,7 @@ button.week-grid-row[aria-current] {
   overflow: hidden;
   border-radius: 3px;
   background: var(--page);
-  color: var(--ink-soft);
+  color: var(--soft);
   font-size: 0.625rem;
   line-height: 1.1;
   text-align: center;
@@ -1647,7 +1764,7 @@ button.week-grid-row[aria-current] {
   justify-content: center;
   gap: 0.15rem;
   border-radius: 3px;
-  background: color-mix(in srgb, var(--paper) 60%, transparent);
+  background: color-mix(in srgb, var(--desk) 60%, transparent);
   opacity: 0;
   pointer-events: none;
   transition: opacity 120ms;
@@ -1698,12 +1815,12 @@ button.week-grid-row[aria-current] {
   min-height: 9rem;
   border: 2px dashed var(--rule);
   background: none;
-  color: var(--ink-soft);
+  color: var(--soft);
 }
 
 .layout-card-new:hover:not(:disabled) {
   color: var(--ink);
-  border-color: var(--ink-soft);
+  border-color: var(--soft);
 }
 
 .layout-card-new:disabled {
@@ -1721,12 +1838,6 @@ button.week-grid-row[aria-current] {
 
 .layout-editor-name input {
   width: min(100%, 18rem);
-  font: inherit;
-  padding: 0.25rem 0.5rem;
-  border: 2px solid var(--rule);
-  border-radius: 6px;
-  background: var(--page);
-  color: var(--ink);
 }
 
 .settings select,
@@ -1734,12 +1845,6 @@ button.week-grid-row[aria-current] {
   /* As wide as the longest option, not the whole section. */
   justify-self: start;
   max-width: 100%;
-  font: inherit;
-  padding: 0.35rem 0.5rem;
-  border: 2px solid var(--rule);
-  border-radius: 6px;
-  background: var(--page);
-  color: var(--ink);
 }
 
 /* Editing */
@@ -1755,7 +1860,7 @@ button.week-grid-row[aria-current] {
   flex: 1;
   background: transparent;
   color: var(--ink);
-  font-size: calc(1rem * var(--text-scale, 1));
+  font-size: calc(1.0625rem * var(--text-scale, 1));
 }
 
 .editor .cm-editor.cm-focused {
@@ -1763,13 +1868,13 @@ button.week-grid-row[aria-current] {
 }
 
 .editor .cm-scroller {
-  font-family: var(--font-serif);
-  line-height: 1.6;
+  font-family: var(--font-writing);
+  line-height: calc(27 / 17);
 }
 
 .editor .cm-content {
   padding: 0;
-  caret-color: var(--accent);
+  caret-color: var(--ink);
 }
 
 .editor .cm-line {
@@ -1777,8 +1882,7 @@ button.week-grid-row[aria-current] {
 }
 
 .editor .cm-placeholder {
-  color: var(--ink-soft);
-  opacity: 0.6;
+  color: var(--soft);
 }
 
 .editor .cm-selectionBackground,
@@ -1790,7 +1894,7 @@ button.week-grid-row[aria-current] {
   margin: 0.5rem 0 0;
   min-height: 1.2em;
   font-size: 0.75rem;
-  color: var(--ink-soft);
+  color: var(--soft);
   text-align: right;
 }
 
@@ -1824,8 +1928,7 @@ button.week-grid-row[aria-current] {
 }
 
 .conflict-context {
-  color: var(--ink-soft);
-  opacity: 0.7;
+  color: var(--soft);
 }
 
 .clash {
@@ -1851,7 +1954,7 @@ button.week-grid-row[aria-current] {
 
 .clash-option span {
   font-size: 0.8rem;
-  color: var(--ink-soft);
+  color: var(--soft);
 }
 
 .clash-option pre {
@@ -1872,20 +1975,23 @@ button.week-grid-row[aria-current] {
 .editor .cm-h4,
 .editor .cm-h5,
 .editor .cm-h6 {
-  font-family: var(--font-serif);
+  font-family: var(--font-writing);
   font-weight: 600;
 }
 
 .editor .cm-h1 {
-  font-size: 1.6em;
+  font-size: calc(24em / 17);
+  line-height: calc(32 / 24);
 }
 
 .editor .cm-h2 {
-  font-size: 1.3em;
+  font-size: calc(20em / 17);
+  line-height: calc(28 / 20);
 }
 
 .editor .cm-h3 {
-  font-size: 1.12em;
+  font-size: calc(18em / 17);
+  line-height: calc(27 / 18);
 }
 
 .editor .cm-strong {
@@ -1898,7 +2004,7 @@ button.week-grid-row[aria-current] {
 
 .editor .cm-strike {
   text-decoration: line-through;
-  color: var(--ink-soft);
+  color: var(--soft);
 }
 
 .editor .cm-code {
@@ -1916,13 +2022,13 @@ button.week-grid-row[aria-current] {
 }
 
 .editor .cm-bullet {
-  color: var(--ink-soft);
+  color: var(--soft);
 }
 
 .editor .cm-quote {
   border-left: 3px solid var(--rule);
   padding-left: 0.75rem;
-  color: var(--ink-soft);
+  color: var(--soft);
   font-style: italic;
 }
 
@@ -1936,17 +2042,17 @@ button.week-grid-row[aria-current] {
 /* Checkboxes */
 
 .editor .cm-checkbox {
-  width: 1.05em;
-  height: 1.05em;
+  width: calc(16em / 17);
+  height: calc(16em / 17);
   margin: 0 0.35em 0 0;
   vertical-align: -0.15em;
   cursor: pointer;
 }
 
 .editor .cm-task-done {
-  color: var(--ink-soft);
+  color: var(--soft);
   text-decoration: line-through;
-  text-decoration-color: color-mix(in srgb, var(--ink-soft) 60%, transparent);
+  text-decoration-color: color-mix(in srgb, var(--soft) 60%, transparent);
 }
 
 /* Tables */
@@ -2074,6 +2180,7 @@ button.week-grid-row[aria-current] {
   width: 100%;
   height: 100dvh;
   max-height: 100dvh;
+  border: 0;
   border-radius: 0;
   overflow-y: auto;
   padding-top: max(1rem, env(safe-area-inset-top));
@@ -2110,19 +2217,23 @@ button.week-grid-row[aria-current] {
 
 .palette-close {
   align-self: flex-end;
-  min-height: 44px;
-  min-width: 44px;
-  padding: 0 1rem;
   margin-right: env(safe-area-inset-right);
-  background: none;
-  border: 0;
-  color: var(--ink-soft);
-  font: inherit;
 }
 
 /* Finger-sized targets wherever the pointer is coarse. */
 @media (pointer: coarse) {
-  .topbar .icon {
+  .button {
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  /* Smaller text would make iOS zoom in on the field. */
+  .field-control {
+    height: 44px;
+    font-size: 1rem;
+  }
+
+  .icon {
     width: 44px;
     height: 44px;
   }
