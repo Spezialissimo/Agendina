@@ -46,6 +46,25 @@ test('opens the template editor over the whole screen', async ({ page }) => {
   await expectFillsScreen(page, page.getByRole('dialog', { name: 'Day template' }))
 })
 
+for (const [kind, name] of [
+  ['day', 'Day template'],
+  ['week', 'Week template'],
+] as const) {
+  // An empty template gives the shortest editor, so the least room above the save button.
+  test(`keeps the ${kind} template's apply-from calendar on the screen`, async ({ page }) => {
+    await page.getByRole('button', { name: 'Settings' }).tap()
+    await page.getByRole('button', { name: `Edit ${kind} template` }).tap()
+    const dialog = page.getByRole('dialog', { name })
+    await dialog.getByRole('button', { name: `Choose the first ${kind}` }).tap()
+
+    const previous = dialog.getByRole('button', { name: 'Previous month' })
+    await expect(previous).toBeVisible()
+    const box = await previous.boundingBox()
+    expect(box?.y ?? -1).toBeGreaterThanOrEqual(0)
+    expect((box?.y ?? 0) + (box?.height ?? 0)).toBeLessThanOrEqual(page.viewportSize()?.height ?? 0)
+  })
+}
+
 test('opens the command palette from its button', async ({ page }) => {
   await page.getByRole('button', { name: 'Commands' }).click()
   const palette = page.getByRole('dialog', { name: 'Commands' })

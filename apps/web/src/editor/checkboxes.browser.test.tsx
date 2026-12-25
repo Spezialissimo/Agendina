@@ -113,3 +113,25 @@ describe('checkboxes in a real browser', () => {
     await expect.poll(reported).toBe('| Exercise | Mo | We |\n|---|---|---|\n| Squat | [ ] | [x] |')
   })
 })
+
+describe('the size of checkboxes', () => {
+  it.each([
+    ['small', 14],
+    ['medium', 16],
+    ['large', 20],
+  ])('follows the text size at %s, in to-dos and in tables', async (size, expected) => {
+    await render(
+      <section className="page" data-text-size={size} aria-label="Page">
+        <Harness
+          initial={'- [ ] Call dentist\n\n| Exercise | Mo |\n|---|---|\n| Squat | [ ] |\n\nnotes'}
+        />
+      </section>,
+    )
+
+    for (const label of ['Call dentist', 'Squat, Mo']) {
+      const { width, height } = (await checkbox(label)).element().getBoundingClientRect()
+      expect(width, label).toBeCloseTo(expected, 1)
+      expect(height, label).toBeCloseTo(expected, 1)
+    }
+  })
+})

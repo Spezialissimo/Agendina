@@ -502,7 +502,7 @@ function Node({ node, layout, checks, onChange }: NodeProps) {
   return (
     <div className="layout-split">
       <label className="layout-split-bar">
-        Arrange pages
+        <span className="layout-split-label">Arrange pages</span>
         <select
           className="field-control"
           value={`${node.type}-${node.direction}`}

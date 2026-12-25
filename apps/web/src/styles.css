@@ -144,6 +144,11 @@ a {
   font-weight: 500;
 }
 
+::placeholder {
+  color: var(--soft);
+  opacity: 1;
+}
+
 .field-control[aria-invalid='true'] {
   border-color: var(--danger);
   box-shadow: inset 0 0 0 1px var(--danger);
@@ -163,8 +168,9 @@ select.field-control {
   flex: none;
   width: 44px;
   height: 26px;
-  padding: 3px;
-  border: 0;
+  padding: 2px;
+  /* Seen only where the system replaces the colours: it is the track there. */
+  border: 1px solid transparent;
   border-radius: 13px;
   background: var(--soft);
 }
@@ -183,7 +189,7 @@ select.field-control {
 .switch::after {
   content: '';
   position: absolute;
-  inset: -9px 0;
+  inset: -10px -1px;
 }
 
 .switch[aria-checked='true'] {
@@ -228,6 +234,11 @@ input[type='checkbox']:checked::after {
   border: solid var(--page);
   border-width: 0 2px 2px 0;
   rotate: 45deg;
+}
+
+input[type='checkbox']:disabled {
+  opacity: 0.5;
+  cursor: default;
 }
 
 /* What floats above the pages: the month, the palette, dialogs. */
@@ -1050,8 +1061,13 @@ button.week-grid-row[aria-current] {
   display: flex;
   align-items: center;
   gap: 0.5rem;
-  font-size: 0.8rem;
   color: var(--soft);
+}
+
+/* Only the words are small: the controls beside them keep their size. */
+.layout-split-label,
+.layout-drawer-title {
+  font-size: 0.8rem;
 }
 
 /* In the layout editor, an edge without a drawer keeps only a narrow strip for its button. */
@@ -2010,7 +2026,7 @@ button.week-grid-row[aria-current] {
 .editor .cm-code {
   font-family: var(--font-mono);
   font-size: 0.88em;
-  background: var(--rule);
+  background: var(--chip);
   border-radius: 4px;
   padding: 0 0.2em;
 }
@@ -2042,6 +2058,8 @@ button.week-grid-row[aria-current] {
 /* Checkboxes */
 
 .editor .cm-checkbox {
+  /* An input has a small font size of its own: the em below are of the page's text. */
+  font-size: inherit;
   width: calc(16em / 17);
   height: calc(16em / 17);
   margin: 0 0.35em 0 0;
@@ -2193,6 +2211,12 @@ button.week-grid-row[aria-current] {
   padding-right: max(1.25rem, env(safe-area-inset-right));
 }
 
+/* The template's text takes the height of the screen, so the save button is at the bottom and the
+   calendar above it has room to open. */
+.planner[data-screen='phone'] .template-editor {
+  flex: 1;
+}
+
 .planner[data-screen='phone'] .palette {
   display: flex;
   flex-direction: column;
@@ -2254,6 +2278,10 @@ button.week-grid-row[aria-current] {
 
   .week-day {
     min-width: 44px;
+    min-height: 44px;
+  }
+
+  .settings label.settings-check {
     min-height: 44px;
   }
 }
