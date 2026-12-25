@@ -99,6 +99,9 @@ export function SettingsPage(props: Props) {
     server: 'Who can create an account',
   }
 
+  // Outside what scrolls: in view wherever the user is, as is what failed (Sign out, a change).
+  const messages = <div className="settings-notices">{notices}</div>
+
   return (
     <div className="settings" ref={pageRef}>
       <header className="settings-top">
@@ -109,27 +112,29 @@ export function SettingsPage(props: Props) {
       </header>
       {phone ? (
         <main className="settings-screen">
-          {notices}
-          {heading('h1', inList ? 'Settings' : TITLES[shown])}
-          {inList ? (
-            <>
-              <nav className="settings-card settings-list" aria-label="Settings">
-                {categories.map((c) => (
-                  <CategoryRow
-                    key={c}
-                    to={settingsPath(day, c)}
-                    title={TITLES[c]}
-                    about={about[c]}
-                  />
-                ))}
-              </nav>
-              {signOut('button quiet settings-sign-out')}
-            </>
-          ) : (
-            <div className="settings-card">
-              <CategoryContent {...props} category={shown} />
-            </div>
-          )}
+          {messages}
+          <div className="settings-scroll">
+            {heading('h1', inList ? 'Settings' : TITLES[shown])}
+            {inList ? (
+              <>
+                <nav className="settings-card settings-list" aria-label="Settings">
+                  {categories.map((c) => (
+                    <CategoryRow
+                      key={c}
+                      to={settingsPath(day, c)}
+                      title={TITLES[c]}
+                      about={about[c]}
+                    />
+                  ))}
+                </nav>
+                {signOut('button quiet settings-sign-out')}
+              </>
+            ) : (
+              <div className="settings-card">
+                <CategoryContent {...props} category={shown} />
+              </div>
+            )}
+          </div>
         </main>
       ) : (
         <div className="settings-columns">
@@ -150,9 +155,11 @@ export function SettingsPage(props: Props) {
             {signOut('settings-nav-item settings-sign-out')}
           </nav>
           <main className="settings-card settings-panel">
-            {notices}
-            {heading('h2', TITLES[shown])}
-            <CategoryContent {...props} category={shown} />
+            {messages}
+            <div className="settings-scroll">
+              {heading('h2', TITLES[shown])}
+              <CategoryContent {...props} category={shown} />
+            </div>
           </main>
         </div>
       )}

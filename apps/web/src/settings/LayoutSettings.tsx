@@ -10,7 +10,7 @@ import {
   type Layouts,
   type NamedLayout,
 } from '@agendina/core'
-import { useId, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { CheckIcon, PlusIcon } from '../app/icons.tsx'
 import { LayoutPreview } from './LayoutPreview.tsx'
@@ -30,6 +30,7 @@ interface Props {
  */
 export function LayoutSettings({ settings, onChange, onEditLayout, onNewLayout }: Props) {
   const [deleting, setDeleting] = useState<string | undefined>(undefined)
+  const listRef = useRef<HTMLUListElement>(null)
   const { layouts } = settings
   const appliedId = activeLayout(layouts, 'desktop').id
   const canAdd = canAddLayout(layouts)
@@ -45,14 +46,44 @@ export function LayoutSettings({ settings, onChange, onEditLayout, onNewLayout }
     const element = target()
     if (element instanceof HTMLElement) element.focus()
   }
+  const keep = () => {
+    const card = listRef.current?.querySelector('[data-confirming]')
+    changeAndFocus(
+      () => {
+        setDeleting(undefined)
+      },
+      () => card?.querySelector('[data-delete]'),
+    )
+  }
+
+  // While a deletion is being asked, Escape keeps the layout, wherever the focus is. Listened to
+  // before the page does (capture), which leaves Settings on an Escape nothing used.
+  useEffect(() => {
+    if (deleting === undefined) return
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.isComposing) return
+      event.preventDefault()
+      keep()
+    }
+    document.addEventListener('keydown', onKeyDown, true)
+    return () => {
+      document.removeEventListener('keydown', onKeyDown, true)
+    }
+  })
 
   return (
     <>
       <p className="settings-lead">
         Choose which pages are on the screen and how they are arranged.
       </p>
+      {!canAdd && (
+        <p className="settings-lead">
+          You have {MAX_CUSTOM_LAYOUTS} layouts of your own, the most there can be. Delete a layout
+          to make another.
+        </p>
+      )}
       {/* The role: VoiceOver forgets that a list without bullets is one. */}
-      <ul className="layout-cards" role="list" aria-label="Layouts">
+      <ul className="layout-cards" role="list" aria-label="Layouts" ref={listRef}>
         {layoutsFor(layouts, 'desktop').map((layout) => (
           <LayoutCard
             key={layout.id}
@@ -83,14 +114,7 @@ export function LayoutSettings({ settings, onChange, onEditLayout, onNewLayout }
             onAskDelete={() => {
               setDeleting(layout.id)
             }}
-            onKeep={(card) => {
-              changeAndFocus(
-                () => {
-                  setDeleting(undefined)
-                },
-                () => card.querySelector('[data-delete]'),
-              )
-            }}
+            onKeep={keep}
             onDelete={(card) => {
               const page = card.closest('main')
               changeAndFocus(
@@ -110,12 +134,6 @@ export function LayoutSettings({ settings, onChange, onEditLayout, onNewLayout }
           </button>
         </li>
       </ul>
-      {!canAdd && (
-        <p className="settings-lead">
-          You have {MAX_CUSTOM_LAYOUTS} layouts of your own, the most there can be. Delete a layout
-          to make another.
-        </p>
-      )}
     </>
   )
 }
@@ -130,7 +148,7 @@ interface CardProps {
   onEdit: () => void
   onDuplicate: (card: Element) => void
   onAskDelete: () => void
-  onKeep: (card: Element) => void
+  onKeep: () => void
   onDelete: (card: Element) => void
 }
 
@@ -164,24 +182,11 @@ function LayoutCard({
           role="alertdialog"
           aria-labelledby={titleId}
           aria-describedby={textId}
-          onKeyDown={(event) => {
-            if (event.key !== 'Escape') return
-            // Used here: it does not leave Settings.
-            event.preventDefault()
-            onKeep(cardOf(event.currentTarget))
-          }}
         >
           <h3 id={titleId}>Delete “{name}”?</h3>
           <p id={textId}>Only the layout goes. Your writing stays.</p>
           <div className="settings-actions">
-            <button
-              type="button"
-              className="button"
-              autoFocus
-              onClick={(event) => {
-                onKeep(cardOf(event.currentTarget))
-              }}
-            >
+            <button type="button" className="button" autoFocus onClick={onKeep}>
               Keep
             </button>
             <button

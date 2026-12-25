@@ -786,7 +786,7 @@ describe('settings', () => {
       await api.setInstanceSettings({ signupOpen: true })
       const admin = renderApp(server, '/day/2026-10-27/settings/server')
       expect(await title('This server')).toBeInTheDocument()
-      // Not sent away while it was still asking who this is.
+      // An admin is left at the address.
       expect(admin.router.state.location.pathname).toBe('/day/2026-10-27/settings/server')
       admin.unmount()
 

@@ -7,7 +7,7 @@ import {
   setWeekStrip,
   layoutsFor,
 } from '@agendina/core'
-import { screen, waitFor, within } from '@testing-library/react'
+import { act, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { Api } from '../api/client.ts'
 import { renderApp } from '../test/render.tsx'
@@ -381,6 +381,30 @@ describe('named layouts', () => {
       expect(router.state.location.pathname).toBe('/day/2026-10-26')
     })
 
+    it.each(['the heading', 'nothing'])(
+      'keeps the layout on Escape while asking, with the focus on %s',
+      async (where) => {
+        await saveMine()
+        const { user, router } = await start()
+        await openSettings(user)
+        await user.click(page().getByRole('button', { name: 'Delete Custom layout 1' }))
+        if (where === 'the heading') {
+          await user.click(page().getByRole('heading', { level: 2, name: 'Layout' }))
+        } else {
+          act(() => {
+            ;(document.activeElement as HTMLElement).blur()
+          })
+        }
+
+        await user.keyboard('{Escape}')
+
+        expect(router.state.location.pathname).toBe('/day/2026-10-26/settings/layout')
+        expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+        expect(listed()).toEqual(['Open planner', 'Custom layout 1'])
+        expect(page().getByRole('button', { name: 'Delete Custom layout 1' })).toHaveFocus()
+      },
+    )
+
     it('keeps the focus on the page after a deletion', async () => {
       await saveMine()
       const { user } = await start()
@@ -497,6 +521,24 @@ describe('named layouts', () => {
 
       expect(page().getByRole('button', { name: 'New layout' })).toBeEnabled()
       expect(page().getByRole('button', { name: 'Duplicate and edit Open planner' })).toBeEnabled()
+    })
+
+    it('says why above the cards, near where the focus goes', async () => {
+      const full = await api.settings()
+      await api.saveSettings({
+        ...full,
+        layouts: { ...full.layouts, custom: full.layouts.custom.slice(1) },
+      })
+      const { user } = await start()
+      await openSettings(user)
+      expect(page().queryByText(/Delete a layout to make another/)).not.toBeInTheDocument()
+
+      await user.click(page().getByRole('button', { name: 'Duplicate Custom layout 2' }))
+
+      expect(page().getByRole('heading', { level: 2, name: 'Layout' })).toHaveFocus()
+      const why = page().getByText(/Delete a layout to make another/)
+      const cards = page().getByRole('list', { name: 'Layouts' })
+      expect(why.compareDocumentPosition(cards)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
     })
 
     it('does not offer to edit Open planner from the command palette', async () => {

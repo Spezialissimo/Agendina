@@ -242,3 +242,9 @@ Still to come: more presets (Phase 12).
 
 - The layout resolver is pure and lives in `core`.
 - New layouts need no new rendering code, only new panel types when content types are added.
+
+Refinement (Settings page, 2026-12): Sign out is no longer in the top bar; it is in Settings,
+which is a page with categories, and it is still a command. A copy of a layout is named after its
+original, "X copy", then "X copy 2" (`copyName`), not "Custom layout N": with "Duplicate", which
+adds the copy after the original without applying it, and with "Duplicate and edit" on a preset,
+unless another name is typed in the editor. New layouts are still named "Custom layout N".
