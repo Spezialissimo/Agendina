@@ -233,9 +233,13 @@ export function listMarks(state: EditorState): ListMark[] {
   return marks
 }
 
-/** A level of nesting, in pixels at the medium text size; the width of a space, in em. */
+/** A level of nesting, in pixels at the medium text size. */
 const INDENT = 26
-const SPACE = 0.278
+/**
+ * The width of a space in the writing font, in em: Source Serif 4 draws it 237 of its 1000 units
+ * wide, at every size. Letter spacing adds to it, so it changes if the font does.
+ */
+const SPACE = 0.237
 
 function listDecoration(mark: ListMark): Range<Decoration> {
   if (mark.kind === 'done') {
