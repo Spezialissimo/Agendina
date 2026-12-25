@@ -1,13 +1,6 @@
 import fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
-import {
-  drawerWithPage,
-  drawerWithWeekStrip,
-  openChildId,
-  revealPage,
-  revealWeekStrip,
-  type OpenChildren,
-} from './accordions.ts'
+import { drawerWithPage, openChildId, revealPage, type OpenChildren } from './accordions.ts'
 import { ISO_WEEK } from './calendar.ts'
 import {
   layoutOf,
@@ -104,29 +97,7 @@ describe('revealPage', () => {
   })
 })
 
-describe('revealWeekStrip', () => {
-  const strip = (id: string): LayoutNode => ({ type: 'panel', id, panel: { type: 'weekStrip' } })
-
-  it('opens the child holding the first week strip, in every accordion around it', () => {
-    const layout = resolved(
-      stacked(
-        'outer',
-        note('today', 'day', 0),
-        sideBySide('inner', note('week', 'week', 0), strip('strip'), strip('other')),
-      ),
-    )
-
-    expect(revealWeekStrip(layout, { inner: 'other' })).toEqual({ outer: 'inner', inner: 'strip' })
-  })
-
-  it('changes nothing when the strip is open or the layout has none', () => {
-    const open: OpenChildren = {}
-    expect(revealWeekStrip(resolved(stacked('s', strip('strip'), note('d', 'day', 0))), open)).toBe(
-      open,
-    )
-    expect(revealWeekStrip(resolved(stacked('s', note('d', 'day', 0))), open)).toBe(open)
-  })
-
+describe('revealPage in any layout', () => {
   it('opens every accordion on the way to any page it shows', () => {
     fc.assert(
       fc.property(anyLayout({ accordions: true }), anyOpenChildren, (layout, stored) => {
@@ -170,7 +141,6 @@ function pathsToPages(
 }
 
 describe('pages in drawers', () => {
-  const strip: LayoutNode = { type: 'panel', id: 'strip', panel: { type: 'weekStrip' } }
   const withDrawers = resolveLayout(
     layoutOf(note('today', 'day', 0), {
       left: {
@@ -178,11 +148,7 @@ describe('pages in drawers', () => {
         size: 0.3,
         closeOnBlur: false,
       },
-      bottom: {
-        node: stacked('tray', note('week', 'week', 0), strip),
-        size: 0.3,
-        closeOnBlur: true,
-      },
+      right: { node: note('week', 'week', 0), size: 0.3, closeOnBlur: true },
     }),
     FOCUS,
     ISO_WEEK,
@@ -193,20 +159,10 @@ describe('pages in drawers', () => {
     expect(revealPage(withDrawers, TOMORROW, { shelf: 'next' })).toEqual({ shelf: 'next' })
   })
 
-  it('opens the accordion around the week strip in a drawer', () => {
-    expect(revealWeekStrip(withDrawers, {})).toEqual({ tray: 'strip' })
-  })
-
   it('names the drawer holding a page, and none for a page in the main area', () => {
     expect(drawerWithPage(withDrawers, TOMORROW)).toBe('left')
-    expect(drawerWithPage(withDrawers, WEEK)).toBe('bottom')
+    expect(drawerWithPage(withDrawers, WEEK)).toBe('right')
     expect(drawerWithPage(withDrawers, TODAY)).toBeUndefined()
     expect(drawerWithPage(withDrawers, { kind: 'day', key: '2030-01-01' })).toBeUndefined()
-  })
-
-  it('names the drawer holding the week strip, and none when it is not in one', () => {
-    expect(drawerWithWeekStrip(withDrawers)).toBe('bottom')
-    expect(drawerWithWeekStrip(resolved(note('today', 'day', 0)))).toBeUndefined()
-    expect(drawerWithWeekStrip(resolved(strip))).toBeUndefined()
   })
 })

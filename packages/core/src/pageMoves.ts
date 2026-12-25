@@ -64,9 +64,9 @@ export function pageInDirection(
 }
 
 /**
- * Every area's pages. The top and bottom drawers span the full width; the left and right ones sit
- * between them; the main area has the rest. A closed drawer's pages are placed as if it were open,
- * moved outwards so that its inner side is on the edge of the pages area.
+ * Every area's pages. The drawers are at the sides, the main area between them. A closed drawer's
+ * pages are placed as if it were open, moved outwards so that its inner side is on the edge of the
+ * pages area.
  */
 function placeAllPages(
   layout: ResolvedLayout,
@@ -78,27 +78,20 @@ function placeAllPages(
   const size = (edge: Edge) => drawers[edge]?.size ?? 0
   const thickness = (edge: Edge) =>
     drawers[edge] === undefined ? 0 : isOpen(edge) ? size(edge) : DRAWER_STRIP_SHARE
-  const top = thickness('top')
-  const bottom = 1 - thickness('bottom')
   const left = thickness('left')
   const right = 1 - thickness('right')
+  const full = { top: 0, bottom: 1 }
 
   const rects: Record<Edge, Rect> = {
-    top: isOpen('top')
-      ? { left: 0, right: 1, top: 0, bottom: top }
-      : { left: 0, right: 1, top: -size('top'), bottom: 0 },
-    bottom: isOpen('bottom')
-      ? { left: 0, right: 1, top: bottom, bottom: 1 }
-      : { left: 0, right: 1, top: 1, bottom: 1 + size('bottom') },
     left: isOpen('left')
-      ? { left: 0, right: left, top, bottom }
-      : { left: -size('left'), right: 0, top, bottom },
+      ? { left: 0, right: left, ...full }
+      : { left: -size('left'), right: 0, ...full },
     right: isOpen('right')
-      ? { left: right, right: 1, top, bottom }
-      : { left: 1, right: 1 + size('right'), top, bottom },
+      ? { left: right, right: 1, ...full }
+      : { left: 1, right: 1 + size('right'), ...full },
   }
   return [
-    ...placePages(layout.main, { left, top, right, bottom }, open),
+    ...placePages(layout.main, { left, right, ...full }, open),
     ...DRAWER_EDGES.flatMap((edge) => {
       const drawer = drawers[edge]
       return drawer === undefined ? [] : placePages(drawer.node, rects[edge], open)

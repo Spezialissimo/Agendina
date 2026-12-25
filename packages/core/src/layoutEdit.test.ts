@@ -80,9 +80,7 @@ const pages = (layout: LayoutNode) =>
   )
 
 const calendar = (id: string): LayoutNode => ({ type: 'panel', id, panel: { type: 'calendar' } })
-const strip = (id: string): LayoutNode => ({ type: 'panel', id, panel: { type: 'weekStrip' } })
-
-/** Open planner before the week strip became a panel: the week page, then the day page. */
+/** The week page, then the day page. */
 const WEEK_AND_DAY = split(
   'pages',
   'row',
@@ -131,18 +129,6 @@ describe('layoutProblems', () => {
     expect(
       layoutProblems(
         split('r', 'row', [calendar('a'), 1], [calendar('b'), 1], [note('d', 'day', 0), 1]),
-      ),
-    ).toEqual(['duplicate-page'])
-  })
-
-  it('does not take the week strip for a page to write in, and shows it once', () => {
-    expect(layoutProblems(strip('s'))).toEqual(['no-editable-page'])
-    expect(layoutProblems(split('c', 'column', [strip('s'), 1], [note('d', 'day', 0), 1]))).toEqual(
-      [],
-    )
-    expect(
-      layoutProblems(
-        split('c', 'column', [strip('a'), 1], [note('d', 'day', 0), 1], [strip('b'), 1]),
       ),
     ).toEqual(['duplicate-page'])
   })
@@ -332,17 +318,6 @@ describe('setPanelContent', () => {
     expect(setPanelContent(withCalendar, 'week', { kind: 'week', offset: 0 })).toEqual(WEEK_AND_DAY)
   })
 
-  it('shows the week strip in the panel', () => {
-    const withStrip = setPanelContent(WEEK_AND_DAY, 'week', { kind: 'weekStrip' })
-
-    expect(panelsOf(withStrip)[0]).toEqual({
-      type: 'panel',
-      id: 'week',
-      panel: { type: 'weekStrip' },
-    })
-    expect(pages(withStrip)).toEqual(['weekStrip', 'day 0'])
-  })
-
   it('refuses a panel that does not exist', () => {
     expect(() => setPanelContent(WEEK_AND_DAY, 'nope', { kind: 'day', offset: 1 })).toThrow(
       /no panel "nope"/,
@@ -409,12 +384,6 @@ describe('addPanel', () => {
     const layout = split('r', 'row', [calendar('c'), 0.5], [note('d', 'day', 0), 0.5])
 
     expect(pages(addPanel(layout, 'c', 'right'))).toEqual(['calendar', 'week 0', 'day 0'])
-  })
-
-  it('never adds a week strip by itself', () => {
-    const layout = split('c', 'column', [strip('s'), 1], [note('d', 'day', 0), 1])
-
-    expect(pages(addPanel(layout, 's', 'bottom'))).toEqual(['weekStrip', 'week 0', 'day 0'])
   })
 
   it('keeps every page at least the minimum size', () => {
@@ -789,6 +758,28 @@ describe('a layout with drawers', () => {
     },
   )
 
+  it('switches the week strip on and off, keeping the pages', () => {
+    const off = edit.setWeekStrip(layout, false)
+
+    expect(off).toEqual({ ...layout, weekStrip: false })
+    expect(edit.setWeekStrip(off, true)).toEqual(layout)
+  })
+
+  it('keeps the week strip switch under any edit of the pages', () => {
+    const off = edit.setWeekStrip(layout, false)
+
+    for (const edited of [
+      edit.addPanel(off, 'a', 'right'),
+      edit.removePanel(off, 'c'),
+      edit.movePanel(off, 'a', 'c', 'bottom'),
+      edit.shiftPanel(off, 'a', 'right'),
+      edit.setPanelContent(off, 'a', { kind: 'calendar' }),
+      addDrawer(off, 'right'),
+    ]) {
+      expect(edited.weekStrip).toBe(false)
+    }
+  })
+
   it('lists the panels of every area, main first', () => {
     expect(edit.panelsOf(layout).map((p) => p.id)).toEqual(['a', 'b', 'c', 'd'])
   })
@@ -849,13 +840,13 @@ describe('a layout with drawers', () => {
   it('takes the drawer with its last page', () => {
     const one = layoutOf(note('a', 'day', 0), {
       left: { node: note('c', 'day', 1), size: 0.3, closeOnBlur: true },
-      top: { node: note('d', 'day', 2), size: 0.3, closeOnBlur: true },
+      right: { node: note('d', 'day', 2), size: 0.3, closeOnBlur: true },
     })
 
     const removed = edit.removePanel(one, 'c')
 
     expect(removed.drawers.left).toBeUndefined()
-    expect(removed.drawers.top).toBeDefined()
+    expect(removed.drawers.right).toBeDefined()
     const moved = edit.movePanel(one, 'c', 'a', 'right')
     expect(moved.drawers.left).toBeUndefined()
     expect(moved.main).toMatchObject({ type: 'split' })
@@ -917,12 +908,13 @@ describe('editing a layout with drawers', () => {
                     ? edit.removePanel(layout, pick(i))
                     : operation === 'shiftPanel'
                       ? edit.shiftPanel(layout, pick(i), side)
-                      : addDrawer(layout, side)
+                      : addDrawer(layout, side === 'left' || side === 'top' ? 'left' : 'right')
           } catch {
             return
           }
           const after = edit.panelsOf(result).map((p) => p.id)
           expect(new Set(after).size).toBe(after.length)
+          expect(result.weekStrip).toBe(layout.weekStrip)
           expect(edit.layoutProblems(result)).not.toContain('duplicate-page')
           const nodeIds = treesOf(result).flatMap(nodeIdsOf)
           expect(new Set(nodeIds).size).toBe(nodeIds.length)

@@ -171,7 +171,17 @@ describe.each(testDatabases())('settings on $kind', ({ create }) => {
 
   it('keeps settings saved before named layouts existed', async () => {
     await putSettings({ ...DEFAULT_SETTINGS, weekRule: US_WEEK })
-    const older = { weekRule: US_WEEK, keymap: {}, layout: OPEN_PLANNER.main }
+    // Open planner as the previous release had it, with its week strip.
+    const planner = {
+      type: 'split',
+      id: 'planner',
+      direction: 'column',
+      children: [
+        { size: 0.1, node: { type: 'panel', id: 'strip', panel: { type: 'weekStrip' } } },
+        { size: 0.9, node: OPEN_PLANNER.main },
+      ],
+    }
+    const older = { weekRule: US_WEEK, keymap: {}, layout: planner }
     await t.handle.db
       .updateTable('user_settings')
       .set({ value: JSON.stringify(older) })
@@ -254,6 +264,50 @@ describe.each(testDatabases())('settings on $kind', ({ create }) => {
       )
     })
 
+    it('keeps every setting when a stored layout has a week strip and a top drawer', async () => {
+      const me = MeResponse.parse(
+        await (await t.server.request('/api/me', { cookie: t.cookie })).json(),
+      )
+      const week = { type: 'panel', id: 'week', panel: { type: 'note', kind: 'week', offset: 0 } }
+      const old = {
+        main: {
+          type: 'split',
+          id: 'planner',
+          direction: 'column',
+          children: [
+            { size: 0.1, node: { type: 'panel', id: 'strip', panel: { type: 'weekStrip' } } },
+            { size: 0.9, node: dayOnly },
+          ],
+        },
+        drawers: { top: { node: week, size: 0.3, closeOnBlur: false } },
+      }
+      await t.handle.db
+        .insertInto('user_settings')
+        .values({
+          user_id: me.user.id,
+          value: JSON.stringify({
+            ...withCustomLayout(old),
+            weekRule: US_WEEK,
+            keymap: { 'palette.open': ['Mod+KeyP'] },
+          }),
+          updated_at: '2026-12-01T00:00:00.000Z',
+        })
+        .execute()
+
+      const saved = await getSettings()
+
+      expect(saved.weekRule).toEqual(US_WEEK)
+      expect(saved.keymap).toEqual({ 'palette.open': ['Mod+KeyP'] })
+      const shown = activeLayout(saved.layouts, 'desktop').layout
+      expect(shown.weekStrip).toBe(true)
+      expect(shown.drawers).toEqual({})
+      expect(shown.main).toMatchObject({
+        type: 'split',
+        direction: 'column',
+        children: [{ node: { id: 'week' } }, { node: { id: dayOnly.id } }],
+      })
+    })
+
     it('reads a layout stored before named layouts existed as a custom layout', async () => {
       await putSettings(DEFAULT_SETTINGS)
       await t.handle.db
@@ -265,7 +319,8 @@ describe.each(testDatabases())('settings on $kind', ({ create }) => {
 
       const saved = await getSettings()
       expect(desktopNames(saved.layouts)).toEqual(['Open planner', 'Custom layout 1'])
-      expect(activeLayout(saved.layouts, 'desktop').layout).toEqual(layoutOf(dayOnly))
+      // No week strip in what was stored, so the switch is off.
+      expect(activeLayout(saved.layouts, 'desktop').layout).toEqual(layoutOf(dayOnly, {}, false))
       expect(saved).not.toHaveProperty('layout')
     })
 
@@ -303,7 +358,7 @@ describe.each(testDatabases())('settings on $kind', ({ create }) => {
 
       const saved = await getSettings()
       expect(saved.layouts.custom).toEqual([
-        { id: 'custom-3', name: 'Stacked', layout: { main: accordion, drawers: {} } },
+        { id: 'custom-3', name: 'Stacked', layout: layoutOf(accordion, {}, false) },
       ])
       expect(saved.layouts.active).toEqual({ desktop: 'custom-3', phone: OPEN_PLANNER_ID })
       expect(saved.keymap).toEqual(keymap)

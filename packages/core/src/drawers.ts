@@ -3,6 +3,7 @@ import {
   MAX_DRAWER_SIZE,
   MIN_DRAWER_SIZE,
   DRAWER_EDGES,
+  layoutOf,
   type Drawer,
   type Edge,
   type Layout,
@@ -42,13 +43,10 @@ export function setDrawerSize(layout: Layout, edge: Edge, size: number): Layout 
 
 /** The area that holds the panel: the main area or the edge of its drawer. */
 export function areaOf(layout: Layout, panelId: string): 'main' | Edge {
-  if (panelsOf({ main: layout.main, drawers: {} }).some((p) => p.id === panelId)) return 'main'
+  if (panelsOf(layoutOf(layout.main)).some((p) => p.id === panelId)) return 'main'
   for (const edge of DRAWER_EDGES) {
     const drawer = layout.drawers[edge]
-    if (
-      drawer !== undefined &&
-      panelsOf({ main: drawer.node, drawers: {} }).some((p) => p.id === panelId)
-    ) {
+    if (drawer !== undefined && panelsOf(layoutOf(drawer.node)).some((p) => p.id === panelId)) {
       return edge
     }
   }

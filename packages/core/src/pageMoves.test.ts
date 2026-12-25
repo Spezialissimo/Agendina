@@ -235,15 +235,6 @@ describe('pageInDirection with drawers', () => {
     expect(go(layout, WEEK, 'up')).toBeUndefined()
   })
 
-  it('reaches a page in a closed top or bottom drawer', () => {
-    const layout = both(mainRow, {
-      top: drawer(note('after', 'day', 1)),
-      bottom: drawer(note('later', 'week', 1)),
-    })
-    expect(go(layout, WEEK, 'up')).toEqual(DAY_AFTER)
-    expect(go(layout, TODAY, 'down')).toEqual(WEEK_AFTER)
-  })
-
   it('reaches a page in an open drawer, and back into the main area', () => {
     const layout = both(mainRow, { right: drawer(note('after', 'day', 1)) })
     expect(go(layout, TODAY, 'right', ['right'])).toEqual(DAY_AFTER)
@@ -258,17 +249,14 @@ describe('pageInDirection with drawers', () => {
     expect(go(layout, DAY_AFTER, 'left', ['right'])).toEqual(WEEK)
   })
 
-  it('places left and right drawers between the top and bottom ones', () => {
-    const layout = both(note('day', 'day', 0), {
-      top: drawer(note('above', 'day', 1)),
+  it('gives the drawers the full height of the pages area', () => {
+    const layout = both(column('main', [note('week', 'week', 0), 1], [note('day', 'day', 0), 1]), {
       left: drawer(note('beside', 'week', 1)),
     })
-    const open: Edge[] = ['top', 'left']
-    // The left drawer's page is below the top drawer, which spans the full width above it.
-    expect(go(layout, WEEK_AFTER, 'up', open)).toEqual(DAY_AFTER)
-    expect(go(layout, DAY_AFTER, 'down', open)).toEqual(TODAY)
-    expect(go(layout, TODAY, 'up', open)).toEqual(DAY_AFTER)
-    expect(go(layout, TODAY, 'left', open)).toEqual(WEEK_AFTER)
+    for (const open of [[], ['left']] as Edge[][]) {
+      expect(go(layout, WEEK, 'left', open)).toEqual(WEEK_AFTER)
+      expect(go(layout, TODAY, 'left', open)).toEqual(WEEK_AFTER)
+    }
   })
 
   it('has a closed drawer take a thin strip of the pages area', () => {
