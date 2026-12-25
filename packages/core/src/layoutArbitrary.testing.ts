@@ -141,7 +141,8 @@ export function anyLegacyLayout({ valid }: { valid: boolean }): fc.Arbitrary<Leg
       size: fc.oneof(fc.constantFrom(0.1, 0.45), fc.double({ min: 0.1, max: 0.45, noNaN: true })),
       closeOnBlur: fc.boolean(),
     }),
-    { nil: undefined },
+    // Half of the edges are empty, so that layouts without any drawer come up often.
+    { nil: undefined, freq: 2 },
   )
   return fc
     .record({

@@ -1,6 +1,6 @@
 import { DEFAULT_SETTINGS, type UserSettings } from '@agendina/contract'
 import { US_WEEK, activeLayout, type LayoutNode } from '@agendina/core'
-import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { Api } from '../api/client.ts'
 import { editorText, typeInto } from '../test/editor.ts'
@@ -294,6 +294,37 @@ describe('planner', () => {
 
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
       expect(button).toHaveFocus()
+    })
+
+    const openFromPalette = async (user: ReturnType<typeof renderApp>['user']) => {
+      await user.keyboard('{Meta>}k{/Meta}')
+      await user.keyboard('choose a day{Enter}')
+      await screen.findByRole('dialog', { name: 'October 2026' })
+    }
+
+    it('gives the keyboard back to the page being written in, opened from the palette', async () => {
+      const { user } = renderApp(server, '/day/2026-10-26')
+      const day = await screen.findByRole('textbox', { name: 'Monday, October 26, 2026' })
+      act(() => {
+        day.focus()
+      })
+      await openFromPalette(user)
+
+      await user.keyboard('{Escape}')
+
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+      expect(day).toHaveFocus()
+    })
+
+    it('gives the keyboard to its button on Escape when nothing was being written', async () => {
+      const { user } = renderApp(server, '/day/2026-10-26')
+      await screen.findByRole('textbox', { name: 'Monday, October 26, 2026' })
+      await openFromPalette(user)
+
+      await user.keyboard('{Escape}')
+
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Choose a day' })).toHaveFocus()
     })
   })
 

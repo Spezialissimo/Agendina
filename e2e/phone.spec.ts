@@ -96,7 +96,7 @@ test('does not put the week strip past the screen edge, upright and sideways', a
 })
 
 test('gives buttons room for a finger', async ({ page }) => {
-  for (const name of ['Settings', 'Commands']) {
+  for (const name of ['Settings', 'Commands', 'Today', 'Choose a day']) {
     const box = await page.getByRole('button', { name }).boundingBox()
     expect(box?.height, name).toBeGreaterThanOrEqual(44)
   }

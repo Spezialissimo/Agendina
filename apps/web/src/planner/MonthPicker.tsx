@@ -2,6 +2,7 @@ import { dayKey, monthGrid, weekNumber, type DayKey, type WeekRule } from '@agen
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { useLocale, useToday } from '../app/AppProviders.tsx'
 import { CalendarIcon, ChevronLeftIcon, ChevronRightIcon } from '../app/icons.tsx'
+import { focusedEditor } from '../editor/focusedEditor.ts'
 import { popupShift } from './popupPlacement.ts'
 import { format, formatRange, weekTitle } from './weeks.ts'
 
@@ -81,15 +82,22 @@ function MonthCalendar({
 
   const close = useEffectEvent(onClose)
   useEffect(() => {
-    // The keyboard moves into the calendar, and Escape gives it back to where it was. Picking a
-    // day or pressing elsewhere puts focus where the user went instead.
+    // The keyboard moves into the calendar, and Escape gives it back to where it was. Opened from
+    // the command palette, that place is gone: back to the page being written in, or else to the
+    // calendar's button. Picking a day or pressing elsewhere puts focus where the user went.
     const before = document.activeElement
     const current = ref.current?.querySelector<HTMLElement>('[aria-current="date"]')
     ;(current ?? ref.current?.querySelector('button'))?.focus()
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return
       close()
-      if (before instanceof HTMLElement && before.isConnected) before.focus()
+      if (before instanceof HTMLElement && before !== document.body && before.isConnected) {
+        before.focus()
+        return
+      }
+      const editor = focusedEditor()
+      if (editor !== undefined) editor.focus()
+      else picker.current?.querySelector('button')?.focus()
     }
     const onPointerDown = (event: PointerEvent) => {
       if (!picker.current?.contains(event.target as Node)) close()

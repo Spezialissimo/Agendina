@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router'
 import { afterEach, describe, expect, it } from 'vitest'
-import { page } from 'vitest/browser'
+import { cdp, page } from 'vitest/browser'
 import { render } from 'vitest-browser-react'
 import { Api } from '../api/client.ts'
 import { AppProviders } from '../app/AppProviders.tsx'
@@ -95,6 +95,16 @@ describe('the top bar in a real browser', () => {
     await page.viewport(414, 896)
   })
 
+  /** Makes the browser say its pointer is a finger (`pointer: coarse`), or a mouse again. */
+  const touch = async (enabled: boolean) => {
+    // Chromium's own protocol, which Vitest's types leave empty.
+    const session = cdp() as unknown as {
+      send: (method: string, params: object) => Promise<unknown>
+    }
+    await session.send('Emulation.setTouchEmulationEnabled', { enabled })
+    expect(window.matchMedia('(pointer: coarse)').matches).toBe(enabled)
+  }
+
   it('does not overlap at 700px wide', async () => {
     await page.viewport(700, 800)
 
@@ -143,6 +153,70 @@ describe('the top bar in a real browser', () => {
     expect([hit(0.5), hit(43.5)]).toEqual(['Previous week', 'Previous week'])
     const width = window.innerWidth
     expect([hit(width - 43.5), hit(width - 1)]).toEqual(['Next week', 'Next week'])
+  })
+
+  it.each([320, 344, 360, 393])('does not overlap on the phone at %ipx wide', async (width) => {
+    await page.viewport(width, 740)
+    await touch(true)
+
+    await show({ screen: 'phone' })
+
+    const found = [...clashes('.topbar > *'), ...clashes(CONTROLS)]
+    await touch(false)
+    expect(found).toEqual([])
+  })
+
+  describe.each([
+    ['a mouse', false],
+    ['a finger', true],
+  ])('in the desktop view, with %s', (_, finger) => {
+    afterEach(async () => {
+      await touch(false)
+    })
+
+    it.each([320, 344, 360, 376, 420, 440, 460, 679, 680, 744, 760])(
+      'does not overlap at %ipx wide',
+      async (width) => {
+        await page.viewport(width, 800)
+        await touch(finger)
+
+        await show()
+
+        expect(clashes('.topbar > *')).toEqual([])
+        expect(clashes(CONTROLS)).toEqual([])
+      },
+    )
+
+    it.each([320, 360, 420])('does not overlap at %ipx wide without the strip', async (width) => {
+      await page.viewport(width, 800)
+      await touch(finger)
+
+      await show({ weekStrip: false })
+
+      expect(clashes('.topbar > *')).toEqual([])
+      expect(clashes(CONTROLS)).toEqual([])
+    })
+  })
+
+  it('puts the name of a day above its date in a very narrow desktop view', async () => {
+    await page.viewport(360, 800)
+
+    await show()
+
+    const name = rectOf('.week-day-name')
+    expect(rectOf('.week-day-date').top).toBeGreaterThanOrEqual(name.bottom - 1)
+    expect(name.width).toBeGreaterThan(0)
+  })
+
+  it('keeps the arrows wide enough for a finger once the days have their own row', async () => {
+    await page.viewport(744, 1133)
+    await touch(true)
+
+    await show()
+
+    const arrow = rectOf('[aria-label="Previous week"]')
+    await touch(false)
+    expect(arrow.width).toBeGreaterThanOrEqual(44)
   })
 
   it.each([

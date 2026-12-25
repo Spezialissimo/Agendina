@@ -68,17 +68,6 @@ export function SplitView<Node extends { id: string }>({
     return (row ? rect?.width : rect?.height) ?? 0
   }
   const children = () => [...(container.current?.querySelectorAll(':scope > .split-child') ?? [])]
-  /**
-   * The sizes as on the screen, which a resize starts from: a panel kept bigger than its share
-   * by its content would otherwise not move for the first part of a drag.
-   */
-  const onScreen = (): number[] => {
-    const lengths = children().map(lengthOf)
-    const total = lengths.reduce((a, b) => a + b, 0)
-    if (lengths.length !== sizes.length || lengths.some((l) => l === 0)) return sizes
-    return lengths.map((l) => round(l / total))
-  }
-
   const move = (index: number, from: number[], delta: number): number[] => {
     const next = [...from]
     const pair = (from[index] ?? 0) + (from[index + 1] ?? 0)
@@ -94,23 +83,18 @@ export function SplitView<Node extends { id: string }>({
   }
 
   /**
-   * A drag moves the sizes on the screen (`from`) by the pointer's distance as a share of
-   * `extent`, measured once when it starts; cancelled, it goes back to `before`.
+   * A drag moves the sizes it started from (`from`) by the pointer's distance as a share of
+   * `extent`, measured once when it starts; cancelled, it goes back to them.
    */
-  const drag = useSeparatorDrag<{
-    index: number
-    extent: number
-    from: number[]
-    before: number[]
-  }>(row, {
+  const drag = useSeparatorDrag<{ index: number; extent: number; from: number[] }>(row, {
     move: ({ index, extent, from }, distance) => {
       setSizes(move(index, from, distance / extent))
     },
     end: ({ index, extent, from }, distance) => {
       commit(move(index, from, distance / extent))
     },
-    cancel: ({ before }) => {
-      setSizes(before)
+    cancel: ({ from }) => {
+      setSizes(from)
     },
   })
 
@@ -118,7 +102,7 @@ export function SplitView<Node extends { id: string }>({
     const step = arrowStep(event, row)
     if (step === 0) return
     event.preventDefault()
-    commit(move(index, onScreen(), step * KEYBOARD_STEP))
+    commit(move(index, sizes, step * KEYBOARD_STEP))
   }
 
   /** The length the panels take, which a fraction is of. */
@@ -144,12 +128,7 @@ export function SplitView<Node extends { id: string }>({
               className="separator"
               onKeyDown={onKeyDown(index - 1)}
               onPointerDown={(event) => {
-                drag.start(event, {
-                  index: index - 1,
-                  extent: extent(),
-                  from: onScreen(),
-                  before: sizes,
-                })
+                drag.start(event, { index: index - 1, extent: extent(), from: sizes })
               }}
               {...drag.handlers}
             />
