@@ -231,8 +231,10 @@ refinements above say about the strip panel and about top and bottom drawers.
   the left drawer, else the right one. No page is added or lost, so every layout the previous
   release accepted is still accepted: a rejected one would reset all of the user's settings.
 - The previous release (ADR 0012) can read what is written now, as `closeOnBlur` is still there.
-  A tab or server of that release ignores the switch and shows such a layout without its strip,
-  and a custom layout such a tab saves comes back with the switch off.
+  A tab or server of that release ignores the switch and shows such a layout without its strip.
+  Its client sends all settings on every save, so any change saved from an open tab of that
+  release turns the switch off in every custom layout. Presets are unaffected and no page is
+  lost.
 
 Still to come: more presets (Phase 12).
 

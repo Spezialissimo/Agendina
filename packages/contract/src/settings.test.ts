@@ -152,14 +152,18 @@ describe('UserSettings', () => {
   it('accepts every layout the previous release accepted', () => {
     fc.assert(
       fc.property(anyLegacyLayout({ valid: true }), (layout) => {
-        // As the database holds it.
-        const value = JSON.parse(JSON.stringify(stored(layout))) as unknown
+        // Without drawers, also as saved before them: the bare tree.
+        const bare = Object.keys(layout.drawers).length === 0 ? [layout.main] : []
+        for (const saved of [layout, ...bare]) {
+          // As the database holds it.
+          const value = JSON.parse(JSON.stringify(stored(saved))) as unknown
 
-        const first = UserSettings.safeParse(value)
+          const first = UserSettings.safeParse(value)
 
-        expect(first.error?.issues).toBeUndefined()
-        // What is written back reads the same.
-        expect(UserSettings.parse(JSON.parse(JSON.stringify(first.data)))).toEqual(first.data)
+          expect(first.error?.issues).toBeUndefined()
+          // What is written back reads the same.
+          expect(UserSettings.parse(JSON.parse(JSON.stringify(first.data)))).toEqual(first.data)
+        }
       }),
       { numRuns: 1000 },
     )

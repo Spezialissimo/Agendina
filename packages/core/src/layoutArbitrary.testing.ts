@@ -192,7 +192,10 @@ export function anyLegacyLayout({ valid }: { valid: boolean }): fc.Arbitrary<Leg
     })
 }
 
-/** Keeps one calendar and one strip, numbers the other panels as days, and selects one of them. */
+/**
+ * Keeps one calendar and one strip, numbers the other panels as pages of their kind, and selects
+ * one of them.
+ */
 function makeValid(panels: Extract<LegacyNode, { type: 'panel' }>[], selected: number): void {
   const seen = new Set<string>()
   const notes = panels.filter(({ panel }) => {
@@ -205,8 +208,14 @@ function makeValid(panels: Extract<LegacyNode, { type: 'panel' }>[], selected: n
     const first = panels[0]
     if (first !== undefined) notes.push(first)
   }
-  const zero = selected % Math.max(notes.length, 1)
-  notes.forEach((node, i) => {
-    node.panel = { type: 'note', kind: 'day', offset: i - zero }
-  })
+  const kindOf = ({ panel }: (typeof panels)[number]) =>
+    panel.type === 'note' ? panel.kind : 'day'
+  const chosen = notes[selected % Math.max(notes.length, 1)]
+  for (const kind of ['day', 'week'] as const) {
+    const pages = notes.filter((node) => kindOf(node) === kind)
+    const zero = chosen === undefined ? 0 : Math.max(pages.indexOf(chosen), 0)
+    pages.forEach((node, i) => {
+      node.panel = { type: 'note', kind, offset: i - zero }
+    })
+  }
 }
