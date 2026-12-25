@@ -143,6 +143,7 @@ test('a week template, edited from Settings', async ({ page }, testInfo) => {
     await page.keyboard.press('Escape')
     await page.keyboard.press('Enter')
     await expect(saved).toBeVisible()
+    await expect(save).toBeFocused()
     await backToPlanner(page)
 
     await expect(weekPage.getByText(/Template saved/)).toBeHidden()

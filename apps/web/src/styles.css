@@ -121,7 +121,8 @@ a {
   background: none;
 }
 
-.button:disabled {
+.button:disabled,
+.button[aria-disabled='true'] {
   border-color: var(--edge);
   background: var(--desk);
   color: var(--soft);
@@ -250,11 +251,11 @@ input[type='checkbox']:disabled {
 }
 
 @media (hover: hover) {
-  .button:hover:not(:disabled) {
+  .button:hover:not(:disabled, [aria-disabled='true']) {
     background: var(--chip);
   }
 
-  .button:is(.primary, .danger):hover:not(:disabled) {
+  .button:is(.primary, .danger):hover:not(:disabled, [aria-disabled='true']) {
     background: var(--ink);
     opacity: 0.88;
   }
@@ -2000,6 +2001,7 @@ a.button {
 /* The template changed elsewhere, or pages to decide on. */
 .template-decisions {
   flex: 1;
+  margin-top: 1rem;
   min-height: 0;
   overflow-y: auto;
 }

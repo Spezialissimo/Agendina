@@ -2,7 +2,7 @@ import { ISO_WEEK, type WeekRule } from '@agendina/core'
 import { autocompletion } from '@codemirror/autocomplete'
 import { defaultKeymap, history, historyKeymap } from '@codemirror/commands'
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown'
-import { Annotation, EditorState, type TransactionSpec } from '@codemirror/state'
+import { Annotation, EditorState, Transaction, type TransactionSpec } from '@codemirror/state'
 import { EditorView, keymap, placeholder, type KeyBinding } from '@codemirror/view'
 import { useEffect, useLayoutEffect, useRef } from 'react'
 import type { EditorFocusRequest } from '../planner/pageFocus.ts'
@@ -11,7 +11,7 @@ import { focusAfterNavigation, rememberFocus } from './focusedEditor.ts'
 import { nestListItems } from './lists.ts'
 import { slashSource } from './slashMenu.ts'
 import { moveToCell } from './tables.ts'
-import { minimalChange } from './textChange.ts'
+import { minimalChange, separateChanges } from './textChange.ts'
 
 interface Props {
   /** Accessible name, e.g. the page title. */
@@ -28,6 +28,11 @@ interface Props {
   focusRequest?: EditorFocusRequest | undefined
   /** Puts the cursor in the editor when it appears. */
   autoFocus?: boolean
+  /**
+   * A `value` that brings another device's changes into the text typed here: it is applied around
+   * the cursor, and undo leaves it in place.
+   */
+  mergedValue?: string | undefined
 }
 
 /** Applies an editor command if it applies here; false lets the key do its usual job. */
@@ -93,6 +98,7 @@ export function PageEditor({
   onSelectionChange,
   focusRequest,
   autoFocus = false,
+  mergedValue,
 }: Props) {
   const host = useRef<HTMLDivElement>(null)
   const view = useRef<EditorView | undefined>(undefined)
@@ -186,9 +192,12 @@ export function PageEditor({
     }
     if (reported.current.has(value)) return
     reported.current.clear()
-    const change = minimalChange(current, value)
-    if (change !== undefined) editor.dispatch({ changes: change, annotations: External.of(true) })
-  }, [value])
+    const merged = value === mergedValue
+    const changes = merged ? separateChanges(current, value) : minimalChange(current, value)
+    const annotations = [External.of(true)]
+    if (merged) annotations.push(Transaction.addToHistory.of(false))
+    if (changes !== undefined) editor.dispatch({ changes, annotations })
+  }, [value, mergedValue])
 
   // After the editor is created (effects run in order), so a page that just loaded takes focus.
   const focusRequestId = focusRequest?.id

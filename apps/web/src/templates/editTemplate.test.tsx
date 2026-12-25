@@ -1,10 +1,11 @@
 import { DEFAULT_SETTINGS } from '@agendina/contract'
 import { US_WEEK } from '@agendina/core'
 import { startCompletion } from '@codemirror/autocomplete'
+import { undo } from '@codemirror/commands'
 import { EditorView } from '@codemirror/view'
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { act } from 'react'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Api } from '../api/client.ts'
 import { editorText, placeCursor, replaceText, typeInto } from '../test/editor.ts'
 import { renderApp } from '../test/render.tsx'
@@ -69,6 +70,31 @@ describe('editing a template', () => {
 
   const backToPlanner = (user: User) =>
     user.click(screen.getByRole('link', { name: 'Back to planner' }))
+
+  /** The texts sent to be saved as a template. */
+  let sent: string[]
+
+  /** Holds saves back until the returned function is called. */
+  function holdSaves() {
+    const { fetch } = server
+    let release = () => {}
+    const held = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    sent = []
+    server.fetch = async (input, init) => {
+      if (init?.method === 'PUT') {
+        sent.push((JSON.parse(init.body as string) as { content: string }).content)
+        await held
+      }
+      return fetch(input, init)
+    }
+    return () =>
+      act(() => {
+        release()
+        return Promise.resolve()
+      })
+  }
 
   async function runCommand(user: User, command: string) {
     await user.keyboard('{Meta>}k{/Meta}')
@@ -259,6 +285,7 @@ describe('editing a template', () => {
       await backToPlanner(user)
       // What the browser shows then: the day's page, behind the templates still on screen.
       window.history.replaceState(null, '', '/day/2026-10-26')
+      window.dispatchEvent(new PopStateEvent('popstate'))
 
       await waitFor(() => {
         expect(router.state.historyAction).toBe('PUSH')
@@ -267,6 +294,82 @@ describe('editing a template', () => {
       window.history.replaceState(null, '', '/')
       expect(router.state.location.pathname).toBe('/day/2026-10-26/settings/templates/week')
       expect(editorText(await editor('Week template'))).toBe('draft')
+    })
+
+    it('stays gone when the answer is immediate', async () => {
+      const { user, router } = renderApp(server, '/day/2026-10-26')
+      replaceText(await openTemplate(user), 'draft')
+      vi.useFakeTimers({ shouldAdvanceTime: true })
+      try {
+        await act(() => router.navigate(-1))
+        const leave = screen.getByRole('button', { name: 'Leave without saving' })
+        // The browser has moved on, and React shows the new page only after `act`: later than the
+        // address is given to settle.
+        act(() => {
+          leave.click()
+          window.history.replaceState(null, '', '/day/2026-10-26')
+          window.dispatchEvent(new PopStateEvent('popstate'))
+          vi.advanceTimersByTime(500)
+        })
+        await act(() => vi.advanceTimersByTimeAsync(500))
+      } finally {
+        vi.useRealTimers()
+        window.history.replaceState(null, '', '/')
+      }
+
+      expect(router.state.location.pathname).toBe('/day/2026-10-26')
+    })
+
+    it('puts the address back also when the router did not see it move', async () => {
+      const { user, router } = renderApp(server, '/day/2026-10-26')
+      replaceText(await openTemplate(user), 'draft')
+      const unseen = (event: Event) => {
+        event.stopImmediatePropagation()
+      }
+      window.addEventListener('popstate', unseen, true)
+
+      window.history.replaceState(null, '', '/day/2026-10-26')
+      window.dispatchEvent(new PopStateEvent('popstate'))
+
+      await waitFor(() => {
+        expect(router.state.historyAction).toBe('PUSH')
+      })
+      window.removeEventListener('popstate', unseen, true)
+      window.history.replaceState(null, '', '/')
+      expect(router.state.location.pathname).toBe('/day/2026-10-26/settings/templates/week')
+      expect(editorText(await editor('Week template'))).toBe('draft')
+    })
+
+    it('keeps the keyboard in the question when its text is pressed', async () => {
+      const { user, router } = renderApp(server, '/day/2026-10-26')
+      replaceText(await openTemplate(user), 'draft')
+      await backToPlanner(user)
+      const keep = screen.getByRole('button', { name: 'Keep editing' })
+
+      await user.click(screen.getByText('Your changes to the week template will be lost.'))
+      expect(keep).toHaveFocus()
+      // And should the focus be lost all the same, the keys are still the question's.
+      keep.blur()
+      await user.tab()
+      expect(screen.getByRole('alertdialog')).toContainElement(
+        document.activeElement as HTMLElement,
+      )
+      ;(document.activeElement as HTMLElement).blur()
+      await user.keyboard('{Escape}')
+
+      expect(question()).not.toBeInTheDocument()
+      expect(router.state.location.pathname).toBe('/day/2026-10-26/settings/templates/week')
+    })
+
+    it('stays a question about signing out when Back is pressed meanwhile', async () => {
+      const { user, router } = renderApp(server, '/day/2026-10-26')
+      replaceText(await openTemplate(user), 'draft')
+      await user.click(screen.getByRole('button', { name: 'Sign out' }))
+
+      await act(() => router.navigate(-1))
+      await user.click(screen.getByRole('button', { name: 'Leave without saving' }))
+
+      await screen.findByRole('button', { name: 'Sign in' })
     })
 
     it('asks the browser to confirm closing the tab', async () => {
@@ -546,28 +649,208 @@ describe('editing a template', () => {
       expect(router.state.location.pathname).toBe(path)
     })
 
-    it('moves to the pressed Day/Week button while the save bar cannot be used', async () => {
-      const { fetch } = server
-      let release = () => {}
-      const held = new Promise<void>((resolve) => {
-        release = resolve
-      })
-      server.fetch = async (input, init) => {
-        if (init?.method === 'PUT') await held
-        return fetch(input, init)
-      }
+    it('moves to the save button also while a save runs', async () => {
+      const release = holdSaves()
       const { user, template } = await writing(V2)
       await user.click(saveButton())
       placeCursor(template, 0)
 
       await user.keyboard('{Escape}')
 
-      expect(screen.getByRole('button', { name: 'Week' })).toHaveFocus()
-      await act(() => {
-        release()
-        return Promise.resolve()
-      })
+      expect(saveButton()).toHaveFocus()
+      await release()
       await saved()
+    })
+
+    it('keeps the focus on the save button while and after saving, and saves once', async () => {
+      const release = holdSaves()
+      const { user } = await writing(V2)
+
+      await user.keyboard('{Escape}{Enter}{Enter}')
+      await user.dblClick(saveButton())
+
+      expect(saveButton()).toHaveAttribute('aria-disabled', 'true')
+      // Not `disabled`: a real browser would take the focus from it.
+      expect(saveButton()).toBeEnabled()
+      expect(saveButton()).toHaveFocus()
+      await release()
+      await saved()
+      expect(saveButton()).toHaveFocus()
+      expect(await api.template('week')).toMatchObject({ revision: 2, content: V2 })
+      expect(sent).toEqual([V2])
+    })
+
+    it('puts the focus on the save button after a clash is decided', async () => {
+      const { user } = await writing(V1.replace('## Objectives', '## Aims'))
+      await api.saveTemplate('week', V1.replace('## Objectives', '## Goals'), 1) // the phone
+      await user.keyboard('{Escape}{Enter}')
+      const conflict = await screen.findByRole('group', { name: 'The template changed elsewhere' })
+
+      await user.click(within(conflict).getByRole('button', { name: 'Save' }))
+
+      await saved()
+      expect(saveButton()).toHaveFocus()
+    })
+  })
+
+  describe('typing while a save runs', () => {
+    const BASE = lines('alpha', '', 'beta', '', 'gamma')
+    const MINE = BASE.replace('alpha', 'alpha mine')
+
+    const view = (template: HTMLElement) => EditorView.findFromDOM(template) as EditorView
+
+    /** Types at the end of the line that reads `line`, and leaves the cursor there. */
+    function typeAfter(template: HTMLElement, line: string, text: string) {
+      const at = editorText(template).indexOf(line) + line.length
+      act(() => {
+        view(template).dispatch({
+          changes: { from: at, insert: text },
+          selection: { anchor: at + text.length },
+          userEvent: 'input.type',
+        })
+      })
+    }
+
+    const replaceWithMine = (template: HTMLElement) => {
+      replaceText(template, MINE)
+    }
+
+    /** MINE, sent off and not answered yet; `theirs` was saved by another device meanwhile. */
+    async function sending(theirs: string, write = replaceWithMine) {
+      await api.saveTemplate('week', BASE, 0)
+      const release = holdSaves()
+      const { user } = renderApp(server, '/day/2026-10-26')
+      const template = await openTemplate(user)
+      await api.saveTemplate('week', theirs, 1)
+      write(template)
+      await user.click(saveButton())
+      return { user, template, release }
+    }
+
+    const clash = () => screen.findByRole('group', { name: 'The template changed elsewhere' })
+    const decide = async (user: User) => {
+      await user.click(within(await clash()).getByRole('button', { name: 'Save' }))
+    }
+
+    it('keeps it when the save clashes with another device', async () => {
+      const { user, template, release } = await sending(BASE.replace('alpha', 'alpha theirs'))
+      typeAfter(template, 'gamma', ' typed')
+      await release()
+
+      await decide(user)
+
+      await saved()
+      const both = lines('alpha mine', 'alpha theirs', '', 'beta', '', 'gamma typed')
+      expect(await api.template('week')).toMatchObject({ revision: 3, content: both })
+      expect(editorText(await editor('Week template'))).toBe(both)
+    })
+
+    it('asks again when it was typed where the decision goes the other way', async () => {
+      const { user, template, release } = await sending(BASE.replace('alpha', 'alpha theirs'))
+      typeAfter(template, 'alpha mine', ' typed')
+      await release()
+      await clash()
+
+      await user.click(screen.getByRole('radio', { name: /^Keep the other version/ }))
+      await decide(user)
+
+      expect(
+        await screen.findByText('alpha mine typed', { selector: '.clash pre' }),
+      ).toBeInTheDocument()
+      expect(screen.queryByText('Saved', { selector: '.template-status' })).not.toBeInTheDocument()
+      expect(await api.template('week')).toMatchObject({ revision: 2 })
+      await decide(user)
+      await saved()
+      expect((await api.template('week'))?.content).toContain('alpha mine typed')
+      expect((await api.template('week'))?.content).toContain('alpha theirs')
+    })
+
+    it('keeps it on its line when both versions of that line are kept', async () => {
+      const { user, template, release } = await sending(BASE.replace('alpha', 'alpha theirs'))
+      typeAfter(template, 'alpha mine', ' typed')
+      await release()
+
+      await decide(user)
+
+      await saved()
+      expect(await api.template('week')).toMatchObject({
+        content: lines('alpha mine typed', 'alpha theirs', '', 'beta', '', 'gamma'),
+      })
+    })
+
+    it('does not forget that the text was put back as it was before', async () => {
+      const { template, release } = await sending(BASE)
+      replaceText(template, BASE)
+
+      await release()
+
+      await screen.findByText('Unsaved changes')
+      expect(editorText(template)).toBe(BASE)
+    })
+
+    it('brings what another device wrote into it, so that the next save does not clash', async () => {
+      const { user, template, release } = await sending(BASE.replace('gamma', 'gamma theirs'))
+      typeAfter(template, 'alpha mine', ' more')
+      await release()
+      const merged = lines('alpha mine more', '', 'beta', '', 'gamma theirs')
+      await waitFor(() => {
+        expect(editorText(template)).toBe(merged)
+      })
+      // The cursor stays where it was typing, and nothing reads as saved.
+      expect(view(template).state.selection.main.head).toBe('alpha mine more'.length)
+      expect(screen.getByText('Unsaved changes')).toBeInTheDocument()
+
+      await user.click(saveButton())
+
+      await saved()
+      expect(screen.queryByRole('group', { name: /changed elsewhere/ })).not.toBeInTheDocument()
+      expect(await api.template('week')).toMatchObject({ content: merged })
+    })
+
+    it('undoes the own typing only, not what another device wrote', async () => {
+      const { template, release } = await sending(BASE.replace('gamma', 'gamma theirs'))
+      await release()
+      await saved()
+
+      act(() => {
+        undo(view(template))
+      })
+
+      expect(editorText(template)).toBe(BASE.replace('gamma', 'gamma theirs'))
+    })
+
+    it('keeps the cursor and undo when the other device wrote above and below', async () => {
+      const theirs = BASE.replace('alpha', 'alpha theirs').replace('gamma', 'gamma theirs')
+      const { template, release } = await sending(theirs, (t) => {
+        typeAfter(t, 'beta', ' mine')
+      })
+      typeAfter(template, 'beta mine', ' more')
+
+      await release()
+
+      const merged = theirs.replace('beta', 'beta mine more')
+      await waitFor(() => {
+        expect(editorText(template)).toBe(merged)
+      })
+      const head = view(template).state.selection.main.head
+      expect(head).toBe(merged.indexOf(' more') + ' more'.length)
+      act(() => {
+        undo(view(template))
+      })
+      // The own typing is undone, however far back; the other device's lines stay.
+      expect(editorText(template)).toBe(theirs)
+    })
+
+    it('asks on the next save when it cannot be combined with the merged text', async () => {
+      const { user, template, release } = await sending(BASE.replace('gamma', 'gamma theirs'))
+      typeAfter(template, 'gamma', ' typed')
+      await release()
+      await screen.findByText('Unsaved changes')
+      expect(editorText(template)).toContain('gamma typed')
+
+      await user.click(saveButton())
+
+      expect(await clash()).toHaveTextContent('gamma typed')
     })
   })
 

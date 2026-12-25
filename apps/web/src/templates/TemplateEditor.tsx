@@ -1,9 +1,9 @@
 import type { NoteKind, Template } from '@agendina/contract'
-import { weekNumber, type DayKey, type MergeChunk } from '@agendina/core'
+import { merge3, weekNumber, type DayKey, type MergeChunk } from '@agendina/core'
 import { completionStatus } from '@codemirror/autocomplete'
 import { EditorView } from '@codemirror/view'
 import { useQueryClient } from '@tanstack/react-query'
-import { useId, useRef, useState, type KeyboardEvent } from 'react'
+import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
 import { useApi, useLocale, useScreen } from '../app/AppProviders.tsx'
 import { ChevronDownIcon } from '../app/icons.tsx'
 import { ConflictResolver } from '../editor/ConflictResolver.tsx'
@@ -16,8 +16,9 @@ import { templateForQueryKey, templateQueryKey } from './useTemplate.ts'
 
 export type TemplatePhase =
   | { type: 'editing' }
-  | { type: 'saving' }
-  | { type: 'template-conflict'; current: Template; chunks: MergeChunk[] }
+  /** `sent` is the text on its way, until the server has answered. */
+  | { type: 'saving'; sent?: string }
+  | { type: 'template-conflict'; current: Template; chunks: MergeChunk[]; sent: string }
   | { type: 'pages'; next: Template; conflicts: PageConflict[] }
 
 type Failure = 'template' | 'pages' | 'page'
@@ -34,6 +35,8 @@ interface Props {
   /** The template the text was changed from, else as loaded: null if there is none yet. */
   template: Template | null
   draft: string
+  /** Set when the draft has just had another device's changes merged into it. */
+  merged: string | undefined
   /** Whether the draft differs from what is saved. */
   changed: boolean
   /** Whether the text on show was just saved and applied. */
@@ -52,8 +55,6 @@ interface Props {
   onApplied: (content: string) => void
   onFrom: (from: DayKey) => void
   onPhase: (change: (phase: TemplatePhase) => TemplatePhase) => void
-  /** Escape in the text, with nothing in the save bar to take the focus. */
-  onLeaveText: () => void
 }
 
 const PAGE_CLASH_TEXTS = {
@@ -68,8 +69,8 @@ const PAGE_CLASH_TEXTS = {
  * selected page by default, or any day or week picked in the calendar of the save button.
  */
 export function TemplateEditor(props: Props) {
-  const { kind, template, draft, changed, saved, from, phase, autoFocus } = props
-  const { onDraft, onResolved, onDiscard, onSaved, onApplied, onFrom, onPhase, onLeaveText } = props
+  const { kind, template, draft, merged, changed, saved, from, phase, autoFocus } = props
+  const { onDraft, onResolved, onDiscard, onSaved, onApplied, onFrom, onPhase } = props
   const api = useApi()
   const queryClient = useQueryClient()
   const locale = useLocale()
@@ -80,7 +81,7 @@ export function TemplateEditor(props: Props) {
   const [failed, setFailed] = useState<Failure>()
   const arrow = useRef<HTMLButtonElement>(null)
   const saveButton = useRef<HTMLButtonElement>(null)
-  const bar = useRef<HTMLDivElement>(null)
+  const section = useRef<HTMLElement>(null)
   // The pages decided on: two can be saved at once, so no render knows which is the last.
   const decided = useRef(new Set<DayKey>())
   const label = `${kind === 'day' ? 'Day' : 'Week'} template`
@@ -94,21 +95,35 @@ export function TemplateEditor(props: Props) {
     await queryClient.invalidateQueries({ queryKey: ['notes'] })
   }
 
+  // The save button gone with the text while something was being decided: back on it afterwards,
+  // unless the focus is elsewhere by then.
+  const deciding = phase.type === 'template-conflict' || phase.type === 'pages'
+  const wasDeciding = useRef(deciding)
+  useEffect(() => {
+    const returned = wasDeciding.current && !deciding
+    wasDeciding.current = deciding
+    const focused = document.activeElement
+    if (returned && (focused === document.body || section.current?.contains(focused) === true)) {
+      saveButton.current?.focus()
+    }
+  }, [deciding])
+
   const save = async (content: string, baseRevision: number) => {
     setFailed(undefined)
-    onPhase(() => ({ type: 'saving' }))
+    onPhase(() => ({ type: 'saving', sent: content }))
     let stored = false
     try {
       const result = await api.saveTemplate(kind, content, baseRevision, from)
       if (result.status === 'conflict') {
         const { current, chunks } = result
-        onPhase(() => ({ type: 'template-conflict', current, chunks }))
+        onPhase(() => ({ type: 'template-conflict', current, chunks, sent: content }))
         return
       }
       const next = result.template
       stored = true
       queryClient.setQueryData(templateQueryKey(kind), next)
       onSaved(next, content)
+      onPhase(() => ({ type: 'saving' }))
       // Live updates skip a revision this tab already has: the pages nobody wrote are reloaded here.
       await queryClient.invalidateQueries({ queryKey: templateForQueryKey(kind) })
       const applied = await applyTemplate(api, kind, from, next)
@@ -135,11 +150,8 @@ export function TemplateEditor(props: Props) {
     // Also when it only ends a composition: either way Settings has no use for it.
     event.preventDefault()
     if (endsComposition(event.nativeEvent)) return
-    const controls = [saveButton.current, ...(bar.current?.querySelectorAll('button') ?? [])]
-    const next = controls.find((control) => control?.disabled === false)
     // The ring asked for: Firefox shows none if the text was last clicked into with the mouse.
-    if (next) next.focus({ focusVisible: true })
-    else onLeaveText()
+    saveButton.current?.focus({ focusVisible: true })
   }
 
   const failure = failed !== undefined && <p role="alert">{FAILURES[failed]}</p>
@@ -154,9 +166,17 @@ export function TemplateEditor(props: Props) {
             hint: 'Another device saved changes to the same lines of the template. Choose what to keep.',
           }}
           onResolve={(resolved) => {
+            // What was typed while the clashing save was on its way goes on top of the decision.
+            const combined = merge3(phase.sent, draft, resolved)
+            if (combined.status === 'conflict') {
+              // It clashes with the decision: saved on the old base instead, the server asks
+              // again, now with everything typed.
+              void save(draft, template?.revision ?? 0)
+              return
+            }
             queryClient.setQueryData(templateQueryKey(kind), phase.current)
-            onResolved(resolved, phase.current)
-            void save(resolved, phase.current.revision)
+            onResolved(combined.text, phase.current)
+            void save(combined.text, phase.current.revision)
           }}
           onDiscard={() => {
             queryClient.setQueryData(templateQueryKey(kind), phase.current)
@@ -261,8 +281,11 @@ export function TemplateEditor(props: Props) {
         type="button"
         ref={saveButton}
         className="button primary"
-        disabled={saving}
-        onClick={() => void save(draft, template?.revision ?? 0)}
+        // Not `disabled`, which would take the keyboard's focus from it.
+        aria-disabled={saving}
+        onClick={() => {
+          if (!saving) void save(draft, template?.revision ?? 0)
+        }}
       >
         Save and apply from {fromLabel}
       </button>
@@ -294,7 +317,7 @@ export function TemplateEditor(props: Props) {
   )
 
   return (
-    <section className="template-editor" aria-label={label}>
+    <section className="template-editor" ref={section} aria-label={label}>
       <p className="settings-lead">New {kind} pages start from this.</p>
       <div className="template-text" onKeyDownCapture={onKeyDownCapture}>
         <PageEditor
@@ -304,11 +327,12 @@ export function TemplateEditor(props: Props) {
           weekRule={weekRule}
           initialSelection={{ anchor: draft.length, head: draft.length }}
           autoFocus={autoFocus}
+          mergedValue={merged}
         />
       </div>
       {failure}
       {/* In the order of the screen: the phone has the save button above the rest. */}
-      <div className="template-bar" ref={bar}>
+      <div className="template-bar">
         {phone ? (
           <>
             {buttons}

@@ -1,3 +1,15 @@
+import { lineEdits } from '@agendina/core'
+
+/** The changes turning `before` into `after`, leaving alone what is between them. */
+export function separateChanges(before: string, after: string) {
+  return lineEdits(before, after).flatMap(({ from, to, insert }) => {
+    const change = minimalChange(before.slice(from, to), insert)
+    return change === undefined
+      ? []
+      : [{ from: from + change.from, to: from + change.to, insert: change.insert }]
+  })
+}
+
 /**
  * The smallest single replacement turning `before` into `after`, or undefined if they are equal.
  * Applying new text from outside (a merge, another device) this way keeps the cursor and the

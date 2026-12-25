@@ -1,4 +1,4 @@
-import { useId, useLayoutEffect, useRef, type KeyboardEvent } from 'react'
+import { useEffect, useEffectEvent, useId, useLayoutEffect, useRef } from 'react'
 import { createPortal } from 'react-dom'
 
 interface Props {
@@ -38,9 +38,10 @@ export function ConfirmDialog({ title, text, confirm, cancel, onConfirm, onCance
     }
   }, [])
 
-  const onKeyDown = (event: KeyboardEvent) => {
+  const onKeyDown = useEffectEvent((event: KeyboardEvent) => {
     if (event.key === 'Escape') {
       event.preventDefault()
+      event.stopPropagation()
       onCancel()
     } else if (event.key === 'Tab') {
       event.preventDefault()
@@ -49,16 +50,26 @@ export function ConfirmDialog({ title, text, confirm, cancel, onConfirm, onCance
       const step = event.shiftKey ? -1 : 1
       buttons[(at + step + buttons.length) % buttons.length]?.focus()
     }
-  }
+  })
+
+  // On the document, before anything behind: the keys are the question's wherever the focus is.
+  useEffect(() => {
+    const listener = (event: KeyboardEvent) => {
+      onKeyDown(event)
+    }
+    document.addEventListener('keydown', listener, true)
+    return () => {
+      document.removeEventListener('keydown', listener, true)
+    }
+  }, [])
 
   return createPortal(
     <div
       ref={backdrop}
       className="confirm-backdrop"
-      onKeyDown={onKeyDown}
-      // A press beside the dialog leaves the keyboard in it.
+      // A press beside the dialog, or on its text, leaves the keyboard where it is.
       onMouseDown={(event) => {
-        if (event.target === event.currentTarget) event.preventDefault()
+        if ((event.target as Element).closest('button') === null) event.preventDefault()
       }}
     >
       <div
