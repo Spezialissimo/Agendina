@@ -50,8 +50,6 @@ interface Props {
   kind: NoteKind
   /** The category's heading, beside which the switch sits. */
   title: ReactNode
-  /** Back to the planner, as Escape does elsewhere in Settings. */
-  onEscape: () => void
   ref: Ref<TemplatesHandle>
 }
 
@@ -59,10 +57,11 @@ interface Props {
  * The templates in Settings: the day's or the week's, each with its own unsaved text, which lasts
  * as long as Settings stays on them. Leaving asks first when something would be lost.
  */
-export function TemplatesSettings({ day, kind, title, onEscape, ref }: Props) {
+export function TemplatesSettings({ day, kind, title, ref }: Props) {
   const navigate = useNavigate()
   const { weekRule } = usePlannerContext()
   const queries = { day: useTemplate('day'), week: useTemplate('week') }
+  const switcher = useRef<HTMLDivElement>(null)
   const [states, setStates] = useState(UNTOUCHED)
   // Given up with the drafts, so that an editor left behind reports to nothing.
   const [generation, setGeneration] = useState(0)
@@ -176,7 +175,7 @@ export function TemplatesSettings({ day, kind, title, onEscape, ref }: Props) {
     <div className="templates">
       <div className="templates-head">
         {title}
-        <div className="template-switch" role="group" aria-label="Template">
+        <div className="template-switch" ref={switcher} role="group" aria-label="Template">
           {KINDS.map((of) => (
             <button
               key={of}
@@ -248,7 +247,9 @@ export function TemplatesSettings({ day, kind, title, onEscape, ref }: Props) {
                 onPhase={(change) => {
                   update(of, (current) => ({ ...current, phase: change(current.phase) }))
                 }}
-                onEscape={onEscape}
+                onLeaveText={() => {
+                  switcher.current?.querySelector<HTMLElement>('[aria-pressed="true"]')?.focus()
+                }}
               />
             )}
             {isError && data === undefined && (

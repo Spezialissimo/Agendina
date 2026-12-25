@@ -1,10 +1,12 @@
 import { DEFAULT_SETTINGS } from '@agendina/contract'
 import { US_WEEK } from '@agendina/core'
-import { screen, waitFor, within } from '@testing-library/react'
+import { startCompletion } from '@codemirror/autocomplete'
+import { EditorView } from '@codemirror/view'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { act } from 'react'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { Api } from '../api/client.ts'
-import { editorText, replaceText } from '../test/editor.ts'
+import { editorText, placeCursor, replaceText, typeInto } from '../test/editor.ts'
 import { renderApp } from '../test/render.tsx'
 import { settingsWithLayout } from '../test/settings.ts'
 import { startTestServer, type TestServer } from '../test/server.ts'
@@ -141,8 +143,11 @@ describe('editing a template', () => {
         leave: (_, router) => act(() => router.navigate(-1)),
         gone: at('/day/2026-10-26'),
       },
-      Escape: {
-        leave: (user) => user.keyboard('{Escape}'),
+      'Escape, twice from the text': {
+        leave: async (user) => {
+          placeCursor(await editor('Week template'), 0)
+          await user.keyboard('{Escape}{Escape}')
+        },
         gone: at('/day/2026-10-26'),
       },
       'another day’s address': {
@@ -468,6 +473,102 @@ describe('editing a template', () => {
     await user.click(screen.getByRole('button', { name: 'Try again' }))
 
     expect(editorText(await editor('Week template'))).toBe(V1)
+  })
+
+  describe('by keyboard', () => {
+    const path = '/day/2026-10-26/settings/templates/week'
+
+    async function writing(content: string) {
+      await api.saveTemplate('week', V1, 0)
+      const view = renderApp(server, '/day/2026-10-26')
+      const template = await openTemplate(view.user)
+      replaceText(template, content)
+      placeCursor(template, 0)
+      return { ...view, template }
+    }
+
+    it('moves to the save button with Escape from the text, so that Enter saves', async () => {
+      const { user, router } = await writing(V2)
+
+      await user.keyboard('{Escape}')
+
+      expect(saveButton()).toHaveFocus()
+      expect(router.state.location.pathname).toBe(path)
+      expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+
+      await user.keyboard('{Enter}')
+
+      await saved()
+      expect(await api.template('week')).toMatchObject({ revision: 2, content: V2 })
+    })
+
+    it('asks when Escape is pressed twice with changes', async () => {
+      const { user } = await writing(V2)
+
+      await user.keyboard('{Escape}{Escape}')
+
+      expect(screen.getByRole('alertdialog')).toBeInTheDocument()
+    })
+
+    it('goes back to the planner with Escape twice when nothing changed', async () => {
+      const { user, router } = await writing(V1)
+
+      await user.keyboard('{Escape}{Escape}')
+
+      expect(router.state.location.pathname).toBe('/day/2026-10-26')
+    })
+
+    it('only closes the slash menu with the Escape that does that', async () => {
+      const { user, router, template } = await writing(V1)
+      typeInto(template, '\n/')
+      placeCursor(template, editorText(template).length)
+      startCompletion(EditorView.findFromDOM(template) as EditorView)
+      await screen.findByRole('listbox')
+
+      await user.keyboard('{Escape}')
+
+      await waitFor(() => {
+        expect(screen.queryByRole('listbox')).not.toBeInTheDocument()
+      })
+      expect(template).toHaveFocus()
+      expect(router.state.location.pathname).toBe(path)
+    })
+
+    it.each([
+      ['composing', { isComposing: true }],
+      ['the key Safari sends after composing', { keyCode: 229 }],
+    ])('leaves an Escape that ends a composition alone: %s', async (_, event) => {
+      const { router, template } = await writing(V1)
+
+      fireEvent.keyDown(template, { key: 'Escape', ...event })
+
+      expect(template).toHaveFocus()
+      expect(router.state.location.pathname).toBe(path)
+    })
+
+    it('moves to the pressed Day/Week button while the save bar cannot be used', async () => {
+      const { fetch } = server
+      let release = () => {}
+      const held = new Promise<void>((resolve) => {
+        release = resolve
+      })
+      server.fetch = async (input, init) => {
+        if (init?.method === 'PUT') await held
+        return fetch(input, init)
+      }
+      const { user, template } = await writing(V2)
+      await user.click(saveButton())
+      placeCursor(template, 0)
+
+      await user.keyboard('{Escape}')
+
+      expect(screen.getByRole('button', { name: 'Week' })).toHaveFocus()
+      await act(() => {
+        release()
+        return Promise.resolve()
+      })
+      await saved()
+    })
   })
 
   it('closes only the calendar of the save button with Escape', async () => {

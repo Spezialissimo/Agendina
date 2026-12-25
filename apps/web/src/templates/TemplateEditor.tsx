@@ -52,7 +52,8 @@ interface Props {
   onApplied: (content: string) => void
   onFrom: (from: DayKey) => void
   onPhase: (change: (phase: TemplatePhase) => TemplatePhase) => void
-  onEscape: () => void
+  /** Escape in the text, with nothing in the save bar to take the focus. */
+  onLeaveText: () => void
 }
 
 const PAGE_CLASH_TEXTS = {
@@ -68,7 +69,7 @@ const PAGE_CLASH_TEXTS = {
  */
 export function TemplateEditor(props: Props) {
   const { kind, template, draft, changed, saved, from, phase, autoFocus } = props
-  const { onDraft, onResolved, onDiscard, onSaved, onApplied, onFrom, onPhase, onEscape } = props
+  const { onDraft, onResolved, onDiscard, onSaved, onApplied, onFrom, onPhase, onLeaveText } = props
   const api = useApi()
   const queryClient = useQueryClient()
   const locale = useLocale()
@@ -79,6 +80,7 @@ export function TemplateEditor(props: Props) {
   const [failed, setFailed] = useState<Failure>()
   const arrow = useRef<HTMLButtonElement>(null)
   const saveButton = useRef<HTMLButtonElement>(null)
+  const bar = useRef<HTMLDivElement>(null)
   // The pages decided on: two can be saved at once, so no render knows which is the last.
   const decided = useRef(new Set<DayKey>())
   const label = `${kind === 'day' ? 'Day' : 'Week'} template`
@@ -125,12 +127,19 @@ export function TemplateEditor(props: Props) {
     }
   }
 
-  // In the editor, decided before CodeMirror sees the key: by then a slash menu is closed.
+  // Tab stays in the text (it indents, or moves between cells), so Escape is the way out of it: to
+  // the save button. Pressed again, outside the text, it leaves Settings as elsewhere there.
+  // Decided before CodeMirror sees the key: by then a slash menu is closed.
   const onKeyDownCapture = (event: KeyboardEvent) => {
-    if (event.key !== 'Escape' || event.nativeEvent.isComposing) return
-    if (!inEditor(event.target) || slashMenuOpen(event.target)) return
+    if (event.key !== 'Escape' || !inEditor(event.target) || slashMenuOpen(event.target)) return
+    // Also when it only ends a composition: either way Settings has no use for it.
     event.preventDefault()
-    onEscape()
+    if (endsComposition(event.nativeEvent)) return
+    const controls = [saveButton.current, ...(bar.current?.querySelectorAll('button') ?? [])]
+    const next = controls.find((control) => control?.disabled === false)
+    // The ring asked for: Firefox shows none if the text was last clicked into with the mouse.
+    if (next) next.focus({ focusVisible: true })
+    else onLeaveText()
   }
 
   const failure = failed !== undefined && <p role="alert">{FAILURES[failed]}</p>
@@ -299,7 +308,7 @@ export function TemplateEditor(props: Props) {
       </div>
       {failure}
       {/* In the order of the screen: the phone has the save button above the rest. */}
-      <div className="template-bar">
+      <div className="template-bar" ref={bar}>
         {phone ? (
           <>
             {buttons}
@@ -316,6 +325,12 @@ export function TemplateEditor(props: Props) {
       </div>
     </section>
   )
+}
+
+/** Safari ends the composition first: its Escape is then only known by the code 229. */
+function endsComposition(event: globalThis.KeyboardEvent): boolean {
+  // eslint-disable-next-line @typescript-eslint/no-deprecated
+  return event.isComposing || event.keyCode === 229
 }
 
 function inEditor(target: EventTarget): boolean {

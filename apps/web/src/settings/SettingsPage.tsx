@@ -117,9 +117,6 @@ export function SettingsPage(props: Props) {
       day={day}
       kind={props.templateKind ?? 'day'}
       title={heading(Level, TITLES.templates)}
-      onEscape={() => {
-        void navigate(back)
-      }}
     />
   )
 

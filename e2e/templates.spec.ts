@@ -121,7 +121,27 @@ test('a week template, edited from Settings', async ({ page }, testInfo) => {
     await question.getByRole('button', { name: 'Keep editing' }).click()
     await expect(page).toHaveURL(`/day/${now.key}/settings/templates/week`)
 
-    await page.getByRole('button', { name: now.save }).click()
+    // Saved without a mouse: Escape leads out of the table to the save button, Shift+Tab back
+    // into it, where the cursor was.
+    await template.click()
+    await page.keyboard.press('ControlOrMeta+End')
+    const save = page.getByRole('button', { name: now.save })
+    await page.keyboard.press('Escape')
+    await expect(save).toBeFocused()
+    // With the ring, also after the text was clicked into.
+    await expect(save).toHaveCSS('outline-style', 'solid')
+    // Past "Discard", where the browser gives buttons a place in the Tab order.
+    await expect(async () => {
+      await page.keyboard.press('Shift+Tab')
+      await expect(template).toBeFocused({ timeout: 100 })
+    }).toPass()
+    // The cursor is back in the table, which shows as text again: a moment after the focus.
+    await expect(template).toContainText('| Bench |')
+    await page.keyboard.type('y')
+    await expect(template).toContainText(/\| Bench \|\s*\|y/)
+    await page.keyboard.press('Backspace')
+    await page.keyboard.press('Escape')
+    await page.keyboard.press('Enter')
     await expect(saved).toBeVisible()
     await backToPlanner(page)
 
