@@ -2,6 +2,7 @@ import type { Note, NoteKind } from '@agendina/contract'
 import { merge3, type MergeChunk } from '@agendina/core'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useRef, useState } from 'react'
+import type { Api } from '../api/client.ts'
 import { useApi } from '../app/AppProviders.tsx'
 import { useTemplateFor } from '../templates/useTemplate.ts'
 
@@ -26,6 +27,12 @@ interface Sync {
   timer: ReturnType<typeof setTimeout> | undefined
 }
 
+/** The saved note of a page, shared by everything that shows the page. */
+export const noteQuery = (api: Api, kind: NoteKind, key: string) => ({
+  queryKey: ['note', kind, key],
+  queryFn: () => api.getNote(kind, key),
+})
+
 /**
  * One page's text, kept in sync with the server: autosaves shortly after typing, merges in
  * changes saved elsewhere, and never overwrites text typed after a save was sent.
@@ -33,11 +40,9 @@ interface Sync {
 export function useNoteDocument(kind: NoteKind, key: string) {
   const api = useApi()
   const queryClient = useQueryClient()
-  const queryKey = ['note', kind, key]
-  const note = useQuery({
-    queryKey,
-    queryFn: () => api.getNote(kind, key),
-  })
+  const query = noteQuery(api, kind, key)
+  const { queryKey } = query
+  const note = useQuery(query)
   const template = useTemplateFor(kind, key)
   const [text, setText] = useState('')
   const [status, setStatus] = useState<SaveStatus>('loading')

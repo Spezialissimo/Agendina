@@ -1,14 +1,13 @@
 import { ISO_WEEK, type WeekRule } from '@agendina/core'
 import { autocompletion } from '@codemirror/autocomplete'
 import { defaultKeymap, history, historyKeymap } from '@codemirror/commands'
-import { markdown, markdownLanguage } from '@codemirror/lang-markdown'
 import { Annotation, EditorState, Transaction, type TransactionSpec } from '@codemirror/state'
 import { EditorView, keymap, placeholder, type KeyBinding } from '@codemirror/view'
 import { useEffect, useLayoutEffect, useRef } from 'react'
 import type { EditorFocusRequest } from '../planner/pageFocus.ts'
-import { livePreviewExtension } from './livePreview.ts'
 import { focusAfterNavigation, rememberFocus } from './focusedEditor.ts'
 import { nestListItems } from './lists.ts'
+import { pageText } from './pageText.ts'
 import { slashSource } from './slashMenu.ts'
 import { moveToCell } from './tables.ts'
 import { minimalChange, separateChanges } from './textChange.ts'
@@ -145,9 +144,7 @@ export function PageEditor({
             ...historyKeymap,
           ]),
           rememberFocus,
-          markdown({ base: markdownLanguage }),
-          livePreviewExtension,
-          EditorView.lineWrapping,
+          pageText,
           placeholder('Write here…'),
           autocompletion({ override: [slashSource(() => latestWeekRule.current)], icons: false }),
           menuTheme,

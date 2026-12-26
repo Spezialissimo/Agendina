@@ -17,6 +17,7 @@ import {
 } from '@codemirror/view'
 import type { SyntaxNode } from '@lezer/common'
 import { findCheckboxes, isChecked, rowCheckboxes, toggleCheckbox } from './checkboxes.ts'
+import { differences, differingBlanks, shownDifferences, type Difference } from './differences.ts'
 import { fullTree, splitCells } from './tables.ts'
 
 /**
@@ -324,14 +325,24 @@ const blankLineKeys = Prec.high(
   ]),
 )
 
-function checkboxInput(checked: boolean, label: string): HTMLInputElement {
+function checkboxInput(view: EditorView, checked: boolean, label: string): HTMLInputElement {
   const input = document.createElement('input')
   input.type = 'checkbox'
   input.className = 'cm-checkbox'
   input.checked = checked
   input.tabIndex = -1
   input.setAttribute('aria-label', label)
+  if (view.state.readOnly) input.setAttribute('aria-readonly', 'true')
   return input
+}
+
+const DIFFERS = 'cm-differs'
+
+function differing(...content: (Node | string)[]): HTMLSpanElement {
+  const span = document.createElement('span')
+  span.className = DIFFERS
+  span.append(...content)
+  return span
 }
 
 class CheckboxWidget extends WidgetType {
@@ -344,8 +355,8 @@ class CheckboxWidget extends WidgetType {
   override eq(other: CheckboxWidget) {
     return other.checked === this.checked && other.label === this.label
   }
-  toDOM() {
-    return checkboxInput(this.checked, this.label)
+  toDOM(view: EditorView) {
+    return checkboxInput(view, this.checked, this.label)
   }
   override ignoreEvent() {
     return false
@@ -354,13 +365,19 @@ class CheckboxWidget extends WidgetType {
 
 /** A table drawn as a grid; its checkbox cells stay clickable, and clicking a cell edits it. */
 class TableWidget extends WidgetType {
-  constructor(readonly source: string) {
+  constructor(
+    readonly source: string,
+    /** What differs, as positions in `source`. */
+    readonly marks: Difference[],
+  ) {
     super()
   }
   override eq(other: TableWidget) {
-    return other.source === this.source
+    return (
+      other.source === this.source && JSON.stringify(other.marks) === JSON.stringify(this.marks)
+    )
   }
-  toDOM() {
+  toDOM(view: EditorView) {
     const wrapper = document.createElement('div')
     wrapper.className = 'cm-table-widget'
     const table = document.createElement('table')
@@ -368,6 +385,8 @@ class TableWidget extends WidgetType {
     const lines = this.source.split('\n')
     const header = splitCells(lines[0] ?? '').map((c) => c.text)
     let offset = 0
+    /** The marks that no cell has shown. */
+    const unseen = new Set(this.marks)
     lines.forEach((line, index) => {
       const lineOffset = offset
       offset += line.length + 1
@@ -378,14 +397,32 @@ class TableWidget extends WidgetType {
         const element = document.createElement(index === 0 ? 'th' : 'td')
         element.dataset.line = String(index)
         element.dataset.col = String(col)
+        const raw = line.slice(cell.from, cell.to)
+        const start = lineOffset + cell.from + raw.length - raw.trimStart().length
+        const end = start + cell.text.length
+        /** The parts of the cell's text that differ, as positions in that text. */
+        const parts = this.marks
+          .filter((mark) => mark.from < end && mark.to > start)
+          .map((mark) => {
+            unseen.delete(mark)
+            return { from: Math.max(mark.from, start) - start, to: Math.min(mark.to, end) - start }
+          })
+          .sort((a, b) => a.from - b.from)
         const box = boxes.find((b) => b.col === col)
         if (box !== undefined) {
           checkColumns.add(col)
-          const input = checkboxInput(box.checked, box.label)
+          const input = checkboxInput(view, box.checked, box.label)
           input.dataset.offset = String(lineOffset + box.offset)
-          element.append(input)
+          element.append(parts.length === 0 ? input : differing(input))
         } else {
-          element.textContent = cell.text
+          let done = 0
+          for (const part of parts) {
+            if (part.to <= done) continue
+            const from = Math.max(part.from, done)
+            element.append(cell.text.slice(done, from), differing(cell.text.slice(from, part.to)))
+            done = part.to
+          }
+          element.append(cell.text.slice(done))
         }
         row.append(element)
       })
@@ -395,6 +432,8 @@ class TableWidget extends WidgetType {
     for (const col of checkColumns) {
       table.querySelector(`th[data-col="${String(col)}"]`)?.classList.add('cm-check-col')
     }
+    // A difference in no cell (the alignment, a pipe, an empty cell) is the table's.
+    if (unseen.size > 0) table.classList.add(DIFFERS)
     wrapper.append(table)
     return wrapper
   }
@@ -406,6 +445,7 @@ class TableWidget extends WidgetType {
 /** Clicks on checkboxes (inline or in a grid) and on grid cells. */
 const clicks = EditorView.domEventHandlers({
   mousedown(event, view) {
+    if (view.state.readOnly) return false
     const target = event.target
     if (!(target instanceof HTMLElement)) return false
     const grid = target.closest('.cm-table-widget')
@@ -480,14 +520,38 @@ const focusedField = StateField.define<boolean>({
   },
 })
 
-function decorations(state: EditorState): DecorationSet {
+class DifferingBlankWidget extends WidgetType {
+  override eq() {
+    return true
+  }
+  toDOM() {
+    const span = differing('\u200b')
+    span.classList.add('cm-differs-blank')
+    return span
+  }
+}
+
+/** The preview's decorations, and the differences, which are drawn around them. */
+interface Preview {
+  decorations: DecorationSet
+  differences: DecorationSet
+}
+
+function preview(state: EditorState): Preview {
   const focused = state.field(focusedField)
-  const blanks = headingBlanks(state, { focused }).map((blank) =>
-    Decoration.line({ class: blank.open ? 'cm-blank cm-blank-open' : 'cm-blank' }).range(
+  const differingEmpty = differingBlanks(state)
+  const blanks = headingBlanks(state, { focused }).map((blank) => {
+    // A line that differs is shown at its full height, to be seen.
+    const open = blank.open || differingEmpty.includes(blank.from)
+    return Decoration.line({ class: open ? 'cm-blank cm-blank-open' : 'cm-blank' }).range(
       blank.from,
-    ),
+    )
+  })
+  const emptyMarks = differingEmpty.map((from) =>
+    Decoration.widget({ widget: new DifferingBlankWidget() }).range(from),
   )
-  const ranges: Range<Decoration>[] = livePreview(state, { focused }).map((item) => {
+  const items = livePreview(state, { focused })
+  const ranges: Range<Decoration>[] = items.map((item) => {
     switch (item.kind) {
       case 'hide':
         return Decoration.replace({}).range(item.from, item.to)
@@ -506,24 +570,47 @@ function decorations(state: EditorState): DecorationSet {
         )
       case 'table':
         return Decoration.replace({
-          widget: new TableWidget(state.doc.sliceString(item.from, item.to)),
+          widget: new TableWidget(
+            state.doc.sliceString(item.from, item.to),
+            state
+              .facet(differences)
+              .filter((mark) => mark.from < item.to && mark.to > item.from)
+              .map((mark) => ({
+                from: Math.max(mark.from, item.from) - item.from,
+                to: Math.min(mark.to, item.to) - item.from,
+              })),
+          ),
           block: true,
         }).range(item.from, item.to)
     }
   })
-  return Decoration.set([...ranges, ...blanks, ...listMarks(state).map(listDecoration)], true)
+  return {
+    decorations: Decoration.set(
+      [...ranges, ...blanks, ...emptyMarks, ...listMarks(state).map(listDecoration)],
+      true,
+    ),
+    differences: Decoration.set(
+      shownDifferences(state, items).map(({ from, to }) =>
+        Decoration.mark({ class: DIFFERS, inclusive: true }).range(from, to),
+      ),
+    ),
+  }
 }
 
-const previewField = StateField.define<DecorationSet>({
-  create: decorations,
+const previewField = StateField.define<Preview>({
+  create: preview,
   update(value, tr) {
     const reparsed = syntaxTree(tr.startState) !== syntaxTree(tr.state)
     const focusChanged = tr.effects.some((effect) => effect.is(setFocused))
-    return tr.docChanged || tr.selection !== undefined || reparsed || focusChanged
-      ? decorations(tr.state)
+    const marked = tr.startState.facet(differences) !== tr.state.facet(differences)
+    return tr.docChanged || tr.selection !== undefined || reparsed || focusChanged || marked
+      ? preview(tr.state)
       : value
   },
-  provide: (field) => EditorView.decorations.from(field),
+  provide: (field) => [
+    EditorView.decorations.from(field, (value) => value.decorations),
+    EditorView.outerDecorations.from(field, (value) => value.differences),
+  ],
 })
 
 /** The CodeMirror extension: recomputes the preview when the text, cursor, parse or focus changes. */

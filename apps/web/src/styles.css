@@ -2653,6 +2653,113 @@ a.button {
   border-top: 1px solid var(--rule);
 }
 
+/* Read-only pages (MarkdownView, PagePreview) */
+
+.markdown-view.editor {
+  /* As high as its text, wherever it is put. */
+  flex: none;
+  min-height: 0;
+  margin-top: 0;
+}
+
+.markdown-view .cm-content {
+  cursor: auto;
+}
+
+/* Nothing to tick: a press goes to what is around the text. */
+.markdown-view .cm-checkbox {
+  pointer-events: none;
+}
+
+.markdown-view.editor .cm-table-widget :is(th, td) {
+  cursor: auto;
+}
+
+/* What differs from another version of the page. */
+.editor .cm-differs {
+  background: var(--tint);
+  border-radius: 3px;
+  padding: 1px 3px;
+  box-shadow: inset 0 -2px 0 var(--green);
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+
+/* Code's own fill would hide the mark under it. */
+.editor .cm-differs .cm-code {
+  background: transparent;
+}
+
+/* A rule leaves room for the mark's padding, which would else wrap onto lines of their own. */
+.editor .cm-differs .cm-rule {
+  width: calc(100% - 6px);
+}
+
+/* An empty line has only this to show that it differs. */
+.editor .cm-differs-blank {
+  display: inline-block;
+  min-width: 2em;
+}
+
+.page-preview {
+  min-height: 0;
+}
+
+/* Not a scrolling box, which the keyboard could stop at. */
+.page.page-preview {
+  overflow: hidden;
+}
+
+.page-preview-label {
+  margin: 0 0 0 auto;
+  color: var(--soft);
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.page-preview-content {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+
+.page-preview-failed {
+  margin: 14px 0 0;
+  color: var(--soft);
+}
+
+.calendar-preview {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+/* Nothing to press: the days give up height, so that the whole month fits a small frame. */
+.calendar-preview .calendar-page .month-calendar td button {
+  min-height: 0;
+}
+
+/* At the right of the month's name, where the arrows are on the planner's calendar. */
+.calendar-preview > .page-preview-label {
+  position: absolute;
+  top: 35px;
+  right: 32px;
+  z-index: 1;
+}
+
+.calendar-preview .month-header button {
+  display: none;
+}
+
+/* The room the arrows give the line, so the days sit where they do on the planner. */
+.calendar-preview .month-header {
+  justify-content: flex-start;
+  min-height: 36px;
+}
+
 /* Checkboxes */
 
 .editor .cm-checkbox {
