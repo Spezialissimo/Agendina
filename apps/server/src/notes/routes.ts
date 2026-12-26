@@ -11,6 +11,7 @@ import {
   PageTarget,
   SaveNoteRequest,
   UpdateNoteRequest,
+  type BacklinksResponse,
   type ChangesResponse,
   type NoteConflict,
   type NoteResponse,
@@ -21,6 +22,7 @@ import {
 import { Hono, type Context } from 'hono'
 import { z } from 'zod'
 import { ApiError, parse, readJson, requireUser, type AppEnv } from '../http.ts'
+import { listBacklinks } from './links.ts'
 import {
   deleteNote,
   getNote,
@@ -28,6 +30,7 @@ import {
   listChanges,
   listNotes,
   saveNote,
+  toNote,
 } from './repository.ts'
 import { createNote, deleteNotes, listChildren, listTree, updateNote } from './tree.ts'
 
@@ -93,10 +96,17 @@ export function notesRoutes() {
     return c.json({ note } satisfies NoteResponse)
   })
 
+  /** Also for a page that is not there: links to it are kept. */
+  routes.get('/notes/:kind/:key/backlinks', async (c) => {
+    const user = requireUser(c)
+    const pages = await listBacklinks(c.get('db'), user.id, pagePath(c))
+    return c.json({ pages: pages.map(toNote) } satisfies BacklinksResponse)
+  })
+
   routes.put('/notes/:kind/:key', async (c) => {
     const user = requireUser(c)
     const { kind, key } = pagePath(c)
-    const { content, baseRevision, templateRevision, title, parentKey } = await readJson(
+    const { content, baseRevision, templateRevision, links, title, parentKey } = await readJson(
       c,
       SaveNoteRequest,
     )
@@ -108,7 +118,7 @@ export function notesRoutes() {
       content,
       baseRevision,
       c.get('now')(),
-      { templateRevision, title, parentKey },
+      { templateRevision, links, title, parentKey },
     )
     if (result.status === 'conflict') {
       return c.json(

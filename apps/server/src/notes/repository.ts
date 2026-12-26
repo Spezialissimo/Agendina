@@ -8,10 +8,11 @@ import {
   type MergeChunk,
   type TreeNote,
 } from '@agendina/core'
-import type { Note, NoteChange, NoteKind, PageKind } from '@agendina/contract'
+import type { Note, NoteChange, NoteKind, PageKind, PageTarget } from '@agendina/contract'
 import type { DB, Database, NotesTable } from '@agendina/db'
 import { sql, type Selectable, type Transaction } from 'kysely'
 import { ApiError } from '../http.ts'
+import { addLinks, removeLinks, replaceLinks } from './links.ts'
 
 export type NoteRow = Selectable<NotesTable>
 /** What a row stores: a page, or the template (keyed by the kind of page it is for). */
@@ -26,6 +27,8 @@ interface SaveOptions {
   templateRevision?: number | undefined
   /** For templates: the first page the new revision applies to (see SaveTemplateRequest). */
   appliesFrom?: string | undefined
+  /** The pages the text links to (see SaveNoteRequest). The text is never read to check them. */
+  links?: readonly PageTarget[] | undefined
   /** For notes, with `parentKey`: used only when the note is not there (see SaveNoteRequest). */
   title?: string | undefined
   parentKey?: string | undefined
@@ -95,7 +98,7 @@ export async function saveNote(
   content: string,
   baseRevision: number,
   now: Date,
-  { templateRevision, appliesFrom, title, parentKey }: SaveOptions = {},
+  { templateRevision, appliesFrom, links, title, parentKey }: SaveOptions = {},
 ): Promise<SaveResult> {
   return changeNotes<SaveResult>(db, userId, async (trx) => {
     const current = await findRow(trx, userId, kind, key, { includeDeleted: true })
@@ -130,6 +133,7 @@ export async function saveNote(
       }
       await trx.insertInto('notes').values(row).execute()
       await addRevision(trx, row.id, 1, content, now, appliesFrom)
+      if (links !== undefined) await addLinks(trx, row.id, links)
       return { status: 'saved', note: toNote(row), merged: false }
     }
 
@@ -159,8 +163,18 @@ export async function saveNote(
     const sameStart =
       appliesFrom === undefined ||
       appliesFrom === (await revisionAppliesFrom(trx, current.id, current.revision))
+    const sameText = next === current.content
     // A note that comes back is a change, also with no text.
-    if (next === current.content && sameTemplate && sameStart && place === undefined) {
+    const unchanged = sameText && sameTemplate && sameStart && place === undefined
+
+    const staysDeleted = unchanged && !isThere
+    if (links !== undefined && !staysDeleted) {
+      // A merged text may have the links of both, until the client sends the list for it. If the
+      // merge changed nothing, the stored list is the right one.
+      if (!merged) await replaceLinks(trx, current.id, links)
+      else if (!sameText) await addLinks(trx, current.id, links)
+    }
+    if (unchanged) {
       return { status: 'saved', note: toNote(current), merged }
     }
 
@@ -203,8 +217,9 @@ export async function deleteNote(
 const CHUNK = 500
 
 /**
- * Removes the text, title and history of rows of `userId`. Each gets its own change number, in the
- * order given, because the changes feed pages by it. A note keeps its parent, which says nothing.
+ * Removes the text, title, links and history of rows of `userId`. Each gets its own change number,
+ * in the order given, because the changes feed pages by it. A note keeps its parent, which says
+ * nothing.
  */
 export async function leaveTombstones(
   trx: Transaction<DB>,
@@ -232,6 +247,7 @@ export async function leaveTombstones(
       }))
       .where('id', 'in', ids)
       .execute()
+    await removeLinks(trx, ids)
     await trx.deleteFrom('note_revisions').where('note_id', 'in', ids).execute()
     await trx
       .insertInto('note_revisions')
