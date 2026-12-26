@@ -187,6 +187,67 @@ The server sees which pages link to each other and the shape of the tree. Titles
 the text and are treated as content: the server never uses one except to name the files of an export,
 which has to move to the client with encryption anyway.
 
+## Settled while planning
+
+A review of this document against the code and the screens (2026-12-26) found these points. Each
+follows from what is above or from the code. Where a line above says less, this section wins.
+
+**Saving and deleting**
+
+- Before a deletion the client saves the open text of every note that goes. If one cannot be saved,
+  nothing is deleted and it says so. After it, those pages never save again (not on leaving, not by a
+  retry), and their kept conflicts and cached copies go.
+- `PUT` for a `note` also takes `title` and `parentKey`. They are used only when there is no such note
+  or it was deleted, so that text that brings a note back brings its title too. Without them, `PUT`
+  to an unknown note is refused, except for `root`.
+- Each note deleted together gets its own change number: the feed pages by that number.
+- The feed takes its cursor from every row, and leaves notes out afterwards.
+- A note that is gone is not an empty page. A page showing it with nothing unsaved leaves: a covering
+  note goes, the browser goes to the nearest place above that still exists, a pinned note says it was
+  deleted. A page with unsaved text stays, and saving it brings the note back.
+- A title is typed text: it is saved shortly after typing, retried, saved on leaving, and counted
+  before closing or signing out, like the text. One arriving from elsewhere does not replace one being
+  typed.
+- The title of the top note is always "Notes". Only its text can be edited.
+- After signing out has begun, nothing is created or changed either (`POST` and `PATCH`, except under
+  `/api/auth/`).
+
+**Links**
+
+- The client sends `links` from PR 5 on, so that pages written before PR 6 already count.
+- The list never stops a text from being saved: the client drops what is not a valid target and
+  duplicates, and sends at most 1000.
+- When a save is merged, the server keeps the stored and the sent links together until the client
+  sends the list for that revision. That later save changes no text, so it makes no new revision.
+- Links in table cells are drawn and open too. The backslashes of escaped characters are hidden off
+  the edited line. Web addresses written bare open as well, if they start with `http://` or
+  `https://`.
+- While the tree is not loaded, a link is drawn as working, never as deleted.
+- `/week/<day>` and a link to a week go to a day of that week, with the week page chosen. The selected
+  day stays when it is already in that week. Only `/note/<key>` uses today's planner.
+- A page does not list itself in "Linked from". A week asks for its seven days, from the first day of
+  the week as shown.
+
+**Where notes are open**
+
+- One pure function says, from the layout, what is on screen and what is open where, which note each
+  panel shows and which one of them can be edited: the pinned note first, then the browser, then a
+  covering note. Everything draws from it.
+- The browser's own path, "…" list and cards always move the browser. Links, "Linked from", "Open
+  Notes" and addresses follow the four rules of "Where a note opens".
+- The browser's Back button works through the app's history: opening or closing a note adds an entry
+  that holds what was open, and only going back or forward applies it. A second tab does not follow.
+- The title is part of its page: global shortcuts work in it, and a command acts on the page last
+  written in, title or text.
+- "Pinned note" starts on "Notes", or on the first note that no other panel has pinned.
+
+**Layout editor and settings**
+
+- "Page shows" becomes a list of our own: the browser's cannot show a line of explanation. The tests
+  that drive it change to the new control and keep what they check.
+- "Open Notes" is offered from PR 3 in a layout with a browser, and everywhere from PR 5, when a note
+  can cover a page.
+
 ## PRs
 
 Each is stacked on the one before, passes every check alone, and has its phone and dark versions
