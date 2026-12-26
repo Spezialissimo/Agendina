@@ -19,6 +19,8 @@ const note = {
   revision: 1,
   templateId: null,
   templateRevision: null,
+  title: null,
+  parentKey: null,
   updatedAt: '2026-12-22T10:00:00.000Z',
 }
 const api = new Api((input) => {

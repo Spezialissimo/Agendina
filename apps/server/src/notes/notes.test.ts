@@ -54,6 +54,8 @@ describe.each(testDatabases())('notes on $kind', ({ create }) => {
           revision: 1,
           templateId: null,
           templateRevision: null,
+          title: null,
+          parentKey: null,
           updatedAt: '2026-10-26T10:00:00.000Z',
         },
       })

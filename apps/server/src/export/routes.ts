@@ -2,7 +2,7 @@ import { Hono } from 'hono'
 import { strToU8, zipSync, type Zippable } from 'fflate'
 import { requireUser, type AppEnv } from '../http.ts'
 
-const FOLDERS = { day: 'days', week: 'weeks', template: 'templates' } as const
+const FOLDERS = { day: 'days', week: 'weeks', template: 'templates', note: 'notes' } as const
 
 /** `GET /api/export`: every page and template as a markdown file in a zip, for backups and leaving. */
 export function exportRoutes() {

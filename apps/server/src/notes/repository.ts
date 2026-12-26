@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { merge3, type DayKey, type MergeChunk } from '@agendina/core'
-import type { Note, NoteChange, NoteKind } from '@agendina/contract'
+import type { Note, NoteChange, NoteKind, PageKind } from '@agendina/contract'
 import type { DB, Database, NotesTable } from '@agendina/db'
 import type { Selectable, Transaction } from 'kysely'
 import { ApiError } from '../http.ts'
@@ -95,6 +95,8 @@ export async function saveNote(
           created_at: now.toISOString(),
           updated_at: now.toISOString(),
           deleted_at: null,
+          title: null,
+          parent_key: null,
         }
         await trx.insertInto('notes').values(row).execute()
         await addRevision(trx, row.id, 1, content, now, appliesFrom)
@@ -312,12 +314,14 @@ async function revisionAppliesFrom(
 
 export function toNote(row: NoteRow): Note {
   return {
-    kind: row.kind as NoteKind,
+    kind: row.kind as PageKind,
     key: row.key,
     content: row.content,
     revision: row.revision,
     templateId: row.template_id,
     templateRevision: row.template_revision,
+    title: row.title,
+    parentKey: row.parent_key,
     updatedAt: row.updated_at,
   }
 }

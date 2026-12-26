@@ -10,6 +10,7 @@ export interface DB {
   instance_settings: InstanceSettingsTable
   notes: NotesTable
   note_revisions: NoteRevisionsTable
+  note_links: NoteLinksTable
   user_settings: UserSettingsTable
 }
 
@@ -41,8 +42,11 @@ interface InstanceSettingsTable {
 export interface NotesTable {
   id: string
   user_id: string
-  kind: 'day' | 'week' | 'template'
-  /** A DayKey (the day, or the first day of the week) or a template name. */
+  kind: 'day' | 'week' | 'template' | 'note'
+  /**
+   * A DayKey (the day, or the first day of the week), the kind of page a template is for, or a
+   * note's UUID (`root` for the top of the tree).
+   */
   key: string
   content: string
   revision: number
@@ -53,6 +57,10 @@ export interface NotesTable {
   updated_at: string
   /** Set when the note is deleted (a tombstone, so the deletion syncs). */
   deleted_at: ColumnType<string | null, string | null | undefined, string | null>
+  /** Notes only. */
+  title: ColumnType<string | null, string | null | undefined, string | null>
+  /** Notes only: the key of the note it is in; null for `root`. */
+  parent_key: ColumnType<string | null, string | null | undefined, string | null>
 }
 
 interface NoteRevisionsTable {
@@ -62,6 +70,13 @@ interface NoteRevisionsTable {
   created_at: string
   /** Template revisions: the first page they apply to; null from the start (ADR 0008). */
   applies_from: ColumnType<string | null, string | null | undefined, string | null>
+}
+
+/** The pages each page links to, as the client found them in the text (ADR 0017). */
+interface NoteLinksTable {
+  note_id: string
+  target_kind: 'day' | 'week' | 'note'
+  target_key: string
 }
 
 interface UserSettingsTable {
