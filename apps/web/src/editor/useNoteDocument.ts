@@ -5,19 +5,12 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from '
 import type { Api } from '../api/client.ts'
 import { type PageSaver, useSession } from '../auth/session.ts'
 import { useApi } from '../app/AppProviders.tsx'
+import { useTitleUnsaved } from '../notes/noteTitle.ts'
 import { placeToComeBack, storeNote, type NotePlace } from '../notes/useNoteTree.ts'
 import { useTemplateFor } from '../templates/useTemplate.ts'
+import { SAVE_DELAY_MS, retryDelay, type SaveStatus } from './autosave.ts'
 import { resolvedText } from './conflictViews.ts'
 import { type Base, type Unresolved, useOwner, useUnresolvedPages } from './unresolved.ts'
-
-export type SaveStatus = 'loading' | 'saved' | 'dirty' | 'saving' | 'offline' | 'conflict'
-
-export const SAVE_DELAY_MS = 700
-const RETRY_DELAYS_MS = [1000, 3000, 10_000, 30_000]
-
-/** How long to wait before saving again, after `retries` attempts to do so. */
-export const retryDelay = (retries: number) =>
-  RETRY_DELAYS_MS[Math.min(retries, RETRY_DELAYS_MS.length - 1)]
 
 interface Sync {
   /** The revision the local text is based on (0 before the note exists). */
@@ -60,8 +53,9 @@ function together(base: string, first: string, second: string): string {
  * One page's text, kept in sync with the server: autosaves shortly after typing, merges in
  * changes saved elsewhere, and never overwrites text typed after a save was sent.
  *
- * `gone` is for a note that is not there (any more), with nothing here still to be saved: it is
- * not an empty page to write in. Text still to be saved brings a deleted note back.
+ * `gone` is for a note that is not there (any more), with neither text nor a title still to be
+ * saved: it is not an empty page to write in, and what shows it can leave. Text or a title still
+ * to be saved brings a deleted note back.
  */
 export function useNoteDocument(kind: PageKind, key: string) {
   const api = useApi()
@@ -74,6 +68,7 @@ export function useNoteDocument(kind: PageKind, key: string) {
   const owner = useOwner()
   // Days, weeks and the top note are there without being stored; any other note is not.
   const canBeGone = kind === 'note' && key !== ROOT_NOTE
+  const titleUnsaved = useTitleUnsaved(canBeGone ? key : undefined)
   // What the note was called and where it was, before it was gone.
   const seen = useRef<NotePlace>(undefined)
   const session = useSession()
@@ -359,7 +354,7 @@ export function useNoteDocument(kind: PageKind, key: string) {
   }, [unresolved, kind, key])
 
   const isError = note.isError || template.isError
-  const nothingUnsaved = status === 'saved' || (status === 'loading' && kept === undefined)
-  const gone = canBeGone && note.data === null && nothingUnsaved
+  const textUnsaved = status !== 'saved' && (status !== 'loading' || kept !== undefined)
+  const gone = canBeGone && note.data === null && !textUnsaved && !titleUnsaved
   return { text, status, conflict, edit, resolve, discard, isError, gone }
 }

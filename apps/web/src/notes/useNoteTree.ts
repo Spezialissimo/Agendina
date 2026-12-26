@@ -26,8 +26,12 @@ export function useNoteTree(): { tree: NoteTree | undefined; isError: boolean } 
 
 /** Reads the tree and the notes inside those on screen again. */
 export function refreshNoteLists(queryClient: QueryClient): void {
-  void queryClient.invalidateQueries({ queryKey: TREE_KEY })
-  void queryClient.invalidateQueries({ queryKey: [CHILDREN] })
+  for (const queryKey of [TREE_KEY, [CHILDREN]]) {
+    // A list being read for the first time would otherwise go on with that answer, which may be
+    // older than the change.
+    void queryClient.cancelQueries({ queryKey })
+    void queryClient.invalidateQueries({ queryKey })
+  }
 }
 
 /**

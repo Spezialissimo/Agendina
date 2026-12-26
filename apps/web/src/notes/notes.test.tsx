@@ -3,7 +3,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { ROOT_NOTE } from '@agendina/core'
 import { NoteTitle, type Note } from '@agendina/contract'
 import fc from 'fast-check'
-import { useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Api } from '../api/client.ts'
 import { AppProviders, useApi } from '../app/AppProviders.tsx'
@@ -15,17 +15,24 @@ import { useLiveUpdates } from '../planner/useLiveUpdates.ts'
 import { holdRequests } from '../test/heldSaves.ts'
 import { startTestServer, type TestServer } from '../test/server.ts'
 import { noteChildrenQuery, storeNote, useNoteTree } from './useNoteTree.ts'
-import { cleanTitle, useNoteTitle } from './useNoteTitle.ts'
+import { cleanTitle } from './noteTitle.ts'
+import { useNoteTitle } from './useNoteTitle.ts'
 
 const APPS = '3f2a0000-0000-4000-8000-000000000001'
 const PLAN = '3f2a0000-0000-4000-8000-000000000002'
 const HOME = '3f2a0000-0000-4000-8000-000000000003'
 const POLL_MS = 5000
 
+/** Whether any note on screen was said to be gone, however shortly. */
+let everGone = false
+
 /** What a panel showing a note does with it, without the looks. */
 function NotePanel({ noteKey }: { noteKey: string }) {
   const text = useNoteDocument('note', noteKey)
   const title = useNoteTitle(noteKey)
+  useEffect(() => {
+    if (text.gone) everGone = true
+  }, [text.gone])
   return (
     <section aria-label="Note">
       <textarea
@@ -113,6 +120,7 @@ describe('notes in the web app', () => {
     await api.createNote({ key: APPS, title: 'Apps', parentKey: ROOT_NOTE })
     await api.createNote({ key: PLAN, title: 'Plan', parentKey: APPS })
     sent = []
+    everGone = false
   })
 
   afterEach(async () => {
@@ -399,13 +407,56 @@ describe('notes in the web app', () => {
 
     it('comes back when its title is still to be saved', async () => {
       await open('Ship it')
-      await type('Title', 'Plan B')
-
+      await nextPoll()
       await api.deleteNotes(PLAN, 1)
+      // The poll that brings the news comes before the title is saved.
+      await later(POLL_MS - 300)
+      await type('Title', 'Plan B')
+      await later(400)
+      await waitFor(() => {
+        expect(requests(new RegExp(`^GET /api/notes/note/${PLAN}$`)).length).toBeGreaterThan(1)
+      })
+      expect(status('title')).toBe('dirty')
       await later(700)
 
       await settled()
+      expect(everGone).toBe(false)
       expect(await stored()).toEqual({ title: 'Plan B', content: 'Ship it', parentKey: APPS })
+    })
+
+    it('is not gone while its title is being saved, nor while that fails', async () => {
+      await open('Ship it')
+      const patch = holdRequests(server, /^PATCH /)
+      await type('Title', 'Plan B')
+      await later(700)
+      expect(status('title')).toBe('saving')
+
+      await api.deleteNotes(PLAN, 1)
+      await nextPoll()
+      expect(await field('Text')).toHaveValue('Ship it')
+      expect(everGone).toBe(false)
+
+      await patch.fail()
+      expect(status('title')).toBe('offline')
+      expect(everGone).toBe(false)
+      await later(1000)
+
+      await settled()
+      expect(everGone).toBe(false)
+      expect(await stored()).toEqual({ title: 'Plan B', content: 'Ship it', parentKey: APPS })
+    })
+
+    it('is gone once a title typed back to what it was leaves nothing to save', async () => {
+      await open('Ship it')
+      await nextPoll()
+      await api.deleteNotes(PLAN, 1)
+      await later(POLL_MS - 300)
+      await type('Title', 'Plan B')
+      await type('Title', 'Plan')
+      await later(1000)
+
+      expect(await screen.findByText('Gone')).toBeInTheDocument()
+      expect(saves()).toEqual([])
     })
 
     it.each([
@@ -478,6 +529,21 @@ describe('notes in the web app', () => {
       expect(saves()).toMatchObject([
         { request: `PATCH /api/notes/note/${PLAN}`, body: { title: 'Plan B' } },
       ])
+    })
+
+    it('is not saved while the user goes on typing', async () => {
+      await open()
+
+      await type('Title', 'Plan')
+      await type('Title', 'Plan B')
+      await later(400)
+      await type('Title', 'Plan B, longer')
+      await later(400)
+      expect(saves()).toEqual([])
+      await later(300)
+
+      await settled()
+      expect(saves()).toMatchObject([{ body: { title: 'Plan B, longer' } }])
     })
 
     it('is sent again after the connection was lost', async () => {
@@ -587,6 +653,9 @@ describe('notes in the web app', () => {
       await type('Title', 'Plan B')
       await later(700)
       await type('Title', 'Plan B, longer')
+      await later(700)
+      // One at a time: two could arrive in the wrong order.
+      expect(patch.count()).toBe(1)
       await patch.release()
 
       await settled()
@@ -615,6 +684,109 @@ describe('notes in the web app', () => {
       await api.updateNote(PLAN, { title: 'From elsewhere' })
       await nextPoll()
       await patch.release()
+
+      await settled()
+      expect(await field('Title')).toHaveValue('Plan')
+      expect((await stored())?.title).toBe('Plan')
+    })
+
+    it('left unsaved is shown and saved by the next showing, and never sent after a newer one', async () => {
+      const view = await open()
+      server.setOffline(true)
+      await type('Title', 'Old')
+      await later(700)
+      view.show(null)
+      await later(1000)
+
+      view.show(<NotePanel noteKey={PLAN} />)
+      expect(await field('Title')).toHaveValue('Old')
+      expect(status('title')).toBe('offline')
+
+      server.setOffline(false)
+      sent = []
+      await type('Title', 'Newer')
+      await later(700)
+      await settled()
+      await later(60_000)
+
+      expect(requests(/^PATCH /).map(({ body }) => body)).toEqual([{ title: 'Newer' }])
+      expect(await field('Title')).toHaveValue('Newer')
+      expect((await stored())?.title).toBe('Newer')
+    })
+
+    it('left unsaved is still warned about before the tab is closed', async () => {
+      const view = await open()
+      server.setOffline(true)
+      await type('Title', 'Plan B')
+      await later(700)
+      view.show(null)
+      const close = () => {
+        const event = new Event('beforeunload', { cancelable: true })
+        window.dispatchEvent(event)
+        return event.defaultPrevented
+      }
+      expect(close()).toBe(true)
+      await later(0)
+
+      server.setOffline(false)
+      act(() => {
+        window.dispatchEvent(new Event('online'))
+      })
+      await waitFor(async () => {
+        expect((await stored())?.title).toBe('Plan B')
+      })
+      await later(0)
+      expect(close()).toBe(false)
+    })
+
+    it('typed in one of two showings shows in the other, and is sent once', async () => {
+      const first = <NotePanel key="first" noteKey={PLAN} />
+      const second = <NotePanel key="second" noteKey={PLAN} />
+      const view = show([first, second])
+      const fields = () =>
+        screen
+          .getAllByRole<HTMLTextAreaElement>('textbox', { name: 'Title' })
+          .map(({ value }) => value)
+      await screen.findAllByRole('textbox', { name: 'Title' })
+      await waitFor(() => {
+        expect(fields()).toEqual(['Plan', 'Plan'])
+      })
+      const typeIn = (index: number, value: string) => {
+        const field = screen.getAllByRole('textbox', { name: 'Title' })[index]
+        fireEvent.change(field as HTMLElement, { target: { value } })
+      }
+
+      typeIn(0, 'From the first')
+      expect(fields()).toEqual(['From the first', 'From the first'])
+      typeIn(1, 'From the second')
+      expect(fields()).toEqual(['From the second', 'From the second'])
+      await later(700)
+      // One goes; what is typed in the other goes on.
+      typeIn(1, 'From the second, longer')
+      view.show([second])
+      await later(60_000)
+
+      expect(fields()).toEqual(['From the second, longer'])
+      expect(requests(/^PATCH /).map(({ body }) => body)).toEqual([
+        { title: 'From the second' },
+        { title: 'From the second, longer' },
+      ])
+      expect((await stored())?.title).toBe('From the second, longer')
+    })
+
+    it('typed back after an answer was lost is sent, as the other one may have arrived', async () => {
+      await open()
+      const patch = holdRequests(server, /^PATCH /, 'answer')
+      await type('Title', 'Plan B')
+      await later(700)
+      await waitFor(() => {
+        expect(patch.count()).toBe(1)
+      })
+      expect((await stored())?.title).toBe('Plan B')
+      await patch.fail()
+
+      await type('Title', 'Plan')
+      await nextPoll()
 
       await settled()
       expect(await field('Title')).toHaveValue('Plan')
@@ -808,6 +980,67 @@ describe('notes in the web app', () => {
       })
       await later(0)
       expect(lines('Tree')).toContain('Notes / Apps / Plan B / Home')
+      await reading.release()
+    })
+
+    it('show a title saved while they are read for the first time', async () => {
+      const reading = holdRequests(server, /(tree|children)$/, 'answer')
+      show(everything)
+      await settled()
+      await waitFor(() => {
+        expect(reading.count()).toBe(2)
+      })
+      await type('Title', 'Plan B')
+      await later(700)
+      await settled()
+
+      await reading.release()
+
+      await waitFor(() => {
+        expect(lines('Tree')).toEqual(['Notes', 'Notes / Apps', 'Notes / Apps / Plan B'])
+        expect(lines('Inside')).toEqual(['Plan B: '])
+      })
+      expect(requests(/changes\?/)).toEqual([])
+    })
+
+    it('show what another device changes while they are read for the first time', async () => {
+      const reading = holdRequests(server, /(tree|children)$/, 'answer')
+      show(everything)
+      await settled()
+      await waitFor(() => {
+        expect(reading.count()).toBe(2)
+      })
+      await api.createNote({ key: HOME, title: 'Home', parentKey: APPS })
+      await nextPoll()
+
+      await reading.release()
+
+      await waitFor(() => {
+        expect(lines('Tree')).toContain('Notes / Apps / Home')
+        expect(lines('Inside')).toEqual(['Plan: ', 'Home: '])
+      })
+    })
+
+    it('show a note just renamed at once also while they are being read again', async () => {
+      show(everything)
+      await settled()
+      await waitFor(() => {
+        expect(lines('Tree')).toHaveLength(3)
+      })
+      const reading = holdRequests(server, /tree$/)
+      await api.createNote({ key: HOME, title: 'Home', parentKey: APPS })
+      await nextPoll()
+      await waitFor(() => {
+        expect(reading.count()).toBe(1)
+      })
+
+      await type('Title', 'Plan B')
+      await later(700)
+
+      await settled()
+      await waitFor(() => {
+        expect(lines('Tree')).toContain('Notes / Apps / Plan B')
+      })
       await reading.release()
     })
 

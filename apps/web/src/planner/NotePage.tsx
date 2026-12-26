@@ -24,7 +24,8 @@ import {
   type PageSelection,
 } from '../editor/pagePositions.ts'
 import { useUnresolvedPages } from '../editor/unresolved.ts'
-import { useNoteDocument, type SaveStatus } from '../editor/useNoteDocument.ts'
+import type { SaveStatus } from '../editor/autosave.ts'
+import { useNoteDocument } from '../editor/useNoteDocument.ts'
 
 /**
  * The key of the note shown for `view`. A week page is keyed by the week's first day, but pages
