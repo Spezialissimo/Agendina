@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Typing a link, nothing matches, dark</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400&display=swap">
+<style>
+body{margin:0;color-scheme:dark}
+.a{--desk:#151716;--page:#1f2221;--ink:#e9ebe9;--soft:#9ea5a1;--rule:#343937;--chip:#2a2e2c;--green:#86c3a2;--tint:#20342a;--danger:#e08a7a;--edge:#5d6562;--scrim:rgba(0,0,0,.6);font-family:Inter,system-ui,sans-serif;font-size:14px;color:var(--ink);background:var(--desk)}
+.a a{color:var(--ink)}.a a:hover{color:var(--green)}
+.a button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
+.a :focus-visible{outline:2px solid var(--green);outline-offset:2px}
+.a .ib{width:36px;height:36px;border-radius:8px;display:grid;place-items:center;color:var(--soft)}
+.a .ib:hover,.a .d:hover{background:var(--chip)}
+.a .d{height:36px;padding:0 11px;border-radius:8px;display:flex;align-items:center;gap:6px;color:var(--soft)}
+.a .d b{font-weight:600;color:var(--ink)}
+.a .pg{background:var(--page);border:1px solid var(--rule);border-radius:8px;box-sizing:border-box}
+.a .w{font-family:'Source Serif 4',Georgia,serif;font-size:17px;line-height:27px}
+.a .w h3{font-size:20px;line-height:28px;font-weight:600;margin:22px 0 4px}
+.a .w p{margin:0 0 12px;text-wrap:pretty}
+.a .ti{font-family:'Source Serif 4',Georgia,serif;font-weight:600;font-size:28px;line-height:36px;margin:0}
+.a .t{display:flex;gap:10px;align-items:flex-start}
+.a .x{color:var(--soft);text-decoration:line-through}
+.a .c{appearance:none;flex:none;width:16px;height:16px;margin:6px 0 0;border:1.5px solid var(--soft);border-radius:4px;display:grid;place-items:center}
+.a .c:checked{background:var(--ink);border-color:var(--ink)}
+.a .c:checked::after{content:"";width:4px;height:8px;margin-top:-2px;border:solid var(--page);border-width:0 2px 2px 0;transform:rotate(45deg)}
+.a .tb{border-collapse:separate;border-spacing:0;overflow:clip;border:1px solid var(--rule);border-radius:6px;margin-top:6px}
+.a .tb th,.a .tb td{padding:3px 12px;text-align:center;border-bottom:1px solid var(--rule);font-weight:400}
+.a .tb th:first-child{text-align:left}.a .tb thead th{font-weight:600}
+.a .tb tbody tr:last-child>*{border-bottom:0}.a .tb .c{margin:0 auto}
+.a a{text-decoration:none}
+.a .n{height:44px;padding:0 14px;border-radius:8px;font-weight:500;display:flex;align-items:center;width:100%;box-sizing:border-box}.a .n:hover{background:var(--chip)}.a .n.on{box-shadow:inset 0 0 0 1px var(--rule);background:var(--page);font-weight:600;color:var(--ink)}
+.a .row{display:flex;align-items:center;justify-content:space-between;gap:32px;padding:20px 0;border-bottom:1px solid var(--rule)}
+.a .bt.g{background:var(--green);border-color:var(--green);color:var(--page)}.a .bt.r{background:var(--danger);border-color:var(--danger);color:var(--page)}
+.a .bt.g:hover,.a .bt.r:hover,.a .bt.p:hover{opacity:.88}
+.a .rd{appearance:none;flex:none;width:18px;height:18px;margin:2px 0 0;border:1.5px solid var(--soft);border-radius:9px}.a .rd:checked{border:5.5px solid var(--green)}
+.a .pop{background:var(--page);border:1px solid var(--rule);border-radius:12px;box-shadow:0 16px 44px rgba(0,0,0,.2);box-sizing:border-box}
+.a .ds{color:var(--soft);line-height:21px;margin:4px 0 0}
+.a .m{display:flex;gap:5px;background:var(--desk);padding:12px;box-sizing:border-box}
+.a .m span{background:var(--page);border-radius:4px;display:grid;place-items:center;color:var(--soft);min-height:0;min-width:0}
+.a .m .dr{background:var(--chip);padding:5px;border-radius:5px;margin:-3px 4px -3px -3px}
+.a .bt{height:36px;padding:0 14px;border-radius:8px;border:1px solid var(--edge);background:var(--page);font-weight:500;display:inline-flex;align-items:center;gap:8px;white-space:nowrap}
+.a .bt.p{background:var(--ink);color:var(--page);border-color:var(--ink)}
+.a .q{height:36px;padding:0 10px;border-radius:8px;font-weight:500;display:inline-flex;align-items:center;gap:7px;white-space:nowrap}
+.a .bt:not(.p):hover,.a .q:hover{background:var(--chip)}
+.a .s{appearance:none;font:500 14px Inter,sans-serif;color:var(--ink);height:36px;padding:0 34px 0 12px;border:1px solid var(--edge);border-radius:8px;background:var(--page)}
+.a .add{position:absolute;width:32px;height:32px;border-radius:16px;background:var(--green);color:var(--page);display:grid;place-items:center;z-index:2}
+.a .ad{border:1px dashed var(--soft);border-radius:8px;color:var(--soft);font-size:13px;display:flex;align-items:center;justify-content:center;gap:6px;width:100%;height:100%}
+.a a.l{color:var(--ink);text-decoration:underline;text-decoration-thickness:1px;text-decoration-color:var(--soft);text-underline-offset:4px}.a a.l:hover,.a a.l.h{color:var(--ink);text-decoration-thickness:2px;text-decoration-color:var(--ink)}
+.a a.l.gone{color:var(--soft);text-decoration-style:dotted;text-decoration-thickness:2px}
+.a .w ul{margin:0 0 12px;padding:0 0 0 22px}.a .w li{padding-left:2px}
+.a .cr{display:flex;align-items:center;gap:2px;min-width:0;color:var(--soft);font-size:14px}.a .cr a,.a .cr button{height:32px;padding:0 6px;border-radius:6px;display:flex;align-items:center;color:var(--soft);white-space:nowrap;min-width:0}.a .cr a:hover,.a .cr button:hover{background:var(--chip);color:var(--ink)}
+.a .cd{display:flex;flex-direction:column;height:176px;box-sizing:border-box;border:1px solid var(--edge);border-radius:8px;background:var(--page);padding:14px 16px 12px;text-align:left;min-width:0;color:var(--ink)}
+.a .cd:hover,.a .cd.h{border-color:var(--ink);color:var(--ink)}
+.a .cd.many{box-shadow:4px 4px 0 -1px var(--page),4px 4px 0 0 var(--edge)}
+.a .cd b{font:600 17px/23px 'Source Serif 4',Georgia,serif;display:block;flex:none}
+.a .cd .pv{flex:1;min-height:0;overflow:hidden;font:400 14px/20px 'Source Serif 4',Georgia,serif;color:var(--soft);margin-top:4px;display:block}
+.a .cd .pv.f{-webkit-mask-image:linear-gradient(#000 60%,transparent);mask-image:linear-gradient(#000 60%,transparent)}
+.a .cd .pv i{display:block;font-style:normal}.a .cd .pv i.u{padding-left:14px;text-indent:-11px}.a .cd .pv i.u::before{content:"• "}.a .cd .pv i.hd{font-weight:600;margin-top:4px}
+.a .cd .ct{flex:none;font-size:13px;line-height:18px;color:var(--soft);padding-top:6px}
+.a .lh{margin:0;font:600 14px/20px Inter,sans-serif}
+.a .lf{display:block;margin:0 -10px;padding:7px 10px;border-radius:6px;color:var(--ink)}.a .lf:hover{background:var(--desk);color:var(--ink)}
+.a .op{display:flex;align-items:center;gap:12px;min-height:40px;padding:0 12px;border-radius:8px;width:100%;box-sizing:border-box;text-align:left}.a .op:hover,.a .op.h{background:var(--chip)}
+.a .sf{font-family:'Source Serif 4',Georgia,serif;font-size:16px;line-height:22px}
+.a .tin{border:0;background:none;padding:0;color:var(--ink);width:100%;outline:none}.a .tin::placeholder{color:var(--soft);opacity:1}
+</style>
+</head>
+<body>
+<div class="a" style="position: relative; width: 1440px; height: 900px; box-sizing: border-box; display: flex; flex-direction: column; overflow: hidden">
+<header style="height: 56px; flex: none; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; padding: 0 16px">
+<div style="font-weight: 600; font-size: 16px">Agendina</div>
+<nav aria-label="Days" style="display: flex; align-items: center; gap: 2px">
+<button class="ib" aria-label="Previous week"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M10 3 5 8l5 5"></path></svg></button>
+<div style="font-weight: 600; padding: 0 14px 0 6px">Week 52</div>
+<button class="d">Mon <b>21</b></button>
+<button class="d">Tue <b>22</b></button>
+<button class="d">Wed <b>23</b></button>
+<button class="d">Thu <b>24</b></button>
+<button class="d">Fri <b>25</b></button>
+<button class="d" aria-current="date" style="background: var(--page); color: var(--ink); box-shadow: inset 0 0 0 1px var(--rule)"><span aria-label="Today" style="width: 6px; height: 6px; border-radius: 3px; background: var(--green)"></span>Sat <b>26</b></button>
+<button class="d">Sun <b>27</b></button>
+<button class="ib" aria-label="Next week"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="m6 3 5 5-5 5"></path></svg></button>
+</nav>
+<div style="display: flex; justify-content: flex-end; align-items: center; gap: 4px">
+<button class="d" style="color: var(--ink); font-weight: 500">Today</button>
+<a class="ib" href="month-calendar.html" aria-label="Choose a day"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="2.5" y="3.5" width="13" height="12" rx="2"></rect><path d="M2.5 7.5h13M6 1.5v4M12 1.5v4"></path></svg></a>
+<a class="ib" href="settings-layout.html" aria-label="Settings"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M2 5.5h7M13 5.5h3M2 12.5h3M9 12.5h7"></path><circle cx="11" cy="5.5" r="2"></circle><circle cx="7" cy="12.5" r="2"></circle></svg></a>
+</div>
+</header>
+<main style="flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 45fr) minmax(0, 55fr); grid-template-rows: minmax(0, 1fr); gap: 12px; padding: 0 16px 16px"><section class="pg" style="min-width: 0; min-height: 0; overflow: hidden; padding: 26px 32px"><div style="display: flex; align-items: baseline; gap: 12px"><h2 class="ti">Week 52</h2><span style="color: var(--soft); white-space: nowrap">Dec 21 – 27, 2026</span></div><div class="w"><h3>Objectives</h3><label class="t"><input class="c" type="checkbox" checked><span class="x">Finish the redesign</span></label><label class="t"><input class="c" type="checkbox"><span>Pick one idea from <a class="l" href="notes-in-place-of-week.html">Agendina</a></span></label><label class="t"><input class="c" type="checkbox"><span>Book the train to Verona</span></label><h3>Notes</h3><p>A short week. Keep Thursday free.</p></div></section><div style="position: relative; min-width: 0; display: grid"><section class="pg" style="min-width: 0; min-height: 0; overflow: hidden; border-color: var(--soft); padding: 26px 32px"><div style="display: flex; align-items: baseline; gap: 12px"><h2 class="ti">Saturday</h2><span style="color: var(--soft); white-space: nowrap">Dec 26, 2026</span><span style="margin-left: auto; font-size: 13px; color: var(--soft)">Saved</span><button aria-label="Text size" style="font-size: 15px; font-weight: 500; padding: 4px 6px; margin-right: -6px">Aa</button></div><div class="w"><h3>Today</h3><label class="t"><input class="c" type="checkbox"><span>Measure the kitchen again, see <button class="l" style="text-decoration: underline; text-decoration-thickness: 1px; text-decoration-color: var(--soft); text-underline-offset: 4px">Home</button></span></label><label class="t"><input class="c" type="checkbox"><span>Groceries</span></label><h3>Journal</h3><p>Slow morning, long walk.</p><p>Try the <span style="color: var(--soft)">[[</span>packing list<span aria-hidden="true" style="display: inline-block; width: 2px; height: 20px; margin: 0 -1px; vertical-align: text-bottom; background: var(--ink)"></span></p></div></section><ul class="pop" role="listbox" aria-label="Link to" style="list-style: none; margin: 0; padding: 6px; position: absolute; left: 32px; top: 312px; width: 440px"><li role="option" aria-selected="true" class="op h"><span style="color: var(--soft); display: grid; flex: none"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3v10M3 8h10"></path></svg></span><span class="sf" style="flex: none">Create “packing list”</span><span style="margin-left: auto; font-size: 13px; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0">in Notes</span></li><li role="option" aria-selected="false" class="op"><span style="color: var(--soft); display: grid; flex: none"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3v10M3 8h10"></path></svg></span><span class="sf" style="flex: none">Create “packing list”…</span><span style="margin-left: auto; font-size: 13px; color: var(--soft); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0">Choose where</span></li></ul></div></main></div>
+</body>
+</html>

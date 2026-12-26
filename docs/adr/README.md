@@ -19,3 +19,5 @@ One file per decision: context, decision, consequences. Superseded ADRs stay, ma
 | 0013 | [Crisp monochrome theme, bundled fonts, focus mode](0013-theme-and-fonts.md) | Accepted; focus mode superseded |
 | 0014 | [Live updates by polling the changes feed](0014-live-updates.md)             | Accepted                        |
 | 0015 | [Installable app: vite-plugin-pwa, app files only](0015-pwa.md)              | Accepted                        |
+| 0016 | [Notes in a tree, stored with the pages](0016-notes-and-tree.md)             | Accepted                        |
+| 0017 | [Links are markdown, and the client lists them](0017-links.md)               | Accepted                        |
