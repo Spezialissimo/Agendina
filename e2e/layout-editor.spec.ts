@@ -185,6 +185,31 @@ test.describe('in a narrow window', () => {
   })
 })
 
+test('opened by keyboard, the editor’s focus ring is inside the window', async ({
+  page,
+  browserName,
+}, testInfo) => {
+  await edit(page, DRAWER, `ring-${String(testInfo.retry)}-${String(testInfo.repeatEachIndex)}`)
+  await page.getByRole('button', { name: 'Cancel' }).click()
+  await page.getByRole('button', { name: 'Edit Mine', exact: true }).focus()
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('region', { name: 'Layout', exact: true })).toBeFocused()
+
+  const ring = await page.evaluate<{ style: string; outside: number }>(`(() => {
+    const editor = document.querySelector('.layout-editor')
+    const { outlineStyle, outlineWidth, outlineOffset } = getComputedStyle(editor)
+    const reach = parseFloat(outlineWidth) + parseFloat(outlineOffset)
+    const box = editor.getBoundingClientRect()
+    return {
+      style: outlineStyle,
+      outside: Math.max(reach - box.left, reach - box.top, box.right + reach - innerWidth),
+    }
+  })()`)
+  // Firefox draws no ring for focus the app puts somewhere itself, here as on its headings.
+  expect(ring.style).toBe(browserName === 'firefox' ? 'none' : 'solid')
+  if (ring.style === 'solid') expect(ring.outside).toBeLessThanOrEqual(0)
+})
+
 // A service worker's requests go past `page.route`.
 test.use({ serviceWorkers: 'block' })
 

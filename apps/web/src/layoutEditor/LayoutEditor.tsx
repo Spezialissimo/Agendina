@@ -351,10 +351,20 @@ export function LayoutEditor(props: Props) {
       </PlannerContext>
       {guard.asking && (
         <ConfirmDialog
-          title="Leave without saving?"
-          text="Your changes to the layout will be lost."
-          confirm="Leave without saving"
-          cancel="Keep editing"
+          // While a save is under way it may still arrive: nothing is promised to be lost.
+          {...(saving
+            ? {
+                title: 'Leave while saving?',
+                text: 'The layout is still being saved. If you leave now and saving fails, your changes will be lost.',
+                confirm: 'Leave anyway',
+                cancel: 'Stay',
+              }
+            : {
+                title: 'Leave without saving?',
+                text: 'Your changes to the layout will be lost.',
+                confirm: 'Leave without saving',
+                cancel: 'Keep editing',
+              })}
           onConfirm={guard.goAhead}
           onCancel={guard.stay}
         />

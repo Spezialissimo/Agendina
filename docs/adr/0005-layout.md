@@ -265,3 +265,5 @@ editor refinement above says about placeholders and about controls on every page
 - Settings are sent one request at a time (`planner/useSettings.ts`), so that an older one never
   arrives last; a change made meanwhile is sent after.
 - The code is in `apps/web/src/layoutEditor/`.
+- A settings request without an answer is given up after 10 seconds (`api/client.ts`) and counts
+  as failed, so that it does not hold up later changes or Sign out.

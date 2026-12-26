@@ -36,6 +36,11 @@ export function useSettings() {
     return run
   }, [])
 
+  // The turn asked for and not yet taken: it will send the newest, so one is enough. Without it
+  // the retries of a server that does not answer would pile up.
+  const nextFlush = useRef<Promise<void>>(undefined)
+  const savesAsked = useRef(0)
+
   /** Sends one version of the settings. A change made meanwhile stays unsaved, for its turn. */
   const send = useCallback(
     async (settings: UserSettings, { keepalive = false } = {}): Promise<boolean> => {
@@ -70,10 +75,18 @@ export function useSettings() {
         await sent
         return
       }
-      await inTurn(async () => {
+      if (nextFlush.current !== undefined) return nextFlush.current
+      const asked = savesAsked.current
+      const run: Promise<void> = inTurn(async () => {
+        if (nextFlush.current === run) nextFlush.current = undefined
+        // A `save` asked for meanwhile has what was waiting then, and what was changed after it
+        // must not be sent before it.
+        if (savesAsked.current !== asked) return
         // Read at its turn: the newest, or nothing when that has been saved meanwhile.
         if (latest.current !== undefined) await send(latest.current)
       })
+      nextFlush.current = run
+      return run
     },
     [send, inTurn],
   )
@@ -119,6 +132,8 @@ export function useSettings() {
       // Part of `next`, which was made from what is on show: replaced by it.
       const before = latest.current
       clearTimeout(timer.current)
+      savesAsked.current += 1
+      nextFlush.current = undefined
       return inTurn(async () => {
         try {
           const saved = await api.saveSettings(next)

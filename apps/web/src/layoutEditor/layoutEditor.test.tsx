@@ -1405,17 +1405,17 @@ describe('layout editor', () => {
 
       await act(() => router.navigate(-1))
 
-      expect(screen.getByRole('alertdialog', { name: 'Leave without saving?' })).toBeInTheDocument()
+      expect(screen.getByRole('alertdialog', { name: 'Leave while saving?' })).toBeInTheDocument()
       await saves.release()
     })
 
-    it('leaves for Settings once the save arrives, after "Keep editing"', async () => {
+    it('leaves for Settings once the save arrives, after "Stay"', async () => {
       const saves = holdSaves(server)
       const { user, router } = await editLayout()
       await remove(user, 'Selected week')
       await user.click(screen.getByRole('button', { name: 'Save layout' }))
       await act(() => router.navigate(-1))
-      await user.click(screen.getByRole('button', { name: 'Keep editing' }))
+      await user.click(screen.getByRole('button', { name: 'Stay' }))
 
       await saves.release()
 
@@ -1430,7 +1430,7 @@ describe('layout editor', () => {
       await remove(user, 'Selected week')
       await user.click(screen.getByRole('button', { name: 'Save layout' }))
       await act(() => router.navigate(-1))
-      await user.click(screen.getByRole('button', { name: 'Leave without saving' }))
+      await user.click(screen.getByRole('button', { name: 'Leave anyway' }))
 
       await user.click(await screen.findByRole('link', { name: 'General' }))
       await user.selectOptions(screen.getByRole('combobox', { name: 'Week starts on' }), 'Sunday')
@@ -1511,6 +1511,109 @@ describe('layout editor', () => {
       const drawer = within(screen.getByRole('group', { name: 'Left drawer' }))
       await user.click(drawer.getByRole('button', { name: 'Remove drawer' }))
       expect(said()).toBe('Left drawer removed')
+    })
+  })
+
+  describe('a save that is never answered', () => {
+    beforeEach(() => {
+      vi.useFakeTimers({ shouldAdvanceTime: true })
+    })
+    afterEach(() => {
+      vi.useRealTimers()
+    })
+
+    it('says after ten seconds that it could not save, with everything still there', async () => {
+      holdSaves(server)
+      const { user } = await editLayout()
+      await remove(user, 'Selected week')
+      await user.click(screen.getByRole('button', { name: 'Save layout' }))
+
+      await act(() => vi.advanceTimersByTimeAsync(11_000))
+
+      expect(screen.getByRole('alert')).toHaveTextContent('could not be saved')
+      expect(panelNames()).toEqual(['Selected day panel'])
+      expect(screen.getByRole('button', { name: 'Save layout' })).toHaveAttribute(
+        'aria-disabled',
+        'false',
+      )
+    })
+
+    it('does not send a later change before a save asked for earlier', async () => {
+      const saves = holdSaves(server)
+      const view = renderApp(server, '/day/2026-10-26/settings/general')
+      const { user, router } = view
+      const firstDay = () => screen.getByRole('combobox', { name: 'Week starts on' })
+      const sent = (count: number) =>
+        waitFor(() => {
+          expect(saves.sent).toHaveLength(count)
+        })
+      await screen.findByRole('combobox', { name: 'Week starts on' })
+      // One change under way, and one waiting for its turn.
+      await user.selectOptions(firstDay(), 'Sunday')
+      await sent(1)
+      await user.selectOptions(firstDay(), 'Saturday')
+      await act(() => vi.advanceTimersByTimeAsync(600))
+      await user.click(screen.getByRole('link', { name: 'Layout' }))
+      await user.click(editActiveLayout())
+      await user.click(screen.getByRole('button', { name: 'Save layout' }))
+      await act(() => router.navigate(-1))
+      await user.click(screen.getByRole('button', { name: 'Leave anyway' }))
+      await user.click(await screen.findByRole('link', { name: 'General' }))
+      await user.selectOptions(firstDay(), 'Friday')
+      await act(() => vi.advanceTimersByTimeAsync(600))
+
+      for (let i = 0; i < 4; i++) await saves.release()
+
+      await waitFor(async () => {
+        expect((await api.settings()).weekRule.firstDay).toBe(5)
+      })
+      expect(firstDay()).toHaveDisplayValue('Friday')
+    })
+  })
+
+  describe('leaving while saving', () => {
+    it('does not promise that the changes will be lost', async () => {
+      const saves = holdSaves(server)
+      const { user, router } = await editLayout()
+      await remove(user, 'Selected week')
+      await user.click(screen.getByRole('button', { name: 'Save layout' }))
+
+      await act(() => router.navigate(-1))
+
+      const dialog = screen.getByRole('alertdialog', { name: 'Leave while saving?' })
+      expect(dialog).toHaveAccessibleDescription(
+        'The layout is still being saved. If you leave now and saving fails, your changes will be lost.',
+      )
+      expect(within(dialog).getByRole('button', { name: 'Leave anyway' })).toBeInTheDocument()
+      await user.click(within(dialog).getByRole('button', { name: 'Stay' }))
+      expect(editor()).toBeInTheDocument()
+      await saves.release()
+    })
+  })
+
+  describe('a drag of a page that did not have the focus', () => {
+    it.each([
+      // Where a browser puts the focus on a press, after the handlers of the press.
+      ['on the page’s button, as Chromium does', () => frame('Selected week')],
+      [
+        'on the editor around it, as WebKit does',
+        () => screen.getByRole('region', { name: 'Layout' }),
+      ],
+    ])('ends with the focus on that page, a press having put it %s', async (_where, pressed) => {
+      placePages({
+        'Selected week panel': { left: 0, width: 440 },
+        'Selected day panel': { left: 460, width: 540 },
+      })
+      await editLayout()
+      screen.getByRole('textbox', { name: 'Layout' }).focus()
+
+      fireEvent.pointerDown(frame('Selected week'), at(50, 50))
+      pressed().focus()
+      fireEvent.pointerMove(window, at(60, 60))
+      fireEvent.pointerMove(window, at(700, 580))
+      drop(700, 580)
+
+      expect(frame('Selected week')).toHaveFocus()
     })
   })
 

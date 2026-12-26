@@ -1308,6 +1308,11 @@ button.week-grid-row[aria-current] {
 }
 
 /* An edge without a drawer keeps a strip, to add one. */
+/* The editor fills the window: its ring goes inside, or it would not be seen. */
+.layout-editor:focus-visible {
+  outline-offset: -4px;
+}
+
 .visually-hidden {
   position: absolute;
   overflow: hidden;

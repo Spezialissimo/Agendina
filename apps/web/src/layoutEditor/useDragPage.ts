@@ -104,7 +104,13 @@ export function useDragPage(
     glideFrom(dropped.panelId, cardRect(dropped))
     carried.current = undefined
     setDrag(undefined)
-    if (focused !== undefined) onEnd(dropped.panelId, focused)
+    // A press moves the focus only after it was seen here: to the page's button (Chromium), which
+    // goes while the page is carried and leaves the focus nowhere, or to the editor around the
+    // pages (WebKit).
+    const left = document.activeElement
+    if (focused !== undefined || left === null || left.contains(pages.current)) {
+      onEnd(dropped.panelId, focused ?? 'frame')
+    }
     justDropped.current = true
     setTimeout(() => {
       justDropped.current = false
