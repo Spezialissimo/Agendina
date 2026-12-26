@@ -1,5 +1,5 @@
 import { formatBinding, type KeymapEntry } from '@agendina/core'
-import { useId, useState, type KeyboardEvent } from 'react'
+import { useId, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
 import { usePlatform, useScreen } from '../app/AppProviders.tsx'
 import { COMMANDS, type CommandId } from './registry.ts'
 
@@ -20,6 +20,9 @@ export function CommandPalette({ keymap, isAvailable = () => true, onRun, onClos
   const [active, setActive] = useState(0)
   // Whether a command is being chosen by key: a phone shows which one only then.
   const [arrowed, setArrowed] = useState(false)
+  // Where the pointer was last seen. Safari says it moved when the list scrolls under it.
+  const pointer = useRef<string>(undefined)
+  const positionOf = (event: PointerEvent) => `${String(event.clientX)},${String(event.clientY)}`
   const matches = COMMANDS.filter(
     (c) =>
       c.id !== 'palette.open' &&
@@ -73,6 +76,8 @@ export function CommandPalette({ keymap, isAvailable = () => true, onRun, onClos
         role="dialog"
         aria-modal="true"
         aria-label="Commands"
+        // Takes the focus of a click on what cannot, which would otherwise leave the palette.
+        tabIndex={-1}
         data-choosing={arrowed || query !== '' || undefined}
         onKeyDown={onDialogKeyDown}
         onPointerDown={(event) => {
@@ -116,9 +121,15 @@ export function CommandPalette({ keymap, isAvailable = () => true, onRun, onClos
                 id={`${listId}-${String(index)}`}
                 role="option"
                 aria-selected={index === selected}
-                // Not `enter`: scrolled by the arrows under a resting pointer, it would take
-                // the selection back.
-                onPointerMove={() => {
+                // Only a pointer that has moved: the arrows scroll the list under a resting one,
+                // which must not take the selection back.
+                onPointerEnter={(event) => {
+                  pointer.current ??= positionOf(event)
+                }}
+                onPointerMove={(event) => {
+                  const position = positionOf(event)
+                  if (pointer.current === position) return
+                  pointer.current = position
                   setActive(index)
                 }}
                 onClick={() => {

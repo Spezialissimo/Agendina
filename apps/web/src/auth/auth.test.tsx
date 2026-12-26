@@ -1,4 +1,4 @@
-import { act, screen } from '@testing-library/react'
+import { act, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { renderApp } from '../test/render.tsx'
 import { PASSWORD, startTestServer, type TestServer } from '../test/server.ts'
@@ -126,11 +126,33 @@ describe('signing in', () => {
       await user.click(screen.getByRole('button', { name: 'Sign in' }))
 
       expect(await screen.findByRole('alert')).toHaveTextContent(
-        'Something went wrong. Please try again.',
+        'Could not sign in. Check your connection and try again.',
       )
       expect(screen.getByLabelText('Password')).toHaveValue(PASSWORD)
       expect(screen.getByLabelText('Password')).toHaveAttribute('aria-invalid', 'false')
       expect(screen.getByRole('button', { name: 'Sign in' })).toHaveFocus()
+    })
+
+    it('keeps a password typed while the answer to another was awaited', async () => {
+      const real = server.fetch
+      let answer: () => void = () => undefined
+      const answered = new Promise<void>((resolve) => {
+        answer = resolve
+      })
+      server.fetch = async (input, init) => {
+        if (input === '/api/auth/login') await answered
+        return real(input, init)
+      }
+      const { user } = renderApp(server, '/')
+      await user.type(await screen.findByLabelText('Email'), 'me@example.com')
+      await user.type(screen.getByLabelText('Password'), 'not the password{Enter}')
+      await user.clear(screen.getByLabelText('Password'))
+      await user.type(screen.getByLabelText('Password'), PASSWORD)
+
+      answer()
+
+      expect(await screen.findByRole('alert')).toHaveTextContent('Wrong email or password.')
+      expect(screen.getByLabelText('Password')).toHaveValue(PASSWORD)
     })
 
     it('offers no signup while it is closed', async () => {
@@ -281,7 +303,9 @@ describe('starting without a connection', () => {
   it('stays on "Try again" while it tries, and when there is no connection still', async () => {
     const real = server.fetch
     let hold = Promise.resolve()
+    let tries = 0
     server.fetch = async (input, init) => {
+      tries += 1
       await hold
       return real(input, init)
     }
@@ -295,13 +319,51 @@ describe('starting without a connection', () => {
     await user.click(again)
     await act(() => new Promise((resolve) => setTimeout(resolve, 50)))
 
-    expect(screen.getByRole('button', { name: 'Try again' })).toBe(again)
+    expect(screen.getByRole('button', { name: 'Trying again…' })).toBe(again)
+    expect(again).toHaveAttribute('aria-disabled', 'true')
+    expect(again).toHaveFocus()
+    await user.click(again)
+    expect(tries).toBe(2)
     await act(async () => {
       fail()
       await new Promise((resolve) => setTimeout(resolve, 50))
     })
     expect(screen.getByRole('button', { name: 'Try again' })).toBe(again)
     expect(again).toHaveFocus()
+  })
+
+  it('says nothing of it at a later sign-out', async () => {
+    const real = server.fetch
+    let hold = Promise.resolve()
+    let asked = false
+    server.fetch = async (input, init) => {
+      if (input === '/api/auth/state') {
+        asked = true
+        await hold
+      }
+      return real(input, init)
+    }
+    const { user } = renderApp(server, '/')
+    await screen.findByRole('status')
+    server.setOffline(false)
+    window.dispatchEvent(new Event('online'))
+    await user.click(await screen.findByRole('button', { name: 'Settings' }))
+    let answer: () => void = () => undefined
+    hold = new Promise((resolve) => {
+      answer = resolve
+    })
+    asked = false
+
+    await user.click(screen.getByRole('button', { name: 'Sign out' }))
+
+    // While the server is asked who is signed in.
+    await waitFor(() => {
+      expect(asked).toBe(true)
+    })
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)))
+    expect(screen.queryByText('You are offline')).not.toBeInTheDocument()
+    answer()
+    expect(await screen.findByRole('button', { name: 'Sign in' })).toBeInTheDocument()
   })
 
   it('shows no sign-in form while offline', async () => {

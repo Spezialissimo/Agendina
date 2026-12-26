@@ -101,6 +101,17 @@ describe('commands', () => {
       expect(screen.queryByRole('dialog', { name: 'Commands' })).not.toBeInTheDocument()
     })
 
+    it('still closes with Escape after a click on a line that is no command', async () => {
+      const view = await open('/day/2026-10-28')
+      await view.user.keyboard('{Meta>}k{/Meta}')
+      await view.user.keyboard('zzz')
+
+      await view.user.click(screen.getByText('No matching command'))
+      await view.user.keyboard('{Escape}')
+
+      expect(screen.queryByRole('dialog', { name: 'Commands' })).not.toBeInTheDocument()
+    })
+
     it('has no palette button on the desktop', async () => {
       await open('/day/2026-10-28')
 

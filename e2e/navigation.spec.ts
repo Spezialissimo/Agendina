@@ -69,9 +69,23 @@ test('the palette scrolls to the command the arrows reach', async ({ page }) => 
   await page.keyboard.press('ControlOrMeta+KeyK')
   const options = page.getByRole('dialog', { name: 'Commands' }).getByRole('option')
   await expect(options.first()).toBeInViewport()
+  const count = await options.count()
+  const marked = page.locator('[role="option"][aria-selected="true"]')
+  // Each command's id ends with its place in the list.
+  const selected = async () => Number((await marked.getAttribute('id'))?.split('-').pop())
+  // The pointer is left resting on the list: moved, it selects what it is on.
+  await page.mouse.move(500, 250)
+  await page.mouse.move(500, 252)
+  await expect.poll(selected).toBeGreaterThan(0)
+  const start = await selected()
 
-  await page.keyboard.press('ArrowUp')
-
-  await expect(options.last()).toHaveAttribute('aria-selected', 'true')
-  await expect(options.last()).toBeInViewport({ ratio: 0.99 })
+  // Down through every command and round again: each in turn, whatever scrolls under the pointer.
+  for (let step = 1; step <= count; step++) {
+    await page.keyboard.press('ArrowDown')
+    const reached = options.nth((start + step) % count)
+    await expect(reached).toBeInViewport({ ratio: 0.99 })
+    // Time for the engine to say the list moved under the pointer.
+    await page.waitForTimeout(50)
+    expect(await reached.getAttribute('aria-selected')).toBe('true')
+  }
 })

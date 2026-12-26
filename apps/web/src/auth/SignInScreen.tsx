@@ -16,6 +16,12 @@ const turnedDown = (error: unknown) =>
   error instanceof ApiError &&
   (error.code === 'invalid_credentials' || error.code === 'invalid_request')
 
+// fetch() rejects with a TypeError when there is no connection.
+const failureMessage = (error: unknown) =>
+  error instanceof TypeError
+    ? 'Could not sign in. Check your connection and try again.'
+    : authErrorMessage(error)
+
 export function SignInScreen({ signupOpen }: { signupOpen: boolean }) {
   const api = useApi()
   const queryClient = useQueryClient()
@@ -24,11 +30,12 @@ export function SignInScreen({ signupOpen }: { signupOpen: boolean }) {
   const [password, setPassword] = useState('')
   const passwordField = useRef<HTMLInputElement>(null)
   const login = useMutation({
-    mutationFn: () => api.login({ email, password }),
+    mutationFn: (typed: { email: string; password: string }) => api.login(typed),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: AUTH_QUERY }),
-    onError: (error) => {
+    onError: (error, sent) => {
       if (!turnedDown(error)) return
-      setPassword('')
+      // Unless another has been typed while the answer was awaited.
+      setPassword((typed) => (typed === sent.password ? '' : typed))
       passwordField.current?.focus()
     },
   })
@@ -46,7 +53,7 @@ export function SignInScreen({ signupOpen }: { signupOpen: boolean }) {
 
   const submit = (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault()
-    if (!login.isPending) login.mutate()
+    if (!login.isPending) login.mutate({ email, password })
   }
   const rejected = login.isError && turnedDown(login.error)
   const shared = rejected ? 'form-error' : undefined
@@ -75,7 +82,7 @@ export function SignInScreen({ signupOpen }: { signupOpen: boolean }) {
         />
         {login.isError && (
           <FormError id="form-error">
-            {rejected ? 'Wrong email or password. Try again.' : authErrorMessage(login.error)}
+            {rejected ? 'Wrong email or password. Try again.' : failureMessage(login.error)}
           </FormError>
         )}
         {/* Not `disabled`, which would drop the focus. */}

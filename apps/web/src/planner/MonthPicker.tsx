@@ -82,6 +82,24 @@ function MonthCalendar({
   const [month, setMonth] = useState(monthOf(focus))
   const title = useMonthTitle(month)
 
+  // A phone has it over the pages, behind a scrim: the keyboard stays in it.
+  useEffect(() => {
+    if (!phone) return
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Tab') return
+      event.preventDefault()
+      const stops = [...(ref.current?.querySelectorAll('button') ?? [])]
+      const at = stops.indexOf(document.activeElement as HTMLButtonElement)
+      const step = event.shiftKey ? -1 : 1
+      const from = at === -1 && event.shiftKey ? 0 : at
+      stops[(from + step + stops.length) % stops.length]?.focus()
+    }
+    document.addEventListener('keydown', onKeyDown)
+    return () => {
+      document.removeEventListener('keydown', onKeyDown)
+    }
+  }, [phone])
+
   const close = useEffectEvent(onClose)
   useEffect(() => {
     // The keyboard moves into the calendar, and Escape gives it back to where it was. Opened from
@@ -120,6 +138,7 @@ function MonthCalendar({
         ref={ref}
         className="popup month-calendar"
         role="dialog"
+        aria-modal={phone || undefined}
         aria-label={title}
         style={phone ? undefined : { right: -shift }}
       >

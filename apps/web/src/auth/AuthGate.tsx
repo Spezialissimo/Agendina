@@ -21,6 +21,8 @@ export function AuthGate() {
   // Before that, what failed is remembered while it is tried again: the card stays, and with it
   // the focus on its button.
   const [failure, setFailure] = useState<Error>()
+  // Forgotten once it has answered: signing out asks again, with no answer for a moment.
+  if (auth.data !== undefined && failure !== undefined) setFailure(undefined)
   if (auth.isError && auth.data === undefined && failure !== auth.error) setFailure(auth.error)
   const failed = auth.data === undefined && failure !== undefined
   // fetch() rejects with a TypeError when there is no connection; server answers are ApiErrors.
@@ -54,8 +56,16 @@ export function AuthGate() {
             <h1>Agendina could not reach its server.</h1>
           </div>
         )}
-        <button type="button" className="button primary" onClick={() => void refetch()}>
-          Try again
+        {/* Not `disabled`, which would drop the focus. */}
+        <button
+          type="button"
+          className="button primary"
+          aria-disabled={auth.isFetching}
+          onClick={() => {
+            if (!auth.isFetching) void refetch()
+          }}
+        >
+          {auth.isFetching ? 'Trying again…' : 'Try again'}
         </button>
       </AuthCard>
     )

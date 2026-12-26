@@ -171,6 +171,26 @@ describe('the phone', () => {
     expect(router.state.location.pathname).toBe('/day/2026-10-26')
   })
 
+  it('keeps the keyboard in the month while it is open over the pages', async () => {
+    const { user } = await open()
+    await user.click(screen.getByRole('button', { name: 'Choose a day' }))
+    const month = await screen.findByRole('dialog', { name: 'October 2026' })
+    expect(month).toHaveAttribute('aria-modal', 'true')
+
+    // Past the last day, and back past the first button.
+    for (let i = 0; i < 45; i++) {
+      await user.tab()
+      expect(month).toContainElement(document.activeElement as HTMLElement)
+    }
+    for (let i = 0; i < 45; i++) {
+      await user.tab({ shift: true })
+      expect(month).toContainElement(document.activeElement as HTMLElement)
+    }
+
+    await user.keyboard('{Escape}')
+    expect(screen.getByRole('button', { name: 'Choose a day' })).toHaveFocus()
+  })
+
   it('reaches Today and Choose a day from the commands', async () => {
     const { user, router } = await open()
     const run = async (command: string) => {
