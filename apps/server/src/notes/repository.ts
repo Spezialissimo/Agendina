@@ -169,10 +169,7 @@ export async function saveNote(
 
     const staysDeleted = unchanged && !isThere
     if (links !== undefined && !staysDeleted) {
-      // A merged text may have the links of both, until the client sends the list for it. If the
-      // merge changed nothing, the stored list is the right one.
-      if (!merged) await replaceLinks(trx, current.id, links)
-      else if (!sameText) await addLinks(trx, current.id, links)
+      await saveLinks(trx, current.id, links, { merged, sameText })
     }
     if (unchanged) {
       return { status: 'saved', note: toNote(current), merged }
@@ -191,6 +188,19 @@ export async function saveNote(
     await addRevision(trx, current.id, changes.revision, next, now, appliesFrom)
     return { status: 'saved', note: toNote({ ...current, ...changes }), merged }
   })
+}
+
+/** Stores the list sent with a save of a page that was there before. */
+async function saveLinks(
+  trx: Transaction<DB>,
+  noteId: string,
+  links: readonly PageTarget[],
+  { merged, sameText }: { merged: boolean; sameText: boolean },
+): Promise<void> {
+  if (!merged) return replaceLinks(trx, noteId, links)
+  // A merged text may have the links of both, until the client sends the list for it. If the merge
+  // changed nothing, the stored list is the right one.
+  if (!sameText) await addLinks(trx, noteId, links)
 }
 
 /**

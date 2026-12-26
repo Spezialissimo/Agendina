@@ -208,6 +208,30 @@ describe.each(testDatabases())('page links on $kind', ({ create }) => {
       })
     })
 
+    it('the list for a merged text is ignored when it comes after a newer save', async () => {
+      await changedElsewhere()
+      const merged = await save(PAGE, {
+        content: TEXT.replace('five', 'FIVE'),
+        baseRevision: 1,
+        links: [note(A)],
+      })
+      const third = await save(PAGE, {
+        content: merged.note.content.replace('three', 'THREE'),
+        baseRevision: 3,
+        links: [note(C)],
+      })
+
+      const late = await save(PAGE, {
+        content: merged.note.content,
+        baseRevision: 3,
+        links: [note(A), note(B)],
+      })
+
+      expect(late.note).toEqual(third.note)
+      for (const key of [A, B, D]) expect(await linking(note(key))).toEqual([])
+      expect(await linking(note(C))).toEqual([PAGE])
+    })
+
     it('a merge without a list leaves the stored one', async () => {
       await changedElsewhere()
 

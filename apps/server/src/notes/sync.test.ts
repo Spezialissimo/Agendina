@@ -1,7 +1,9 @@
 import { ChangesResponse, NoteResponse } from '@agendina/contract'
 import { testDatabases } from '@agendina/db/testing'
-import { describe, expect, it } from 'vitest'
-import { useSignedInServer } from '../testing.ts'
+import { sql } from 'kysely'
+import { describe, expect, it, vi } from 'vitest'
+import { NOW, useSignedInServer } from '../testing.ts'
+import { changeNotes, findRow, leaveTombstones } from './repository.ts'
 
 describe.each(testDatabases())('sync on $kind', ({ create }) => {
   const t = useSignedInServer(create)
@@ -275,5 +277,72 @@ describe.each(testDatabases())('sync on $kind', ({ create }) => {
     it('requires a signed-in user', async () => {
       expect((await t.server.request('/api/changes?since=0')).status).toBe(401)
     })
+  })
+})
+
+function signal() {
+  let send = () => {}
+  const sent = new Promise<void>((resolve) => (send = resolve))
+  return { sent, send }
+}
+
+// SQLite has one connection and runs transactions one at a time: nothing can be read meanwhile.
+const postgres = testDatabases().filter(({ kind }) => kind === 'postgres')
+
+describe.each(postgres)('changes feed during a change on $kind', ({ create }) => {
+  const t = useSignedInServer(create)
+
+  const save = (key: string) =>
+    t.server.saveNote('day', key, { content: 'text', baseRevision: 0 }, t.cookie)
+  const changes = async (query: string) =>
+    ChangesResponse.parse(
+      await (await t.server.request(`/api/changes?${query}`, { cookie: t.cookie })).json(),
+    )
+  const summary = (feed: ChangesResponse) =>
+    feed.changes.map((c) => `${c.key}@${c.revision}${c.deleted ? ' deleted' : ''}`)
+
+  it('shows nothing of an open change, no cursor beyond it, and misses nothing afterwards', async () => {
+    const { db } = t.handle
+    await save('2026-10-24')
+    const { id: userId } = await db.selectFrom('users').select('id').executeTakeFirstOrThrow()
+    // One connection each for the open change, the save that waits for it and the reader.
+    await Promise.all([1, 2, 3].map(() => sql`select 1`.execute(db)))
+
+    const written = signal()
+    const commit = signal()
+    const open = changeNotes(db, userId, async (trx) => {
+      const row = await findRow(trx, userId, 'day', '2026-10-24')
+      if (row === undefined) throw new Error('the page is not there')
+      await leaveTombstones(trx, userId, [row], NOW)
+      written.send()
+      await commit.sent
+    })
+    try {
+      await Promise.race([written.sent, open])
+      let saved = false
+      const next = save('2026-10-25').then(() => (saved = true))
+      await vi.waitFor(async () => {
+        const waiting = await sql`
+          select 1 from pg_stat_activity
+          where datname = current_database() and wait_event_type = 'Lock'
+        `.execute(db)
+        expect(saved || waiting.rows.length > 0).toBe(true)
+      })
+
+      const during = await changes('since=0')
+      expect(summary(during)).toEqual(['2026-10-24@1'])
+      expect(during).toMatchObject({ cursor: 1, hasMore: false })
+      expect((await changes('')).cursor).toBe(1)
+
+      commit.send()
+      await Promise.all([open, next])
+
+      const after = await changes(`since=${during.cursor}`)
+      expect(summary(after)).toEqual(['2026-10-24@2 deleted', '2026-10-25@1'])
+      expect(after.cursor).toBe(3)
+    } finally {
+      commit.send()
+      await open
+    }
   })
 })
