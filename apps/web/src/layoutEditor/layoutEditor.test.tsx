@@ -93,8 +93,8 @@ describe('layout editor', () => {
     await user.click(await shows(user, name))
     const list = within(screen.getByRole('listbox', { name: 'Page shows' }))
     return {
-      choice: (label: string) => list.getByRole('option', { name: new RegExp(`^${label}`) }),
-      queryChoice: (label: string) => list.queryByRole('option', { name: new RegExp(`^${label}`) }),
+      choice: (name: string) => list.getByRole('option', { name }),
+      queryChoice: (name: string) => list.queryByRole('option', { name }),
       all: () => list.getAllByRole('option'),
     }
   }
@@ -1933,11 +1933,39 @@ describe('layout editor', () => {
       expect(active()).toHaveTextContent('Selected week')
     })
 
+    it('takes a space typed with the letters as part of the word', async () => {
+      const { user } = await editLayout()
+      await openChoices(user, 'Selected week')
+
+      await user.keyboard('day after')
+      expect(active()).toHaveTextContent('Day after')
+      expect(panelNames()).toEqual(['Selected week panel', 'Selected day panel'])
+
+      // Later, or after another key, it chooses again.
+      await new Promise((resolve) => setTimeout(resolve, 750))
+      await user.keyboard(' ')
+      expect(panelNames()).toEqual(['Day after panel', 'Selected day panel'])
+
+      await openChoices(user, 'Day after')
+      await user.keyboard('w{ArrowDown} ')
+      expect(panelNames()).toEqual(['Week after panel', 'Selected day panel'])
+    })
+
+    it('describes a choice by its line of explanation, which is not in its name', async () => {
+      const { user } = await editLayout()
+      const { choice } = await openChoices(user, 'Selected week')
+
+      expect(choice('Notes browser')).toHaveAccessibleDescription(
+        'Any note, with its path to move around',
+      )
+      expect(choice('Calendar')).not.toHaveAccessibleDescription()
+    })
+
     it.each(['{Enter}', ' '])('chooses with %j, and gives the focus back', async (key) => {
       const { user } = await editLayout()
       await openChoices(user, 'Selected week')
 
-      await user.keyboard(`c${key}`)
+      await user.keyboard(`{End}{ArrowUp}${key}`)
 
       expect(choiceList()).not.toBeInTheDocument()
       expect(panelNames()).toEqual(['Calendar panel', 'Selected day panel'])

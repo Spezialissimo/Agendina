@@ -126,7 +126,7 @@ describe('the list of what a page shows, in a real browser', () => {
     await userEvent.click(page.getByRole('option', { name: 'Selected week' }), { force: true })
     expect(onChoose).not.toHaveBeenCalled()
 
-    await userEvent.click(page.getByRole('option', { name: /^Notes browser/ }))
+    await userEvent.click(page.getByRole('option', { name: 'Notes browser' }))
     expect(onChoose).toHaveBeenCalledExactlyOnceWith({ kind: 'notesBrowser' })
     expect(page.getByRole('listbox').query()).toBeNull()
   })

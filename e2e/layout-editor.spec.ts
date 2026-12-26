@@ -236,7 +236,7 @@ test.describe('on a touch tablet', () => {
       await expect(page.locator('.layout-drag-card')).toHaveCount(0)
       await expect(list).toBeVisible()
     }
-    await list.getByRole('option', { name: /^Notes browser/ }).tap()
+    await list.getByRole('option', { name: 'Notes browser', exact: true }).tap()
 
     await expect(page.getByRole('group', { name: 'Notes browser panel' })).toBeVisible()
     await page.getByRole('button', { name: 'Save layout' }).tap()

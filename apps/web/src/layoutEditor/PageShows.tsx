@@ -133,7 +133,8 @@ function ChoiceList({
   const [active, setActive] = useState(contentKey(current))
   const at = available.findIndex((content) => contentKey(content) === active)
   const typed = useRef({ word: '', time: 0 })
-  // Where the pointer was last seen: only one that has moved takes the choice from the keys. Safari says it moved when the list scrolls under it.
+  // Where the pointer was last seen: only one that has moved takes the choice from the keys. Safari
+  // says it moved when the list scrolls under it.
   const pointer = useRef(openedAt)
 
   const place = useEffectEvent(() => {
@@ -178,9 +179,12 @@ function ChoiceList({
     if (content !== undefined) setActive(contentKey(content))
   }
 
+  /** The word being typed at `time`; empty when the next letter begins one. */
+  const wordAt = (time: number) =>
+    time - typed.current.time > SAME_WORD_MS ? '' : typed.current.word
+
   const onLetter = (letter: string, time: number) => {
-    const { word: before, time: last } = typed.current
-    const word = (time - last > SAME_WORD_MS ? '' : before) + letter.toLowerCase()
+    const word = wordAt(time) + letter.toLowerCase()
     typed.current = { word, time }
     // One letter, also again and again, goes on to the next choice that begins with it; a word
     // that goes on may stay where it is.
@@ -195,6 +199,14 @@ function ChoiceList({
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.metaKey || event.ctrlKey || event.altKey) return
     const { key } = event
+    // A space in a word, as in "day after", does not choose.
+    if (key.length === 1 && (key !== ' ' || wordAt(event.timeStamp) !== '')) {
+      onLetter(key, event.timeStamp)
+      event.preventDefault()
+      return
+    }
+    // Any other key ends the word, but Shift is part of typing one.
+    if (key !== 'Shift') typed.current = { word: '', time: 0 }
     if (key === 'ArrowDown') goTo(available[at + 1])
     else if (key === 'ArrowUp') goTo(available[at - 1])
     else if (key === 'Home') goTo(available[0])
@@ -203,8 +215,7 @@ function ChoiceList({
     else if (key === 'Enter' || key === ' ') {
       const chosen = available[at]
       if (chosen !== undefined) onChoose(chosen)
-    } else if (key.length === 1) onLetter(key, event.timeStamp)
-    else return
+    } else return
     // The editor's own Escape waits for a key nobody took.
     event.preventDefault()
   }
@@ -236,6 +247,8 @@ function ChoiceList({
                 key={key}
                 id={`${id}-${key}`}
                 role="option"
+                aria-labelledby={`${id}-${key}-name`}
+                aria-describedby={explanation === undefined ? undefined : `${id}-${key}-about`}
                 aria-selected={selected}
                 aria-disabled={disabled || undefined}
                 data-active={key === active || undefined}
@@ -253,8 +266,10 @@ function ChoiceList({
                 }}
               >
                 <span>
-                  {contentLabel(content)}
-                  {explanation !== undefined && <small>{explanation}</small>}
+                  <span id={`${id}-${key}-name`}>{contentLabel(content)}</span>
+                  {explanation !== undefined && (
+                    <small id={`${id}-${key}-about`}>{explanation}</small>
+                  )}
                 </span>
                 {selected && <CheckIcon />}
               </li>
