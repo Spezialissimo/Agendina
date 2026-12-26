@@ -17,7 +17,14 @@ import {
 } from '@codemirror/view'
 import type { SyntaxNode } from '@lezer/common'
 import { findCheckboxes, isChecked, rowCheckboxes, toggleCheckbox } from './checkboxes.ts'
-import { differences, differingBlanks, shownDifferences, type Difference } from './differences.ts'
+import {
+  addresses,
+  differences,
+  differingBlanks,
+  shownDifferences,
+  type Difference,
+} from './differences.ts'
+import { hiddenLines, region, type Rows, shownPart, shownRows, stateNames } from './shownPart.ts'
 import { fullTree, splitCells } from './tables.ts'
 
 /**
@@ -32,6 +39,7 @@ export type PreviewItem =
   | { kind: 'mark'; from: number; to: number; className: string }
   | { kind: 'checkbox'; from: number; to: number; checked: boolean; label: string }
   | { kind: 'table'; from: number; to: number }
+  | { kind: 'address'; from: number; to: number; url: string }
 
 const INLINE: Record<string, { className: string; mark: string }> = {
   StrongEmphasis: { className: 'cm-strong', mark: 'EmphasisMark' },
@@ -118,7 +126,12 @@ export function livePreview(state: EditorState, { focused = true } = {}): Previe
         case 'Link': {
           const marks = node.getChildren('LinkMark')
           const [open, close] = [marks[0], marks[1]]
-          if (open === undefined || close === undefined || node.getChild('URL') === null) return
+          const url = node.getChild('URL')
+          if (open === undefined || close === undefined || url === null) return
+          if (state.facet(addresses).some((a) => a.from === url.from)) {
+            const written = state.doc.sliceString(url.from, url.to)
+            items.push({ kind: 'address', from: node.to, to: node.to, url: written })
+          }
           items.push({ kind: 'mark', from: open.to, to: close.from, className: 'cm-link' })
           if (!raw(node.from)) {
             items.push({ kind: 'hide', from: open.from, to: open.to })
@@ -331,12 +344,16 @@ function checkboxInput(view: EditorView, checked: boolean, label: string): HTMLI
   input.className = 'cm-checkbox'
   input.checked = checked
   input.tabIndex = -1
-  input.setAttribute('aria-label', label)
+  input.setAttribute('aria-label', view.state.facet(stateNames) ? stateName(checked) : label)
   if (view.state.readOnly) input.setAttribute('aria-readonly', 'true')
   return input
 }
 
 const DIFFERS = 'cm-differs'
+const SHORT_CELL = 4
+
+/** What names a checkbox where its text is read with it, as the description of an option. */
+const stateName = (checked: boolean) => (checked ? 'Done' : 'Not done')
 
 function differing(...content: (Node | string)[]): HTMLElement {
   const mark = document.createElement('mark')
@@ -363,22 +380,49 @@ class CheckboxWidget extends WidgetType {
   }
 }
 
+/**
+ * Makes `area` a named tab stop while what is in it is wider than it is. Named by reference: an
+ * `aria-label` would be read in place of the table where an option's text is read out.
+ */
+function nameIfScrolling(area: HTMLElement) {
+  const name = area.closest('.conflict')?.querySelector('.conflict-table-name')
+  if (name != null && area.scrollWidth > area.clientWidth) {
+    area.tabIndex = 0
+    area.setAttribute('role', 'region')
+    area.setAttribute('aria-labelledby', name.id)
+  } else {
+    for (const attribute of ['tabindex', 'role', 'aria-labelledby']) area.removeAttribute(attribute)
+  }
+}
+
 /** A table drawn as a grid; its checkbox cells stay clickable, and clicking a cell edits it. */
 class TableWidget extends WidgetType {
   constructor(
     readonly source: string,
     /** What differs, as positions in `source`. */
     readonly marks: Difference[],
+    /** The rows drawn, if not all of them. */
+    readonly rows: Rows | undefined,
   ) {
     super()
   }
   override eq(other: TableWidget) {
     return (
-      other.source === this.source && JSON.stringify(other.marks) === JSON.stringify(this.marks)
+      other.source === this.source &&
+      JSON.stringify([other.marks, other.rows]) === JSON.stringify([this.marks, this.rows])
     )
+  }
+  /** Watches for the table becoming wider than its room, or fitting it again. */
+  private observer: ResizeObserver | undefined
+  override destroy() {
+    this.observer?.disconnect()
   }
   toDOM(view: EditorView) {
     const wrapper = document.createElement('div')
+    const drawn = (index: number) =>
+      this.rows === undefined || (index === 0 ? this.rows.header : this.rows.body.includes(index))
+    // A table with no row to show takes no room.
+    if (this.rows !== undefined && !this.rows.header && this.rows.body.length === 0) return wrapper
     wrapper.className = 'cm-table-widget'
     const table = document.createElement('table')
     const checkColumns = new Set<number>()
@@ -390,7 +434,7 @@ class TableWidget extends WidgetType {
     lines.forEach((line, index) => {
       const lineOffset = offset
       offset += line.length + 1
-      if (index === 1) return // the delimiter row
+      if (index === 1 || !drawn(index)) return // the delimiter row has no cells to show
       const row = document.createElement('tr')
       const boxes = index === 0 ? [] : rowCheckboxes(line, header)
       splitCells(line).forEach((cell, col) => {
@@ -409,6 +453,10 @@ class TableWidget extends WidgetType {
           })
           .sort((a, b) => a.from - b.from)
         const box = boxes.find((b) => b.col === col)
+        // Kept whole where cells wrap (the conflict screen): "Mo" is not to stand on two lines.
+        if (box !== undefined || cell.text.length <= SHORT_CELL) {
+          element.classList.add('cm-cell-short')
+        }
         if (box !== undefined) {
           checkColumns.add(col)
           const input = checkboxInput(view, box.checked, box.label)
@@ -435,10 +483,19 @@ class TableWidget extends WidgetType {
     // A difference in no cell (the alignment, a pipe, an empty cell) is the table's.
     if (unseen.size > 0) table.classList.add(DIFFERS)
     wrapper.append(table)
+    // Read-only views of a conflict: a table wider than its room scrolls, by keyboard too.
+    if (view.state.facet(stateNames) && typeof ResizeObserver !== 'undefined') {
+      this.observer = new ResizeObserver(() => {
+        nameIfScrolling(wrapper)
+      })
+      this.observer.observe(wrapper)
+      this.observer.observe(table)
+    }
     return wrapper
   }
-  override ignoreEvent() {
-    return false
+  override ignoreEvent(event: Event) {
+    // Keys are the scrolling area's own.
+    return event instanceof KeyboardEvent
   }
 }
 
@@ -485,6 +542,22 @@ const clicks = EditorView.domEventHandlers({
     return false
   },
 })
+
+/** The address of a link, written after it where two versions have different ones. */
+class AddressWidget extends WidgetType {
+  constructor(readonly url: string) {
+    super()
+  }
+  override eq(other: AddressWidget) {
+    return other.url === this.url
+  }
+  toDOM() {
+    const span = document.createElement('span')
+    span.className = 'cm-link-address'
+    span.append(' ', differing(`(${this.url})`))
+    return span
+  }
+}
 
 class BulletWidget extends WidgetType {
   override eq() {
@@ -539,18 +612,27 @@ interface Preview {
 
 function preview(state: EditorState): Preview {
   const focused = state.field(focusedField)
+  const part = state.facet(shownPart)
+  const all = livePreview(state, { focused })
+  const shown = region(
+    state,
+    all.filter((item) => item.kind === 'table'),
+  )
+  const within = ({ from }: { from: number }) => from >= shown.from && from <= shown.to
   const differingEmpty = differingBlanks(state)
-  const blanks = headingBlanks(state, { focused }).map((blank) => {
-    // A line that differs is shown at its full height, to be seen.
-    const open = blank.open || differingEmpty.includes(blank.from)
-    return Decoration.line({ class: open ? 'cm-blank cm-blank-open' : 'cm-blank' }).range(
-      blank.from,
-    )
-  })
+  const blanks = headingBlanks(state, { focused })
+    .filter(within)
+    .map((blank) => {
+      // A line that differs is shown at its full height, to be seen.
+      const open = blank.open || differingEmpty.includes(blank.from)
+      return Decoration.line({ class: open ? 'cm-blank cm-blank-open' : 'cm-blank' }).range(
+        blank.from,
+      )
+    })
   const emptyMarks = differingEmpty.map((from) =>
     Decoration.widget({ widget: new DifferingBlankWidget() }).range(from),
   )
-  const items = livePreview(state, { focused })
+  const items = all.filter(within)
   const ranges: Range<Decoration>[] = items.map((item) => {
     switch (item.kind) {
       case 'hide':
@@ -559,6 +641,8 @@ function preview(state: EditorState): Preview {
         return Decoration.replace({ widget: new BulletWidget() }).range(item.from, item.to)
       case 'rule':
         return Decoration.replace({ widget: new RuleWidget() }).range(item.from, item.to)
+      case 'address':
+        return Decoration.widget({ widget: new AddressWidget(item.url), side: 1 }).range(item.from)
       case 'line':
         return Decoration.line({ class: item.className }).range(item.from)
       case 'mark':
@@ -579,6 +663,7 @@ function preview(state: EditorState): Preview {
                 from: Math.max(mark.from, item.from) - item.from,
                 to: Math.min(mark.to, item.to) - item.from,
               })),
+            part === undefined ? undefined : shownRows(state, item, part),
           ),
           block: true,
         }).range(item.from, item.to)
@@ -586,7 +671,13 @@ function preview(state: EditorState): Preview {
   })
   return {
     decorations: Decoration.set(
-      [...ranges, ...blanks, ...emptyMarks, ...listMarks(state).map(listDecoration)],
+      [
+        ...ranges,
+        ...blanks,
+        ...emptyMarks,
+        ...listMarks(state).filter(within).map(listDecoration),
+        ...hiddenLines(state, shown),
+      ],
       true,
     ),
     differences: Decoration.set(
@@ -602,7 +693,10 @@ const previewField = StateField.define<Preview>({
   update(value, tr) {
     const reparsed = syntaxTree(tr.startState) !== syntaxTree(tr.state)
     const focusChanged = tr.effects.some((effect) => effect.is(setFocused))
-    const marked = tr.startState.facet(differences) !== tr.state.facet(differences)
+    const marked =
+      tr.startState.facet(differences) !== tr.state.facet(differences) ||
+      tr.startState.facet(addresses) !== tr.state.facet(addresses) ||
+      tr.startState.facet(shownPart) !== tr.state.facet(shownPart)
     return tr.docChanged || tr.selection !== undefined || reparsed || focusChanged || marked
       ? preview(tr.state)
       : value

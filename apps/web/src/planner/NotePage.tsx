@@ -23,6 +23,7 @@ import {
   savePositions,
   type PageSelection,
 } from '../editor/pagePositions.ts'
+import { useUnresolvedPages } from '../editor/unresolved.ts'
 import { useNoteDocument, type SaveStatus } from '../editor/useNoteDocument.ts'
 
 /**
@@ -138,8 +139,18 @@ function EditablePage({
   const document = useNoteDocument(view.kind, view.key)
   const { weekRule } = usePlannerContext()
   const { kind, key } = view
+  const unresolved = useUnresolvedPages()
   // Where the cursor was when this page was last used on this device (never sent to the server).
   const [recalled] = useState(() => recallPosition(loadPositions(browserStorage), { kind, key }))
+  const { store } = usePageFocus()
+  // Whether the editor that takes the place of the conflict screen takes its focus too.
+  const [refocus, setRefocus] = useState(false)
+  /** For a button of the conflict screen, before the screen goes. */
+  const leavingConflict = () => {
+    const inScreen = window.document.activeElement?.closest('.conflict') != null
+    // Not after a finger: the on-screen keyboard would cover the page.
+    setRefocus(inScreen && store.mayMoveFocus())
+  }
   const rememberSelection = useCallback(
     (selection: PageSelection) => {
       const positions = loadPositions(browserStorage)
@@ -164,12 +175,24 @@ function EditablePage({
           initialSelection={placeSelection(recalled, document.text.length)}
           onSelectionChange={rememberSelection}
           focusRequest={focusRequest}
+          autoFocus={refocus}
         />
       ) : (
         <ConflictResolver
+          key={document.conflict.id}
           chunks={document.conflict.chunks}
-          onResolve={document.resolve}
-          onDiscard={document.discard}
+          answers={unresolved.get(kind, key)?.answers}
+          onAnswer={(answers) => {
+            unresolved.answer(kind, key, answers)
+          }}
+          onResolve={(text) => {
+            leavingConflict()
+            document.resolve(text)
+          }}
+          onDiscard={() => {
+            leavingConflict()
+            document.discard()
+          }}
         />
       )}
       {statusSlot !== null &&

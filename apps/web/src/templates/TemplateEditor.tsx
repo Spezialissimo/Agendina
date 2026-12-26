@@ -63,6 +63,8 @@ const PAGE_CLASH_TEXTS = {
   mine: 'Keep this page’s version',
   theirs: 'Keep the template’s version',
   discard: 'Leave this page as it is',
+  save: 'Save',
+  counted: false,
 }
 
 /**
@@ -169,6 +171,13 @@ export function TemplateEditor(props: Props) {
           texts={{
             title: 'The template changed elsewhere',
             hint: 'Another device saved changes to the same lines of the template. Choose what to keep.',
+            // Discarding goes back to the other version: what was typed since the save goes too.
+            discard:
+              draft === phase.sent
+                ? 'Discard my version'
+                : 'Discard my version and what I typed since',
+            save: 'Save',
+            counted: false,
           }}
           onResolve={(resolved) => {
             // What was typed while the clashing save was on its way goes on top of the decision.

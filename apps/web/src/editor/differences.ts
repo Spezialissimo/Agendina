@@ -13,12 +13,21 @@ export const differences = Facet.define<readonly Difference[], readonly Differen
   combine: (values) => values.flat(),
 })
 
+/** The link addresses that differ, which the preview hides and therefore writes out. */
+export const addresses = Facet.define<readonly Difference[], readonly Difference[]>({
+  combine: (values) => values.flat(),
+})
+
+/** A position of `source` as the editor has it, where a Windows line ending is one character. */
+export const editorPosition = (source: string, at: number) =>
+  at - (source.slice(0, at).match(/\r\n/g)?.length ?? 0)
+
 /**
  * The ranges of `marks` that lie within `source`, as positions in the editor's text, where a
  * Windows line ending is one character. Empty, reversed and out-of-range marks are dropped.
  */
 export function marksWithin(source: string, marks: readonly Difference[]): Difference[] {
-  const position = (at: number) => at - (source.slice(0, at).match(/\r\n/g)?.length ?? 0)
+  const position = (at: number) => editorPosition(source, at)
   // Half a surrogate pair (of an emoji) cannot be drawn: a mark that has one takes both.
   const halves = (at: number) => /[\uD800-\uDBFF][\uDC00-\uDFFF]/.test(source.slice(at - 1, at + 1))
   return marks
@@ -74,9 +83,12 @@ export function shownDifferences(state: EditorState, items: PreviewItem[]): Diff
   const length = state.doc.length
   const widgets = items.filter(isWidget)
   const hidden = items.flatMap((item) => (item.kind === 'hide' ? [item] : []))
+  const written = state.facet(addresses)
   const ranges = state
     .facet(differences)
+    // A difference within an address that is written out is marked there, not on the link.
     .filter((mark) => mark.to <= length)
+    .filter((mark) => !written.some((a) => mark.from >= a.from && mark.to <= a.to))
     .map((mark) => {
       let { from, to } = mark
       // A checkbox or bullet stands for several characters: a mark on one of them is on it.

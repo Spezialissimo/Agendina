@@ -766,15 +766,31 @@ describe('editing a template', () => {
       await user.click(screen.getByRole('radio', { name: /^Keep the other version/ }))
       await decide(user)
 
-      expect(
-        await screen.findByText('alpha mine typed', { selector: '.clash pre' }),
-      ).toBeInTheDocument()
+      await waitFor(() => {
+        expect(screen.getByRole('radio', { name: 'Keep mine' })).toHaveAccessibleDescription(
+          'alpha mine typed',
+        )
+      })
       expect(screen.queryByText('Saved', { selector: '.template-status' })).not.toBeInTheDocument()
       expect(await api.template('week')).toMatchObject({ revision: 2 })
       await decide(user)
       await saved()
       expect((await api.template('week'))?.content).toContain('alpha mine typed')
       expect((await api.template('week'))?.content).toContain('alpha theirs')
+    })
+
+    it('says that discarding also drops what was typed while saving', async () => {
+      const { user, template, release } = await sending(BASE.replace('alpha', 'alpha theirs'))
+      typeAfter(template, 'gamma', ' typed')
+      await release()
+
+      await user.click(
+        within(await clash()).getByRole('button', {
+          name: 'Discard my version and what I typed since',
+        }),
+      )
+
+      expect(editorText(await editor('Week template'))).toBe(BASE.replace('alpha', 'alpha theirs'))
     })
 
     it('keeps it on its line when both versions of that line are kept', async () => {
@@ -1162,6 +1178,13 @@ describe('editing a template', () => {
     replaceText(template, V1.replace('## Objectives', '## Aims'))
     await user.click(saveButton())
     const conflict = await screen.findByRole('group', { name: 'The template changed elsewhere' })
+    // The template keeps its own words, and has no count of pages' choices.
+    expect(conflict).toHaveTextContent(
+      'Another device saved changes to the same lines of the template. Choose what to keep.',
+    )
+    expect(within(conflict).getByRole('button', { name: 'Discard my version' })).toBeVisible()
+    expect(within(conflict).queryByRole('button', { name: 'Save page' })).not.toBeInTheDocument()
+    expect(conflict).not.toHaveTextContent('to make on this page')
     await user.click(within(conflict).getByRole('button', { name: 'Save' }))
 
     await waitFor(async () => {

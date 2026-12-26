@@ -24,6 +24,8 @@ import {
 import { useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useState, type ContextType } from 'react'
 import { Navigate, useNavigate, useParams } from 'react-router'
+import { ConfirmDialog } from '../app/ConfirmDialog.tsx'
+import { UnresolvedContext, UnresolvedPages } from '../editor/unresolved.ts'
 import { useApi, useLocale, useScreen, useToday } from '../app/AppProviders.tsx'
 import { CommandPalette } from '../commands/CommandPalette.tsx'
 import { COMMANDS, type CommandId } from '../commands/registry.ts'
@@ -54,6 +56,9 @@ import {
 } from './openDrawers.ts'
 import { slide } from './slide.ts'
 import { nextTextSize, readTextSize, writeTextSize, type PageKind } from './textSize.ts'
+
+/** Does `action`, which leaves, after asking if something on screen would be lost. */
+type Leave = (action: () => void) => void
 
 /** The page being typed in (or last typed in), else the day page. Read when a command runs. */
 function targetPageKind(): PageKind {
@@ -171,6 +176,10 @@ function Planner({
   const [paletteOpen, setPaletteOpen] = useState(false)
   const [calendarOpen, setCalendarOpen] = useState(false)
   const [signOutFailed, setSignOutFailed] = useState(false)
+  // Conflicts left undecided, kept while the planner is: signing out ends them.
+  const [unresolved] = useState(() => new UnresolvedPages())
+  /** Asked before signing out would drop this many of them; `leave` asks what else is at stake. */
+  const [dropping, setDropping] = useState<{ count: number; leave: Leave }>()
   const currentDay = useCurrentDay(focus)
   const keymap = useMemo(() => resolveKeymap(COMMANDS, settings?.keymap ?? {}), [settings?.keymap])
 
@@ -467,7 +476,18 @@ function Planner({
     [pageFocus, focusAfterNavigation],
   )
 
-  const signOut = useCallback(async () => {
+  // Also for a page that is no longer on screen; a conflict is not saved by closing.
+  useEffect(() => {
+    const beforeUnload = (event: BeforeUnloadEvent) => {
+      if (unresolved.size > 0) event.preventDefault()
+    }
+    window.addEventListener('beforeunload', beforeUnload)
+    return () => {
+      window.removeEventListener('beforeunload', beforeUnload)
+    }
+  }, [unresolved])
+
+  const signOutNow = useCallback(async () => {
     setSignOutFailed(false)
     try {
       // First, while still signed in: a setting changed a moment ago is not saved yet.
@@ -478,6 +498,18 @@ function Planner({
       setSignOutFailed(true)
     }
   }, [api, queryClient, flush])
+  // The conflicts are asked about first, so that staying leaves the rest as it was.
+  const signOut = useCallback(
+    (
+      leave: Leave = (action) => {
+        action()
+      },
+    ) => {
+      if (unresolved.size > 0) setDropping({ count: unresolved.size, leave })
+      else leave(() => void signOutNow())
+    },
+    [unresolved, signOutNow],
+  )
 
   const plannerContext = useMemo<ContextType<typeof PlannerContext>>(
     () => (weekRule === undefined ? undefined : { weekRule }),
@@ -563,7 +595,7 @@ function Planner({
           editTemplate('week')
           break
         case 'account.signOut':
-          void signOut()
+          signOut()
           break
         case 'editor.toggleCheckbox':
           applyToFocusedEditor(toggleAtCursor)
@@ -609,7 +641,7 @@ function Planner({
     return layouts.active.desktop
   }
 
-  const busy = paletteOpen || settingsShown || editingLayout
+  const busy = paletteOpen || settingsShown || editingLayout || dropping !== undefined
   useShortcuts(keymap, run, !busy)
 
   const notices = (
@@ -626,100 +658,117 @@ function Planner({
 
   return (
     <PageFocusContext value={pageFocusApi}>
-      <div className="planner" data-screen={screen}>
-        {/* Nothing is being edited: after a reload, say, or with Forward. */}
-        {editingLayout && draft === undefined && (
-          <Navigate to={settingsPath(focus, 'layout')} replace />
-        )}
-        {/* Kept while Settings is open: editors, choices and scroll positions stay. */}
-        <div className="planner-view" ref={viewRef} hidden={settingsShown}>
-          {!editingLayout && (
-            <PlannerContext value={live ? plannerContext : undefined}>
-              <MonthPopupContext value={monthPopup}>
-                <TopBar focus={focus} weekStrip={layout?.weekStrip === true} onRun={run} />
-              </MonthPopupContext>
-            </PlannerContext>
+      <UnresolvedContext value={unresolved}>
+        <div className="planner" data-screen={screen}>
+          {/* Nothing is being edited: after a reload, say, or with Forward. */}
+          {editingLayout && draft === undefined && (
+            <Navigate to={settingsPath(focus, 'layout')} replace />
           )}
-          <main className={editingLayout ? 'pages pages-editor' : 'pages'}>
-            {!settingsShown && notices}
-            {settings !== undefined && draft !== undefined && (
-              <LayoutEditor
-                draft={draft}
-                focus={focus}
-                weekRule={settings.weekRule}
-                onRename={layoutDraft.rename}
-                onChange={layoutDraft.change}
-                onSave={saveLayout}
-                onClose={layoutDraft.close}
-              />
-            )}
-            {settings !== undefined && active !== undefined && live && !editingLayout && (
-              <PlannerContext value={plannerContext}>
-                <DrawerFrame
-                  layout={resolveLayout(active.layout, focus, settings.weekRule)}
-                  openDrawers={openDrawers}
-                  nameOf={(node) => nodeTitle(node, locale, settings.weekRule)}
-                  onToggle={toggleDrawer}
-                  resizable={!active.preset}
-                  onResizeDrawer={(edge, size) => {
-                    update({
-                      ...settings,
-                      layouts: resizeDrawer(settings.layouts, active.id, edge, size),
-                    })
-                  }}
-                  renderNode={(node) => (
-                    <LayoutView
-                      layout={node}
-                      open={openChildren}
-                      onOpen={openChild}
-                      onResize={(splitId, sizes) => {
-                        update({
-                          ...settings,
-                          layouts: resizeLayout(settings.layouts, active.id, splitId, sizes),
-                        })
-                      }}
-                    />
-                  )}
-                />
+          {/* Kept while Settings is open: editors, choices and scroll positions stay. */}
+          <div className="planner-view" ref={viewRef} hidden={settingsShown}>
+            {!editingLayout && (
+              <PlannerContext value={live ? plannerContext : undefined}>
+                <MonthPopupContext value={monthPopup}>
+                  <TopBar focus={focus} weekStrip={layout?.weekStrip === true} onRun={run} />
+                </MonthPopupContext>
               </PlannerContext>
             )}
-          </main>
-        </div>
-        {settingsShown && (
-          <PlannerContext value={plannerContext}>
-            <SettingsPage
-              day={focus}
-              category={settingsCategory}
-              templateKind={templateKind}
-              notices={notices}
-              settings={settings}
-              onChange={update}
-              onEditLayout={editFromSettings}
-              onNewLayout={() => {
-                editFromSettings(undefined)
+            <main className={editingLayout ? 'pages pages-editor' : 'pages'}>
+              {!settingsShown && notices}
+              {settings !== undefined && draft !== undefined && (
+                <LayoutEditor
+                  draft={draft}
+                  focus={focus}
+                  weekRule={settings.weekRule}
+                  onRename={layoutDraft.rename}
+                  onChange={layoutDraft.change}
+                  onSave={saveLayout}
+                  onClose={layoutDraft.close}
+                />
+              )}
+              {settings !== undefined && active !== undefined && live && !editingLayout && (
+                <PlannerContext value={plannerContext}>
+                  <DrawerFrame
+                    layout={resolveLayout(active.layout, focus, settings.weekRule)}
+                    openDrawers={openDrawers}
+                    nameOf={(node) => nodeTitle(node, locale, settings.weekRule)}
+                    onToggle={toggleDrawer}
+                    resizable={!active.preset}
+                    onResizeDrawer={(edge, size) => {
+                      update({
+                        ...settings,
+                        layouts: resizeDrawer(settings.layouts, active.id, edge, size),
+                      })
+                    }}
+                    renderNode={(node) => (
+                      <LayoutView
+                        layout={node}
+                        open={openChildren}
+                        onOpen={openChild}
+                        onResize={(splitId, sizes) => {
+                          update({
+                            ...settings,
+                            layouts: resizeLayout(settings.layouts, active.id, splitId, sizes),
+                          })
+                        }}
+                      />
+                    )}
+                  />
+                </PlannerContext>
+              )}
+            </main>
+          </div>
+          {settingsShown && (
+            <PlannerContext value={plannerContext}>
+              <SettingsPage
+                day={focus}
+                category={settingsCategory}
+                templateKind={templateKind}
+                notices={notices}
+                settings={settings}
+                onChange={update}
+                onEditLayout={editFromSettings}
+                onNewLayout={() => {
+                  editFromSettings(undefined)
+                }}
+                focusLayout={layoutDraft.returnTo}
+                onLayoutFocused={layoutDraft.returned}
+                onSignOut={signOut}
+              />
+            </PlannerContext>
+          )}
+          {paletteOpen && (
+            <CommandPalette
+              keymap={keymap}
+              isAvailable={(id) => {
+                if (id === 'layout.edit') return canEditLayout
+                if (id === 'drawer.toggleAll') return Object.keys(layout?.drawers ?? {}).length > 0
+                const edge = drawerEdgeOf(id)
+                return edge === undefined || layout?.drawers[edge] !== undefined
               }}
-              focusLayout={layoutDraft.returnTo}
-              onLayoutFocused={layoutDraft.returned}
-              onSignOut={() => void signOut()}
+              onRun={run}
+              onClose={() => {
+                setPaletteOpen(false)
+              }}
             />
-          </PlannerContext>
-        )}
-        {paletteOpen && (
-          <CommandPalette
-            keymap={keymap}
-            isAvailable={(id) => {
-              if (id === 'layout.edit') return canEditLayout
-              if (id === 'drawer.toggleAll') return Object.keys(layout?.drawers ?? {}).length > 0
-              const edge = drawerEdgeOf(id)
-              return edge === undefined || layout?.drawers[edge] !== undefined
+          )}
+        </div>
+        {dropping !== undefined && (
+          <ConfirmDialog
+            title="Sign out without deciding?"
+            text={`${dropping.count === 1 ? '1 page' : `${String(dropping.count)} pages`} changed on two devices and still ${dropping.count === 1 ? 'needs' : 'need'} your choice. If you sign out, your version of ${dropping.count === 1 ? 'it' : 'them'} will be lost.`}
+            confirm="Sign out"
+            cancel="Stay"
+            onConfirm={() => {
+              setDropping(undefined)
+              dropping.leave(() => void signOutNow())
             }}
-            onRun={run}
-            onClose={() => {
-              setPaletteOpen(false)
+            onCancel={() => {
+              setDropping(undefined)
             }}
           />
         )}
-      </div>
+      </UnresolvedContext>
     </PageFocusContext>
   )
 }
