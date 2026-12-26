@@ -338,11 +338,11 @@ function checkboxInput(view: EditorView, checked: boolean, label: string): HTMLI
 
 const DIFFERS = 'cm-differs'
 
-function differing(...content: (Node | string)[]): HTMLSpanElement {
-  const span = document.createElement('span')
-  span.className = DIFFERS
-  span.append(...content)
-  return span
+function differing(...content: (Node | string)[]): HTMLElement {
+  const mark = document.createElement('mark')
+  mark.className = DIFFERS
+  mark.append(...content)
+  return mark
 }
 
 class CheckboxWidget extends WidgetType {
@@ -525,9 +525,9 @@ class DifferingBlankWidget extends WidgetType {
     return true
   }
   toDOM() {
-    const span = differing('\u200b')
-    span.classList.add('cm-differs-blank')
-    return span
+    const mark = differing('\u200b')
+    mark.classList.add('cm-differs-blank')
+    return mark
   }
 }
 
@@ -591,7 +591,7 @@ function preview(state: EditorState): Preview {
     ),
     differences: Decoration.set(
       shownDifferences(state, items).map(({ from, to }) =>
-        Decoration.mark({ class: DIFFERS, inclusive: true }).range(from, to),
+        Decoration.mark({ tagName: 'mark', class: DIFFERS, inclusive: true }).range(from, to),
       ),
     ),
   }

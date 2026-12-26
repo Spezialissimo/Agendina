@@ -2677,6 +2677,8 @@ a.button {
 
 /* What differs from another version of the page. */
 .editor .cm-differs {
+  /* A <mark>, without the browser's yellow and black. */
+  color: inherit;
   background: var(--tint);
   border-radius: 3px;
   padding: 1px 3px;
@@ -2714,7 +2716,24 @@ a.button {
   margin: 0 0 0 auto;
   color: var(--soft);
   font-size: 13px;
-  white-space: nowrap;
+  line-height: 18px;
+  text-align: right;
+}
+
+/* A narrow page: the label has a row above the title, as the planner's tools do, so that the
+   title keeps the whole width and the text starts where it does there. */
+@container page-header (max-width: 259.98px) {
+  .page-preview .page-preview-label {
+    order: -1;
+    flex: 0 0 100%;
+    /* The height of the planner's row of tools ("Saved" and "Aa"). */
+    min-height: 24.5px;
+  }
+}
+
+/* The editor's own margin, which a MarkdownView is otherwise without. */
+.page-preview .markdown-view.editor {
+  margin-top: 14px;
 }
 
 .page-preview-content {
@@ -2730,6 +2749,7 @@ a.button {
 }
 
 .calendar-preview {
+  container: calendar-preview / inline-size;
   position: relative;
   display: flex;
   flex: 1;
@@ -2758,6 +2778,19 @@ a.button {
 .calendar-preview .month-header {
   justify-content: flex-start;
   min-height: 36px;
+}
+
+/* A narrow calendar: the label has a row of its own, above the month's name. */
+@container calendar-preview (max-width: 259.98px) {
+  .calendar-preview > .page-preview-label {
+    top: 8px;
+    right: 8px;
+    left: 8px;
+  }
+
+  .calendar-preview .calendar-page {
+    padding-top: 32px;
+  }
 }
 
 /* Checkboxes */

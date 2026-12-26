@@ -182,6 +182,41 @@ describe('a read-only view of a page', () => {
     expect(marked()).toEqual([])
   })
 
+  it('marks with <mark>, in a table cell and around a checkbox too', async () => {
+    const text = '- [x] milk\n\n| a |\n|---|\n| nine |\n\nsaid'
+
+    await render(
+      <MarkdownView
+        text={text}
+        marks={[range(text, 'x'), range(text, 'nine'), range(text, 'said')]}
+      />,
+    )
+
+    await expect.poll(() => marked().length).toBe(3)
+    const tags = [...root().querySelectorAll('.cm-differs')].map((element) => element.tagName)
+    expect(tags).toEqual(['MARK', 'MARK', 'MARK'])
+  })
+
+  it.each([
+    ['the first half', 3, 4],
+    ['the second half', 4, 5],
+  ])('marks the whole emoji when a mark has %s of it', async (_, from, to) => {
+    await render(<MarkdownView text={'go \u{1F389} now'} marks={[{ from, to }]} />)
+
+    await expect.poll(marked).toEqual(['\u{1F389}'])
+    expect(lineTexts()).toEqual(['go \u{1F389} now'])
+  })
+
+  it('marks a whole emoji in a table cell', async () => {
+    const text = '| a |\n|---|\n| go \u{1F389} |'
+    const at = text.indexOf('\u{1F389}')
+
+    await render(<MarkdownView text={text} marks={[{ from: at + 1, to: at + 2 }]} />)
+
+    await expect.poll(marked).toEqual(['\u{1F389}'])
+    expect(find('td').textContent).toBe('go \u{1F389}')
+  })
+
   it('counts a Windows line ending as the two characters it is in the text', async () => {
     const text = 'one\r\ntwo\r\nnine'
 

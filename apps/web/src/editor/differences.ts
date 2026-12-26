@@ -19,6 +19,8 @@ export const differences = Facet.define<readonly Difference[], readonly Differen
  */
 export function marksWithin(source: string, marks: readonly Difference[]): Difference[] {
   const position = (at: number) => at - (source.slice(0, at).match(/\r\n/g)?.length ?? 0)
+  // Half a surrogate pair (of an emoji) cannot be drawn: a mark that has one takes both.
+  const halves = (at: number) => /[\uD800-\uDBFF][\uDC00-\uDFFF]/.test(source.slice(at - 1, at + 1))
   return marks
     .filter(
       ({ from, to }) =>
@@ -28,7 +30,10 @@ export function marksWithin(source: string, marks: readonly Difference[]): Diffe
         from < to &&
         to <= source.length,
     )
-    .map(({ from, to }) => ({ from: position(from), to: position(to) }))
+    .map(({ from, to }) => ({
+      from: position(halves(from) ? from - 1 : from),
+      to: position(halves(to) ? to + 1 : to),
+    }))
 }
 
 const CONSTRUCTS = new Set([
