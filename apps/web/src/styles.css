@@ -1833,7 +1833,8 @@ button.week-grid-row[aria-current] {
   background: var(--page);
   border: 1px solid var(--rule);
   border-radius: var(--radius);
-  padding: 26px 32px;
+  --page-pad-x: 32px;
+  padding: 26px var(--page-pad-x);
   overflow: auto;
 }
 
@@ -1953,7 +1954,8 @@ button.week-grid-row[aria-current] {
 
 /* A drawer's pages are closer set. */
 .drawer-frame .drawer-pages .page {
-  padding: 20px 24px;
+  --page-pad-x: 24px;
+  padding: 20px var(--page-pad-x);
 }
 
 .drawer-frame .drawer-pages .page-header h2 {
@@ -1984,7 +1986,8 @@ button.week-grid-row[aria-current] {
 
 @media (max-width: 419.98px) {
   .planner[data-screen='desktop'] .page {
-    padding: 20px 16px;
+    --page-pad-x: 16px;
+    padding: 20px var(--page-pad-x);
   }
 }
 
@@ -2379,6 +2382,8 @@ a.button {
 
 /* The template changed elsewhere, or pages to decide on. */
 .template-decisions {
+  /* Scrolling to a choice leaves it above the bar. */
+  scroll-padding-bottom: 76px;
   flex: 1;
   margin-top: 1rem;
   min-height: 0;
@@ -2837,68 +2842,215 @@ a.button {
   color: var(--danger);
 }
 
-/* Conflict resolution */
+/* Conflict resolution: the page, formatted, with the choice where its lines differ. */
 
 .conflict {
-  display: grid;
-  gap: 0.75rem;
-  margin-top: 1.25rem;
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  min-width: 0;
 }
 
-.conflict h3 {
+.conflict-notice {
+  margin-top: 16px;
+  padding: 12px 16px;
+  border-radius: var(--radius);
+  background: var(--desk);
+}
+
+.conflict-notice h3 {
   margin: 0;
-  font-size: 1.1rem;
-  color: var(--danger);
+  font-size: inherit;
+  line-height: 22px;
 }
 
-.conflict .hint {
+.conflict-notice p {
   margin: 0;
-}
-
-.conflict pre {
-  margin: 0;
-  white-space: pre-wrap;
-  font: 0.85rem/1.5 var(--font-mono);
-}
-
-.conflict-context {
   color: var(--soft);
+  line-height: 21px;
+}
+
+.conflict-page {
+  flex: 1 0 auto;
+  padding: 14px 0 24px;
+}
+
+/* A phone's pages are further apart set; a view here is a part of one. */
+.conflict .markdown-view.editor,
+.planner[data-screen='phone'] .conflict .markdown-view.editor {
+  margin: 0;
 }
 
 .clash {
-  display: grid;
-  gap: 0.4rem;
-  padding: 0.5rem;
-  border: 1px dashed var(--danger);
-  border-radius: 8px;
+  margin: 14px 0;
+  border: 1px solid var(--edge);
+  border-radius: var(--radius);
 }
 
-.clash-option {
-  display: grid;
-  grid-template-columns: auto 1fr;
-  gap: 0.15rem 0.5rem;
-  padding: 0.4rem 0.5rem;
-  border-radius: 6px;
-  cursor: pointer;
+.clash[data-spaced] {
+  margin-top: 0;
 }
 
-.clash-option[data-checked] {
-  background: var(--chip);
+/* The notice's own distance is enough above a first heading. */
+.conflict-page
+  > .markdown-view:first-child
+  .cm-line:is(.cm-h1, .cm-h2, .cm-h3, .cm-h4, .cm-h5, .cm-h6):first-child {
+  padding-top: 0;
 }
 
-.clash-option span {
-  font-size: 0.8rem;
+.planner[data-screen='phone'] .template-decisions > h3 {
+  padding-top: 14px;
+}
+
+/* Pages to decide, one under the other. */
+.template-decisions .conflict + .conflict {
+  margin-top: 24px;
+}
+
+.clash-note {
+  margin: 0;
+  padding: 9px 18px;
+  border-bottom: 1px solid var(--rule);
   color: var(--soft);
 }
 
-.clash-option pre {
-  grid-column: 2;
+.clash-option {
+  display: flex;
+  gap: 14px;
+  padding: 9px 18px;
+  cursor: pointer;
 }
 
+.clash-option + .clash-option {
+  border-top: 1px solid var(--rule);
+}
+
+.clash-option:last-child {
+  border-radius: 0 0 7px 7px;
+}
+
+.clash-option[data-checked] {
+  box-shadow: inset 0 0 0 2px var(--green);
+}
+
+.clash-option:first-child {
+  border-radius: 7px 7px 0 0;
+}
+
+.clash-option > input {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin: 2px 0 0;
+  appearance: none;
+  border: 1.5px solid var(--soft);
+  border-radius: 50%;
+  cursor: pointer;
+}
+
+.clash-option > input:checked {
+  border: 5.5px solid var(--green);
+}
+
+.clash-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.clash-name {
+  display: block;
+  font-weight: 600;
+  line-height: 22px;
+}
+
+.clash-nothing {
+  margin: 0;
+  color: var(--soft);
+}
+
+/* A table wider than its option would need a pointer to scroll: its cells wrap instead. */
+.conflict .editor .cm-table-widget :is(th, td) {
+  padding-inline: clamp(3px, 2cqi, 12px);
+  overflow-wrap: anywhere;
+}
+
+.conflict .editor .cm-table-widget .cm-cell-short {
+  white-space: nowrap;
+}
+
+/* A narrow page: the text of an option takes the whole width, under its radio and name. */
+.conflict {
+  container: conflict / inline-size;
+}
+
+@container conflict (max-width: 299.98px) {
+  .clash-option {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 0 10px;
+    padding: 9px 10px;
+  }
+
+  .clash-body {
+    display: contents;
+  }
+
+  .clash-text {
+    grid-column: 1 / -1;
+  }
+
+  .clash-note {
+    padding: 9px 10px;
+  }
+}
+
+/* What is left to do, and the way out, in view while the page scrolls. */
 .conflict-actions {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
   display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   justify-content: flex-end;
-  gap: 0.75rem;
+  gap: 8px;
+  margin: 0 calc(-1 * var(--page-pad-x, 0px));
+  padding: 12px var(--page-pad-x, 0px);
+  border-top: 1px solid var(--rule);
+  background: var(--page);
+}
+
+.conflict-count {
+  margin: 0 auto 0 0;
+  color: var(--soft);
+}
+
+/* The page ends at the bar, and scrolling to a choice leaves it above the bar. The id outweighs
+   the paddings of phone, narrow and drawer pages. */
+#root .page:has(.conflict),
+.page:has(.conflict) {
+  padding-bottom: 0;
+  scroll-padding-bottom: 76px;
+}
+
+.planner[data-screen='phone'] .conflict-actions {
+  flex-wrap: nowrap;
+}
+
+/* The design has the button alone: the count is kept for screen readers. */
+.planner[data-screen='phone'] .conflict-count {
+  position: absolute;
+  overflow: hidden;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.planner[data-screen='phone'] .conflict-save {
+  flex: 1;
+  min-height: 48px;
+  font-size: 1rem;
 }
 
 /* Live preview */
@@ -3049,6 +3201,13 @@ a.button {
 /* A rule leaves room for the mark's padding, which would else wrap onto lines of their own. */
 .editor .cm-differs .cm-rule {
   width: calc(100% - 6px);
+}
+
+/* Forced colours take the tint and the underline off a table marked as a whole. */
+@media (forced-colors: active) {
+  .editor .cm-table-widget table.cm-differs {
+    outline: 2px solid Highlight;
+  }
 }
 
 /* An empty line has only this to show that it differs. */
@@ -3280,7 +3439,8 @@ a.button {
 }
 
 .planner[data-screen='phone'] .page {
-  padding: 20px 22px;
+  --page-pad-x: 22px;
+  padding: 20px var(--page-pad-x);
 }
 
 .planner[data-screen='phone'] .save-status {
@@ -3641,8 +3801,14 @@ a.button {
   display: none;
 }
 
+/* A card, as the template's text is: Settings has the desk behind it on a phone. */
 .planner[data-screen='phone'] .template-decisions {
-  padding: 0 0.75rem;
+  --page-pad-x: 14px;
+  margin: 1rem 0.5rem 0;
+  padding: 0 var(--page-pad-x);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  background: var(--page);
 }
 
 /* Finger-sized targets wherever the pointer is coarse. */

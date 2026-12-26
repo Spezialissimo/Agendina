@@ -18,6 +18,7 @@ import {
 import type { SyntaxNode } from '@lezer/common'
 import { findCheckboxes, isChecked, rowCheckboxes, toggleCheckbox } from './checkboxes.ts'
 import { differences, differingBlanks, shownDifferences, type Difference } from './differences.ts'
+import { hiddenLines, region, type Rows, shownPart, shownRows, stateNames } from './shownPart.ts'
 import { fullTree, splitCells } from './tables.ts'
 
 /**
@@ -331,12 +332,16 @@ function checkboxInput(view: EditorView, checked: boolean, label: string): HTMLI
   input.className = 'cm-checkbox'
   input.checked = checked
   input.tabIndex = -1
-  input.setAttribute('aria-label', label)
+  input.setAttribute('aria-label', view.state.facet(stateNames) ? stateName(checked) : label)
   if (view.state.readOnly) input.setAttribute('aria-readonly', 'true')
   return input
 }
 
 const DIFFERS = 'cm-differs'
+const SHORT_CELL = 4
+
+/** What names a checkbox where its text is read with it, as the description of an option. */
+const stateName = (checked: boolean) => (checked ? 'Done' : 'Not done')
 
 function differing(...content: (Node | string)[]): HTMLElement {
   const mark = document.createElement('mark')
@@ -369,16 +374,23 @@ class TableWidget extends WidgetType {
     readonly source: string,
     /** What differs, as positions in `source`. */
     readonly marks: Difference[],
+    /** The rows drawn, if not all of them. */
+    readonly rows: Rows | undefined,
   ) {
     super()
   }
   override eq(other: TableWidget) {
     return (
-      other.source === this.source && JSON.stringify(other.marks) === JSON.stringify(this.marks)
+      other.source === this.source &&
+      JSON.stringify([other.marks, other.rows]) === JSON.stringify([this.marks, this.rows])
     )
   }
   toDOM(view: EditorView) {
     const wrapper = document.createElement('div')
+    const drawn = (index: number) =>
+      this.rows === undefined || (index === 0 ? this.rows.header : this.rows.body.includes(index))
+    // A table with no row to show takes no room.
+    if (this.rows !== undefined && !this.rows.header && this.rows.body.length === 0) return wrapper
     wrapper.className = 'cm-table-widget'
     const table = document.createElement('table')
     const checkColumns = new Set<number>()
@@ -390,7 +402,7 @@ class TableWidget extends WidgetType {
     lines.forEach((line, index) => {
       const lineOffset = offset
       offset += line.length + 1
-      if (index === 1) return // the delimiter row
+      if (index === 1 || !drawn(index)) return // the delimiter row has no cells to show
       const row = document.createElement('tr')
       const boxes = index === 0 ? [] : rowCheckboxes(line, header)
       splitCells(line).forEach((cell, col) => {
@@ -409,6 +421,10 @@ class TableWidget extends WidgetType {
           })
           .sort((a, b) => a.from - b.from)
         const box = boxes.find((b) => b.col === col)
+        // Kept whole where cells wrap (the conflict screen): "Mo" is not to stand on two lines.
+        if (box !== undefined || cell.text.length <= SHORT_CELL) {
+          element.classList.add('cm-cell-short')
+        }
         if (box !== undefined) {
           checkColumns.add(col)
           const input = checkboxInput(view, box.checked, box.label)
@@ -539,18 +555,27 @@ interface Preview {
 
 function preview(state: EditorState): Preview {
   const focused = state.field(focusedField)
+  const part = state.facet(shownPart)
+  const all = livePreview(state, { focused })
+  const shown = region(
+    state,
+    all.filter((item) => item.kind === 'table'),
+  )
+  const within = ({ from }: { from: number }) => from >= shown.from && from <= shown.to
   const differingEmpty = differingBlanks(state)
-  const blanks = headingBlanks(state, { focused }).map((blank) => {
-    // A line that differs is shown at its full height, to be seen.
-    const open = blank.open || differingEmpty.includes(blank.from)
-    return Decoration.line({ class: open ? 'cm-blank cm-blank-open' : 'cm-blank' }).range(
-      blank.from,
-    )
-  })
+  const blanks = headingBlanks(state, { focused })
+    .filter(within)
+    .map((blank) => {
+      // A line that differs is shown at its full height, to be seen.
+      const open = blank.open || differingEmpty.includes(blank.from)
+      return Decoration.line({ class: open ? 'cm-blank cm-blank-open' : 'cm-blank' }).range(
+        blank.from,
+      )
+    })
   const emptyMarks = differingEmpty.map((from) =>
     Decoration.widget({ widget: new DifferingBlankWidget() }).range(from),
   )
-  const items = livePreview(state, { focused })
+  const items = all.filter(within)
   const ranges: Range<Decoration>[] = items.map((item) => {
     switch (item.kind) {
       case 'hide':
@@ -579,6 +604,7 @@ function preview(state: EditorState): Preview {
                 from: Math.max(mark.from, item.from) - item.from,
                 to: Math.min(mark.to, item.to) - item.from,
               })),
+            part === undefined ? undefined : shownRows(state, item, part),
           ),
           block: true,
         }).range(item.from, item.to)
@@ -586,7 +612,13 @@ function preview(state: EditorState): Preview {
   })
   return {
     decorations: Decoration.set(
-      [...ranges, ...blanks, ...emptyMarks, ...listMarks(state).map(listDecoration)],
+      [
+        ...ranges,
+        ...blanks,
+        ...emptyMarks,
+        ...listMarks(state).filter(within).map(listDecoration),
+        ...hiddenLines(state, shown),
+      ],
       true,
     ),
     differences: Decoration.set(
@@ -602,7 +634,9 @@ const previewField = StateField.define<Preview>({
   update(value, tr) {
     const reparsed = syntaxTree(tr.startState) !== syntaxTree(tr.state)
     const focusChanged = tr.effects.some((effect) => effect.is(setFocused))
-    const marked = tr.startState.facet(differences) !== tr.state.facet(differences)
+    const marked =
+      tr.startState.facet(differences) !== tr.state.facet(differences) ||
+      tr.startState.facet(shownPart) !== tr.state.facet(shownPart)
     return tr.docChanged || tr.selection !== undefined || reparsed || focusChanged || marked
       ? preview(tr.state)
       : value

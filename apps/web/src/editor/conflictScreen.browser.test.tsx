@@ -1,0 +1,278 @@
+import { merge3 } from '@agendina/core'
+import { describe, expect, it, vi } from 'vitest'
+import { page, userEvent } from 'vitest/browser'
+import { render } from 'vitest-browser-react'
+import '../styles.css'
+import { ConflictResolver } from './ConflictResolver.tsx'
+
+const lines = (...all: string[]) => all.join('\n')
+
+/** The screen for a real clash, in a page as high and wide as given. */
+async function screen(
+  base: string,
+  mine: string,
+  theirs: string,
+  { width = 600, height = 700, onResolve = vi.fn(), device = 'desktop' } = {},
+) {
+  const result = merge3(base, mine, theirs)
+  if (result.status !== 'conflict') throw new Error('no clash')
+  await render(
+    <div
+      id="root"
+      className="planner"
+      data-screen={device}
+      style={{ display: 'flex', width, height }}
+    >
+      <section className="page">
+        <button type="button">before</button>
+        <ConflictResolver chunks={result.chunks} onResolve={onResolve} onDiscard={vi.fn()} />
+      </section>
+    </div>,
+  )
+  await expect.poll(() => document.querySelectorAll('.cm-content').length).toBeGreaterThan(0)
+  return { onResolve }
+}
+
+const all = (selector: string, within: ParentNode = document) => [
+  ...within.querySelectorAll<HTMLElement>(selector),
+]
+
+/** The options of the clash, by their names. */
+const option = (name: 'mine' | 'theirs' | 'both') => {
+  const found = all('.clash-option')[['mine', 'theirs', 'both'].indexOf(name)]
+  if (found === undefined) throw new Error(`no option ${name}`)
+  return found
+}
+
+/** What an element shows, a line each: rows of tables with their cells, and lines of text. */
+const shown = (element: Element) =>
+  all('tr, .cm-line', element)
+    .filter((line) => line.getBoundingClientRect().height > 0)
+    .map((line) =>
+      line.tagName === 'TR'
+        ? all('th, td', line)
+            .map(
+              (cell) => cell.querySelector('input')?.getAttribute('aria-label') ?? cell.textContent,
+            )
+            .join(' | ')
+        : line.textContent,
+    )
+
+const context = () => all('.conflict-page > .markdown-view').map(shown)
+
+const HEAD = '| Exercise | Mo |'
+const RULE = '|---|---|'
+const table = (...rows: string[]) => lines('Training', '', HEAD, RULE, ...rows, '', 'End')
+
+describe('the conflict screen, drawn', () => {
+  it('shows a clash inside a table as its rows under the header', async () => {
+    const rows = (squat: string) => table('| Press | a |', squat, '| Row | b |')
+    await screen(rows('| Squat | c |'), rows('| Front squat | c |'), rows('| Back squat | c |'))
+
+    await expect.poll(() => shown(option('mine'))).toEqual(['Exercise | Mo', 'Front squat | c'])
+    expect(shown(option('theirs'))).toEqual(['Exercise | Mo', 'Back squat | c'])
+    expect(context()).toEqual([
+      ['Training', '', 'Exercise | Mo', 'Press | a'],
+      ['Exercise | Mo', 'Row | b', '', 'End'],
+    ])
+    expect(document.querySelector('.conflict')?.textContent).not.toMatch(/\||---/)
+  })
+
+  it('keeps both rows of a table in one table, as they are saved', async () => {
+    const rows = (squat: string) => table('| Press | a |', squat, '| Row | b |')
+    await screen(rows('| Squat | c |'), rows('| Front squat | c |'), rows('| Back squat | c |'))
+
+    await expect
+      .poll(() => shown(option('both')))
+      .toEqual(['Exercise | Mo', 'Front squat | c', 'Back squat | c'])
+    expect(all('table', option('both'))).toHaveLength(1)
+  })
+
+  it('leaves checkboxes in an option looking like checkboxes', async () => {
+    await screen('- [ ] Call Anna', '- [x] Call Anna', '- [ ] Call Ben')
+
+    await expect.poll(() => all('.cm-checkbox').length).toBeGreaterThan(0)
+    for (const box of all('.cm-checkbox')) {
+      expect(getComputedStyle(box).borderRadius).not.toBe('50%')
+      expect(box.getBoundingClientRect().width).toBeLessThan(17)
+    }
+  })
+
+  it('leaves out a header alone above a clash, as each option has it', async () => {
+    const rows = (squat: string) => table(squat, '| Row | b |')
+    await screen(rows('| Squat | c |'), rows('| Front squat | c |'), rows('| Back squat | c |'))
+
+    await expect.poll(() => shown(option('mine'))).toEqual(['Exercise | Mo', 'Front squat | c'])
+    expect(context()[0]).toEqual(['Training', ''])
+  })
+
+  it('shows a clash that changes the header row, and the rows without a header after it', async () => {
+    const head = (name: string) => lines(`| ${name} | Mo |`, RULE, '| Squat | a |', '', 'End')
+    await screen(head('Exercise'), head('Lift'), head('Move'))
+
+    await expect.poll(() => shown(option('mine'))).toEqual(['Lift | Mo'])
+    expect(shown(option('theirs'))).toEqual(['Move | Mo'])
+    expect(shown(option('both'))).toEqual(['Lift | Mo', 'Move | Mo'])
+    expect(context()).toEqual([['Squat | a', '', 'End']])
+  })
+
+  it('shows a clash that changes the delimiter row as the header, and says what differs', async () => {
+    const rule = (delimiter: string) => lines(HEAD, delimiter, '| Squat | a |')
+    await screen(rule(RULE), rule('|:--|---|'), rule('|---|--:|'))
+
+    await expect.poll(() => shown(option('mine'))).toEqual(['Exercise | Mo'])
+    expect(shown(option('theirs'))).toEqual(['Exercise | Mo'])
+    expect(context()).toEqual([[], ['Exercise | Mo', 'Squat | a']])
+    await expect
+      .poll(() =>
+        page.getByText('The only difference is in how table columns are aligned.').query(),
+      )
+      .not.toBeNull()
+    expect(
+      page.getByText('The only difference is in how table columns are aligned.').element(),
+    ).toBeVisible()
+  })
+
+  it('shows a clash with a blank line in it', async () => {
+    await screen('start\nold\nend', 'start\none\n\ntwo\nend', 'start\nthree\nend')
+
+    await expect.poll(() => shown(option('mine'))).toEqual(['one', '', 'two'])
+    expect(shown(option('theirs'))).toEqual(['three'])
+    expect(context()).toEqual([['start'], ['end']])
+  })
+
+  it('reads lines cut out of a code block as code', async () => {
+    const code = (...body: string[]) => lines('```', ...body, '```')
+    await screen(code('# one'), code('# two', '- [ ] not a to-do'), code('# three'))
+
+    await expect.poll(() => shown(option('mine'))).toEqual(['# two', '- [ ] not a to-do'])
+    expect(all('input[type="checkbox"]')).toEqual([])
+    expect(all('.cm-h1')).toEqual([])
+    expect(context()).toEqual([['```'], ['```']])
+  })
+
+  it('indents a nested to-do as on the page, without the to-dos above it', async () => {
+    const list = (oil: string) => lines('- [ ] Shop', '  - [ ] Food', `    - [ ] ${oil}`)
+    await screen(list('Oil'), list('Olive oil'), list('Good oil'))
+
+    await expect.poll(() => shown(option('mine'))).toEqual([expect.stringMatching(/^ +Olive oil$/)])
+    expect(all('input[type="checkbox"]', option('mine'))).toHaveLength(1)
+    const left = (element: Element | undefined) => element?.getBoundingClientRect().left ?? NaN
+    const boxes = (element: Element | undefined) =>
+      element === undefined ? [] : all('input[type="checkbox"]', element)
+    const above = all('.conflict-page > .markdown-view')[0]
+    const [shop, food] = boxes(above)
+    const oil = boxes(option('mine'))[0]
+    // Two steps in, though neither of the to-dos above it is in the option.
+    const indent = left(oil) - left(all('.markdown-view', option('mine'))[0])
+    expect(indent).toBeCloseTo(2 * (left(food) - left(shop)), 0)
+    expect(indent).toBeGreaterThan(0)
+  })
+
+  it('has one tab stop for each clash, then the buttons', async () => {
+    const wide = (cell: string) => table(`| ${cell} | [ ] |`, '| [a](https://example.com) | b |')
+    await screen(wide('Squat'), wide('Front squat'), wide('Back squat'))
+    await expect.poll(() => shown(option('both')).length).toBe(3)
+
+    all('button')[0]?.focus()
+    const stops = []
+    for (let i = 0; i < 3; i++) {
+      await userEvent.tab()
+      const focused = document.activeElement as HTMLInputElement
+      stops.push(focused.type === 'radio' ? `radio ${focused.value}` : focused.textContent)
+    }
+
+    expect(stops).toEqual(['radio both', 'Discard my version', 'Save page'])
+  })
+
+  it('wraps a table rather than scrolling it, which only a pointer could do', async () => {
+    const columns = (first: string) =>
+      lines(
+        '| Exercise | Monday morning | Tuesday evening | Wednesday noon | Thursday night |',
+        '|---|---|---|---|---|',
+        `| ${first} | a long remark here | another long remark | unbreakableunbreakable | d |`,
+      )
+    await screen(columns('Squat'), columns('Front squat'), columns('Back squat'), { width: 360 })
+    await expect.poll(() => all('table').length).toBeGreaterThan(2)
+
+    for (const scroller of all('.cm-scroller')) {
+      expect(scroller.scrollWidth).toBeLessThanOrEqual(scroller.clientWidth)
+    }
+    const conflict = all('.page')[0] as HTMLElement
+    expect(conflict.scrollWidth).toBeLessThanOrEqual(conflict.clientWidth)
+  })
+
+  it('keeps short words of a narrow table whole', async () => {
+    const rows = (squat: string) =>
+      lines('| Exercise | Mo | We | Fr |', '|---|---|---|---|', `| ${squat} | [x] | [ ] | [ ] |`)
+    await screen(rows('Squat'), rows('Front squat'), rows('Back squat'), { width: 237 })
+    await expect.poll(() => all('th', option('mine')).length).toBe(4)
+
+    for (const cell of all('th', option('mine')).slice(1)) {
+      // One line high, its padding included.
+      expect(cell.getBoundingClientRect().height).toBeLessThan(40)
+    }
+    for (const scroller of all('.cm-scroller')) {
+      expect(scroller.scrollWidth).toBeLessThanOrEqual(scroller.clientWidth)
+    }
+  })
+
+  it.each(['desktop', 'phone'])(
+    'keeps the bar in view and off the last option: %s',
+    async (device) => {
+      const long = (last: string) =>
+        lines(...Array.from({ length: 40 }, (_, i) => `line ${String(i)}`), last)
+      await screen(long('end'), long('mine'), long('theirs'), { height: 500, device })
+      await expect.poll(() => shown(option('both')).length).toBe(2)
+      const scroller = all('.page')[0] as HTMLElement
+      const bar = () => (all('.conflict-actions')[0] as HTMLElement).getBoundingClientRect()
+      const bottom = () => scroller.getBoundingClientRect().bottom
+
+      expect(scroller.scrollHeight).toBeGreaterThan(scroller.clientHeight)
+      expect(Math.abs(bar().bottom - bottom())).toBeLessThanOrEqual(2)
+      scroller.scrollTop = scroller.scrollHeight
+      await expect
+        .poll(() => option('both').getBoundingClientRect().bottom)
+        .toBeLessThanOrEqual(bar().top)
+      expect(Math.abs(bar().bottom - bottom())).toBeLessThanOrEqual(2)
+
+      // By keyboard, a choice that the bar is over is brought out from under it.
+      const radio = all('input', option('both'))[0] as HTMLElement
+      scroller.scrollTop += radio.getBoundingClientRect().top - bar().top - 10
+      expect(radio.getBoundingClientRect().top).toBeGreaterThan(bar().top)
+      all('button')[0]?.focus({ preventScroll: true })
+      await userEvent.tab()
+      expect(document.activeElement).toBe(radio)
+      expect(radio.getBoundingClientRect().bottom).toBeLessThanOrEqual(bar().top)
+    },
+  )
+
+  it('is read out with whether a to-do is done', async () => {
+    await screen('- [ ] Call Anna', '- [x] Call Anna', '- [ ] Call Ben')
+    await expect.poll(() => all('.cm-checkbox').length).toBe(4)
+
+    expect(page.getByRole('radio', { name: 'Keep mine' }).element()).toHaveAccessibleDescription(
+      /^Done ?Call ?Anna$/,
+    )
+    expect(
+      page.getByRole('radio', { name: 'Keep the other version' }).element(),
+    ).toHaveAccessibleDescription(/^Not done ?Call ?Ben$/)
+  })
+
+  it('selects and saves by keyboard', async () => {
+    const { onResolve } = await screen('a', 'b', 'c')
+    await expect.poll(() => shown(option('both'))).toEqual(['b', 'c'])
+
+    all('button')[0]?.focus()
+    await userEvent.tab()
+    await userEvent.keyboard('[Space]')
+    await expect.poll(() => page.getByText('All choices made').query()).not.toBeNull()
+    expect(page.getByText('All choices made').element()).toBeVisible()
+    await userEvent.keyboard('{ArrowUp}')
+    await userEvent.tab()
+    await userEvent.tab()
+    await userEvent.keyboard('{Enter}')
+
+    expect(onResolve).toHaveBeenCalledWith('c')
+  })
+})

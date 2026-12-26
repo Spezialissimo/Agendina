@@ -69,10 +69,10 @@ test('a week of journaling', async ({ page }) => {
     })
     await tuesday.fill('Run 8km')
 
-    const resolver = page.getByRole('group', { name: 'This page changed elsewhere' })
+    const resolver = page.getByRole('group', { name: 'This page also changed on another device' })
     await expect(resolver).toBeVisible()
     await resolver.getByRole('radio', { name: /Keep mine/ }).check()
-    await resolver.getByRole('button', { name: 'Save' }).click()
+    await resolver.getByRole('button', { name: 'Save page' }).click()
 
     await expect(tuesday).toHaveText('Run 8km')
     await savedOnServer(page, 'day/2026-10-27', 'Run 8km')

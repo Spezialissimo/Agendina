@@ -127,7 +127,7 @@ describe('writing on a page', () => {
       expect(status(TODAY)).toHaveTextContent('Conflict')
     })
     // Your text is kept in the resolve panel (see conflicts.test.tsx), never overwritten.
-    const resolver = screen.getByRole('group', { name: 'This page changed elsewhere' })
+    const resolver = screen.getByRole('group', { name: 'This page also changed on another device' })
     expect(within(resolver).getByRole('radio', { name: /Keep mine/ })).toHaveAccessibleDescription(
       'Run 8km',
     )

@@ -13,12 +13,16 @@ export const differences = Facet.define<readonly Difference[], readonly Differen
   combine: (values) => values.flat(),
 })
 
+/** A position of `source` as the editor has it, where a Windows line ending is one character. */
+export const editorPosition = (source: string, at: number) =>
+  at - (source.slice(0, at).match(/\r\n/g)?.length ?? 0)
+
 /**
  * The ranges of `marks` that lie within `source`, as positions in the editor's text, where a
  * Windows line ending is one character. Empty, reversed and out-of-range marks are dropped.
  */
 export function marksWithin(source: string, marks: readonly Difference[]): Difference[] {
-  const position = (at: number) => at - (source.slice(0, at).match(/\r\n/g)?.length ?? 0)
+  const position = (at: number) => editorPosition(source, at)
   // Half a surrogate pair (of an emoji) cannot be drawn: a mark that has one takes both.
   const halves = (at: number) => /[\uD800-\uDBFF][\uDC00-\uDFFF]/.test(source.slice(at - 1, at + 1))
   return marks

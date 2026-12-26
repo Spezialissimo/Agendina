@@ -29,7 +29,7 @@ export function splitCells(line: string): Cell[] {
   })
 }
 
-const DELIMITER_ROW = /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/
+export const DELIMITER_ROW = /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/
 /** A table cell that is a checkbox: exactly `[ ]` or `[x]`. */
 export const CHECKBOX_CELL = /^\[[ xX]\]$/
 

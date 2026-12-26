@@ -253,7 +253,7 @@ describe('live updates from other devices', () => {
 
     const resolver = await screen.findByRole(
       'group',
-      { name: 'This page changed elsewhere' },
+      { name: 'This page also changed on another device' },
       { timeout: 3000 },
     )
     expect(within(resolver).getByRole('radio', { name: /Keep mine/ })).toHaveAccessibleDescription(
@@ -408,7 +408,7 @@ describe('live updates from other devices', () => {
     replaceText(textbox, 'Run 8km')
     const resolver = await screen.findByRole(
       'group',
-      { name: 'This page changed elsewhere' },
+      { name: 'This page also changed on another device' },
       { timeout: 3000 },
     )
     // While I decide, the other device changes the page once more, and the app hears about it.
