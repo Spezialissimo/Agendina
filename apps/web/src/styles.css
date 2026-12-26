@@ -2318,6 +2318,454 @@ button.week-grid-row[aria-current] {
   }
 }
 
+/* A note: where it is and its tools, then its title and "New note here"; its text; the notes
+   inside. The title starts where it does on the pages of the planner. */
+.note-page {
+  padding-top: 14px;
+  container: note-page / inline-size;
+}
+
+.drawer-frame .drawer-pages .note-page {
+  padding-top: 10px;
+}
+
+/* The focus comes here when the note it was in has gone. It is not a control: no ring. */
+.note-page:focus-visible {
+  outline: none;
+}
+
+.note-header {
+  display: grid;
+  flex: none;
+  grid-template:
+    'place place tools' minmax(36px, auto)
+    'title new new' auto / minmax(0, 1fr) auto auto;
+  align-items: center;
+}
+
+.note-header[data-top] {
+  grid-template: 'title tools new' auto / minmax(0, 1fr) auto auto;
+  align-items: start;
+  padding-top: 12px;
+}
+
+.drawer-frame .drawer-pages .note-header[data-top] {
+  padding-top: 10px;
+}
+
+.note-path {
+  grid-area: place;
+  position: relative;
+  min-width: 0;
+  margin-left: -6px;
+  color: var(--soft);
+}
+
+.note-path ol {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.note-path li {
+  flex: none;
+}
+
+/* The last level gives way where even the shortened path does not fit. */
+.note-path li:last-child {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.note-path button,
+.note-path-measured {
+  display: flex;
+  align-items: center;
+  max-width: 100%;
+  height: 32px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--soft);
+  font: inherit;
+  white-space: nowrap;
+}
+
+.note-path button > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.note-path svg {
+  width: 16px;
+  height: 16px;
+}
+
+.note-path-measure {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 0;
+  overflow: hidden;
+  visibility: hidden;
+}
+
+.note-path-measure > span {
+  display: flex;
+  gap: 2px;
+  width: max-content;
+}
+
+.note-page .note-title {
+  grid-area: title;
+  position: relative;
+  min-width: 0;
+  margin: 2px 0 0;
+  font-family: var(--font-writing);
+  font-size: calc(1.75rem * var(--text-scale));
+  line-height: calc(36 / 28);
+  overflow-wrap: anywhere;
+}
+
+.note-header[data-top] .note-title {
+  margin-top: 0;
+}
+
+/* As wide and high as the copy of its text that it lies on, line for line. */
+.note-title textarea {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  /* Its last letters reach a little below the line: without room for that it could scroll. */
+  height: calc(100% + 2px);
+  overflow: hidden;
+  resize: none;
+}
+
+.note-title textarea,
+.note-title-copy {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.note-title textarea {
+  outline: none;
+}
+
+.note-title-copy {
+  display: block;
+  visibility: hidden;
+}
+
+.note-new {
+  grid-area: new;
+  align-self: start;
+  margin: 2px 0 0 24px;
+  white-space: nowrap;
+}
+
+.note-header[data-top] .note-new {
+  margin: 0 0 0 10px;
+}
+
+.note-new svg {
+  width: 14px;
+  height: 14px;
+  stroke-width: 1.8;
+}
+
+/* For a moment only: it does not change its looks for that. */
+.note-new[aria-disabled='true'] {
+  background: var(--page);
+  color: var(--ink);
+}
+
+.note-header .page-tools {
+  grid-area: tools;
+  align-items: center;
+  gap: 8px;
+  margin-left: 16px;
+}
+
+/* Wide enough for "Unsaved changes": nothing moves while the user types. */
+.note-header .page-status {
+  width: auto;
+  min-width: 104px;
+  text-align: right;
+}
+
+.note-header .page-status::before {
+  content: none;
+}
+
+.note-header .save-status {
+  position: static;
+}
+
+.note-header .page-text-size {
+  min-height: 0;
+  margin-right: -6px;
+  padding: 4px 6px;
+  font-size: 15px;
+}
+
+.note-header[data-top] .page-tools {
+  min-height: 36px;
+}
+
+/* A panel under about 480px: the button and the tools have a row of their own below the title. */
+@container note-page (max-width: 413.98px) {
+  .note-header {
+    grid-template:
+      'place place' minmax(36px, auto)
+      'title title' auto
+      'new tools' auto / auto minmax(0, 1fr);
+  }
+
+  .note-header[data-top] {
+    grid-template:
+      'title title' auto
+      'new tools' auto / auto minmax(0, 1fr);
+  }
+
+  .note-header .note-new,
+  .note-header[data-top] .note-new {
+    margin: 10px 0 4px;
+  }
+
+  .note-header .page-tools {
+    margin: 10px 0 4px 8px;
+  }
+
+  .note-header .page-status {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .note-header .save-status {
+    white-space: normal;
+  }
+}
+
+.note-notice {
+  margin: 12px 0 0;
+}
+
+/* The text is as high as it is, with the notes inside right under it. */
+.note-page > .editor {
+  margin-top: 8px;
+}
+
+.note-page:has(> .note-cards) > .editor {
+  flex: none;
+  min-height: 0;
+}
+
+.note-cards {
+  flex: none;
+  margin-top: 26px;
+}
+
+.note-cards h3 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 20px;
+}
+
+.note-cards h3 > span {
+  color: var(--soft);
+  font-weight: 400;
+}
+
+.note-cards-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(200px, 100%), 1fr));
+  gap: 16px;
+  margin-top: 10px;
+}
+
+.note-card {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  height: 176px;
+  padding: 14px 16px 12px;
+  border: 1px solid var(--edge);
+  border-radius: var(--radius);
+  background: var(--page);
+  color: var(--ink);
+  font: 400 14px / 20px var(--font-writing);
+  text-align: left;
+}
+
+/* One column: as high as its text. */
+@container note-page (max-width: 415.98px) {
+  .note-card {
+    height: auto;
+    max-height: 176px;
+  }
+}
+
+/* A small stack. */
+.note-card[data-holds-notes] {
+  box-shadow:
+    4px 4px 0 -1px var(--page),
+    4px 4px 0 0 var(--edge);
+}
+
+.note-card strong {
+  display: -webkit-box;
+  flex: none;
+  overflow: hidden;
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 23px;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+
+.note-card strong[data-untitled] {
+  color: var(--soft);
+}
+
+.note-card-text {
+  display: block;
+  flex: 0 1 auto;
+  min-height: 0;
+  margin-top: 4px;
+  overflow: hidden;
+  color: var(--soft);
+}
+
+.note-card-text > span {
+  display: block;
+}
+
+.note-card-text[data-fades] {
+  mask-image: linear-gradient(#000 60%, transparent);
+}
+
+.note-card-inside {
+  flex: none;
+  margin-top: auto;
+  padding-top: 6px;
+  color: var(--soft);
+  font: 13px / 18px var(--font-ui);
+}
+
+/* In the layout editor it has the header of a page. */
+.page-preview.note-page {
+  padding-top: 26px;
+}
+
+.drawer-frame .drawer-pages .page-preview.note-page {
+  padding-top: 20px;
+}
+
+.page-preview.note-page .page-preview-content {
+  flex: none;
+}
+
+.note-page > .page-preview-content > .markdown-view.editor {
+  margin-top: 8px;
+}
+
+/* The text of a card is all of one size. */
+.note-card .editor .cm-editor {
+  color: inherit;
+  font-size: 14px;
+}
+
+.note-card .editor .cm-scroller {
+  line-height: 20px;
+}
+
+.note-card .editor .cm-line:is(.cm-h1, .cm-h2, .cm-h3, .cm-h4, .cm-h5, .cm-h6) {
+  padding: 4px 0 0;
+  font-size: inherit;
+  line-height: inherit;
+}
+
+.note-card .editor .cm-line:is(.cm-h1, .cm-h2, .cm-h3, .cm-h4, .cm-h5, .cm-h6):first-child {
+  padding-top: 0;
+}
+
+.note-card .editor .cm-line.cm-blank + .cm-line:is(.cm-h1, .cm-h2, .cm-h3, .cm-h4, .cm-h5, .cm-h6) {
+  padding-top: 0;
+}
+
+.note-card .editor .cm-line.cm-blank:not(.cm-blank-open),
+.note-card
+  .editor
+  .cm-line.cm-blank:not(.cm-blank-open):has(
+    + .cm-line:is(.cm-h1, .cm-h2, .cm-h3, .cm-h4, .cm-h5, .cm-h6)
+  ) {
+  height: 4px;
+  line-height: 4px;
+}
+
+.note-card .editor .cm-link {
+  color: inherit;
+}
+
+@media (hover: hover) {
+  .note-path button:hover,
+  .menu button:hover {
+    background: var(--chip);
+    color: var(--ink);
+  }
+
+  .note-card:hover {
+    border-color: var(--ink);
+  }
+}
+
+/* A menu, under its button. */
+.menu {
+  position: fixed;
+  z-index: 20;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  width: 200px;
+  padding: 6px;
+}
+
+.menu button {
+  display: block;
+  overflow: hidden;
+  width: 100%;
+  min-height: 40px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.menu button:focus {
+  background: var(--chip);
+}
+
+.menu button:focus-visible {
+  outline-offset: -2px;
+}
+
 /* The page's text scales together: the editor, the title and the subtitle all use this factor. */
 .page {
   --text-scale: 1;
@@ -3672,7 +4120,7 @@ a.button {
 }
 
 /* The editor's own margin, which a MarkdownView is otherwise without. */
-.page-preview .markdown-view.editor {
+.page-preview-content > .markdown-view.editor {
   margin-top: 14px;
 }
 

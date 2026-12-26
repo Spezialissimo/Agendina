@@ -14,6 +14,7 @@ import {
   resolveLayout,
   revealPage,
   saveEditedLayout,
+  shownNotes,
   type DayKey,
   type Direction,
   type Edge,
@@ -49,6 +50,7 @@ import { SettingsPage } from '../settings/SettingsPage.tsx'
 import { parseSettingsPath, settingsPath, type SettingsCategory } from '../settings/settingsPath.ts'
 import { DrawerFrame } from './DrawerFrame.tsx'
 import { LayoutView } from './LayoutView.tsx'
+import { OpenNotesContext, useOpenNotes, useOpenNotesHistory } from '../notes/openNotes.ts'
 import { TopBar } from './TopBar.tsx'
 import { MonthPopupContext, PlannerContext } from './PlannerContext.tsx'
 import { PageFocus, PageFocusContext, focusTarget, type PageFocusApi } from './pageFocus.ts'
@@ -262,6 +264,14 @@ function Planner({
     },
     [openEdgesNow, setOpenEdges],
   )
+  useOpenNotesHistory()
+  const openNotes = useOpenNotes(activeId ?? '')
+  const openNotesHere = useMemo<ContextType<typeof OpenNotesContext>>(() => {
+    if (active === undefined || weekRule === undefined) return undefined
+    const resolved = resolveLayout(active.layout, focus, weekRule)
+    const onScreen = { children: openChildren, drawers: openDrawers }
+    return { layoutId: active.id, shown: shownNotes(resolved, onScreen, openNotes), currentDay }
+  }, [active, weekRule, focus, openChildren, openDrawers, openNotes, currentDay])
   // The month closes with the top bar's controls, so that it is not open when they are back.
   if (calendarOpen && editingLayout) setCalendarOpen(false)
   const monthPopup = useMemo(
@@ -778,32 +788,34 @@ function Planner({
               )}
               {settings !== undefined && active !== undefined && live && !editingLayout && (
                 <PlannerContext value={plannerContext}>
-                  <DrawerFrame
-                    layout={resolveLayout(active.layout, focus, settings.weekRule)}
-                    openDrawers={openDrawers}
-                    nameOf={(node) => nodeTitle(node, locale, settings.weekRule)}
-                    onToggle={toggleDrawer}
-                    resizable={!active.preset}
-                    onResizeDrawer={(edge, size) => {
-                      update({
-                        ...settings,
-                        layouts: resizeDrawer(settings.layouts, active.id, edge, size),
-                      })
-                    }}
-                    renderNode={(node) => (
-                      <LayoutView
-                        layout={node}
-                        open={openChildren}
-                        onOpen={openChild}
-                        onResize={(splitId, sizes) => {
-                          update({
-                            ...settings,
-                            layouts: resizeLayout(settings.layouts, active.id, splitId, sizes),
-                          })
-                        }}
-                      />
-                    )}
-                  />
+                  <OpenNotesContext value={openNotesHere}>
+                    <DrawerFrame
+                      layout={resolveLayout(active.layout, focus, settings.weekRule)}
+                      openDrawers={openDrawers}
+                      nameOf={(node) => nodeTitle(node, locale, settings.weekRule)}
+                      onToggle={toggleDrawer}
+                      resizable={!active.preset}
+                      onResizeDrawer={(edge, size) => {
+                        update({
+                          ...settings,
+                          layouts: resizeDrawer(settings.layouts, active.id, edge, size),
+                        })
+                      }}
+                      renderNode={(node) => (
+                        <LayoutView
+                          layout={node}
+                          open={openChildren}
+                          onOpen={openChild}
+                          onResize={(splitId, sizes) => {
+                            update({
+                              ...settings,
+                              layouts: resizeLayout(settings.layouts, active.id, splitId, sizes),
+                            })
+                          }}
+                        />
+                      )}
+                    />
+                  </OpenNotesContext>
                 </PlannerContext>
               )}
             </main>

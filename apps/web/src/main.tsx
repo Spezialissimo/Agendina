@@ -15,7 +15,10 @@ blurWhenKeyboardCloses()
 
 createRoot(root).render(
   <StrictMode>
-    <AppProviders currentPath={() => router.state.location.pathname}>
+    <AppProviders
+      currentPath={() => router.state.location.pathname}
+      currentState={() => router.state.location.state as unknown}
+    >
       <RouterProvider router={router} />
     </AppProviders>
   </StrictMode>,

@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from '
 import type { Api } from '../api/client.ts'
 import { type PageSaver, useSession } from '../auth/session.ts'
 import { useApi } from '../app/AppProviders.tsx'
+import { isDraft } from '../notes/newNote.ts'
 import { useTitleUnsaved } from '../notes/noteTitle.ts'
 import { placeToComeBack, storeNote, type NotePlace } from '../notes/useNoteTree.ts'
 import { useTemplateFor } from '../templates/useTemplate.ts'
@@ -32,10 +33,14 @@ interface Sync {
   timer: ReturnType<typeof setTimeout> | undefined
 }
 
-/** The saved note of a page, shared by everything that shows the page. */
+/**
+ * The saved note of a page, shared by everything that shows the page. One just made here is not
+ * asked for before the server has answered with it: that would find nothing, as if it were gone.
+ */
 export const noteQuery = (api: Api, kind: PageKind, key: string) => ({
   queryKey: ['note', kind, key],
   queryFn: () => api.getNote(kind, key),
+  enabled: ({ state }: { state: { data?: Note | null | undefined } }) => !isDraft(state.data),
 })
 
 /** Two changes to `base` as one text; lines that both changed are both kept. */

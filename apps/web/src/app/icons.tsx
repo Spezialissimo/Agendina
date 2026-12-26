@@ -37,6 +37,15 @@ export function CommandIcon() {
   )
 }
 
+/** Three dots in a row: what does not show here. */
+export function MoreIcon() {
+  return (
+    <Icon viewBox="0 0 16 16">
+      <path d="M3 8h.01M8 8h.01M13 8h.01" strokeWidth="2.8" />
+    </Icon>
+  )
+}
+
 /** Sliders, as drawn in docs/design. */
 export function SettingsIcon() {
   return (

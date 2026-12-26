@@ -1,4 +1,4 @@
-import type { PanelView } from '@agendina/core'
+import { ROOT_NOTE, type PanelView } from '@agendina/core'
 import { render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -129,6 +129,21 @@ describe('a page in the layout editor', () => {
     expect(container.querySelector('h2')?.textContent).toBe('Notes')
     expect(screen.getByText('Notes browser')).toBeDefined()
     expect(screen.queryByRole('heading')).toBeNull()
+  })
+
+  it('shows the top note and the notes in it for the notes browser, with nothing to reach', async () => {
+    const api = new Api(server.fetch)
+    await api.saveNote('note', ROOT_NOTE, 'Everything without a date.', 0)
+    const key = '3f2a0000-0000-4000-8000-000000000001'
+    await api.createNote({ key, title: 'Apps', parentKey: ROOT_NOTE })
+
+    const { container } = show({ type: 'notesBrowser' }, 'Notes browser')
+
+    await expect.poll(() => lines(container)).toEqual(['Everything without a date.'])
+    await expect.poll(() => container.querySelector('.note-card strong')?.textContent).toBe('Apps')
+    expect(screen.queryByRole('button')).toBeNull()
+    expect(screen.queryByRole('heading')).toBeNull()
+    expect(container.querySelector('.note-card')?.closest('[inert]')).not.toBeNull()
   })
 
   it('shows the month for the calendar, with nothing in it to reach', () => {
