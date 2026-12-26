@@ -146,3 +146,57 @@ describe('a settings request that is never answered', () => {
     expect(await screen.findByRole('button', { name: 'Sign in' })).toBeInTheDocument()
   })
 })
+
+describe('the page hidden and shown again while settings are being saved', () => {
+  let server: TestServer
+  let api: Api
+
+  beforeEach(async () => {
+    server = await startTestServer()
+    await server.signup()
+    api = new Api(server.fetch)
+  })
+
+  afterEach(async () => {
+    await server.close()
+  })
+
+  const firstDay = () => screen.getByRole('combobox', { name: 'Week starts on' })
+  // Longer than a change waits before it is sent.
+  const due = () => new Promise((resolve) => setTimeout(resolve, 600))
+
+  const openGeneral = async () => {
+    const saves = holdSaves(server)
+    const view = renderApp(server, '/day/2026-10-26/settings/general')
+    await screen.findByRole('combobox', { name: 'Week starts on' })
+    return { ...view, saves }
+  }
+
+  it.each([
+    ['another save is under way', true],
+    ['nothing else is under way', false],
+  ])('stores the newest change, when %s', async (_when, busy) => {
+    const { user, saves } = await openGeneral()
+    if (busy) {
+      await user.selectOptions(firstDay(), 'Sunday')
+      await due()
+    }
+    await user.selectOptions(firstDay(), 'Saturday')
+    if (busy) await due()
+    act(() => {
+      window.dispatchEvent(new Event('pagehide'))
+    })
+    await user.selectOptions(firstDay(), 'Monday')
+    await due()
+    // Nothing is sent behind the one the hidden page sent: it could arrive first.
+    expect(saves.sent).toHaveLength(busy ? 2 : 1)
+
+    for (let i = 0; i < 6; i++) await saves.release()
+
+    await waitFor(async () => {
+      expect((await api.settings()).weekRule.firstDay).toBe(1)
+    })
+    expect(firstDay()).toHaveDisplayValue('Monday')
+    expect(saves.sent.at(-1)).toMatchObject({ weekRule: { firstDay: 1 } })
+  })
+})

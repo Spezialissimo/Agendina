@@ -22,7 +22,15 @@ import {
   type ResolvedNode,
 } from '@agendina/core'
 import { useQueryClient } from '@tanstack/react-query'
-import { useCallback, useEffect, useLayoutEffect, useMemo, useState, type ContextType } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ContextType,
+} from 'react'
 import { Navigate, useNavigate, useParams } from 'react-router'
 import { ConfirmDialog } from '../app/ConfirmDialog.tsx'
 import { UnresolvedContext, UnresolvedPages } from '../editor/unresolved.ts'
@@ -176,6 +184,9 @@ function Planner({
   const [paletteOpen, setPaletteOpen] = useState(false)
   const [calendarOpen, setCalendarOpen] = useState(false)
   const [signOutFailed, setSignOutFailed] = useState(false)
+  const [signingOut, setSigningOut] = useState(false)
+  // Also from the command palette, which has no button to show it on.
+  const signOutUnderWay = useRef(false)
   // Conflicts left undecided, kept while the planner is: signing out ends them.
   const [unresolved] = useState(() => new UnresolvedPages())
   /** Asked before signing out would drop this many of them; `leave` asks what else is at stake. */
@@ -488,6 +499,9 @@ function Planner({
   }, [unresolved])
 
   const signOutNow = useCallback(async () => {
+    if (signOutUnderWay.current) return
+    signOutUnderWay.current = true
+    setSigningOut(true)
     setSignOutFailed(false)
     try {
       // First, while still signed in: a setting changed a moment ago is not saved yet.
@@ -496,6 +510,8 @@ function Planner({
       await queryClient.resetQueries()
     } catch {
       setSignOutFailed(true)
+      setSigningOut(false)
+      signOutUnderWay.current = false
     }
   }, [api, queryClient, flush])
   // The conflicts are asked about first, so that staying leaves the rest as it was.
@@ -734,6 +750,7 @@ function Planner({
                 focusLayout={layoutDraft.returnTo}
                 onLayoutFocused={layoutDraft.returned}
                 onSignOut={signOut}
+                signingOut={signingOut}
               />
             </PlannerContext>
           )}

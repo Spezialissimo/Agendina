@@ -26,12 +26,8 @@ export function useSettings() {
   // The requests run one at a time: of two under way, the older could arrive last and undo the
   // other.
   const queue = useRef<Promise<unknown>>(Promise.resolve())
-  const waiting = useRef(0)
   const inTurn = useCallback(<T>(task: () => Promise<T>): Promise<T> => {
-    waiting.current += 1
-    const run = queue.current.then(task).finally(() => {
-      waiting.current -= 1
-    })
+    const run = queue.current.then(task)
     queue.current = run.catch(() => undefined)
     return run
   }, [])
@@ -39,22 +35,21 @@ export function useSettings() {
   // The turn asked for and not yet taken: it will send the newest, so one is enough. Without it
   // the retries of a server that does not answer would pile up.
   const nextFlush = useRef<Promise<void>>(undefined)
-  const savesAsked = useRef(0)
+  // Counts what took over from the flushes asked for before it.
+  const takenOver = useRef(0)
 
   /** Sends one version of the settings. A change made meanwhile stays unsaved, for its turn. */
   const send = useCallback(
-    async (settings: UserSettings, { keepalive = false } = {}): Promise<boolean> => {
+    async (settings: UserSettings): Promise<void> => {
       try {
-        const saved = await api.saveSettings(settings, { keepalive })
-        if (latest.current !== undefined && latest.current !== settings) return true
+        const saved = await api.saveSettings(settings)
+        if (latest.current !== undefined && latest.current !== settings) return
         latest.current = undefined
         queryClient.setQueryData(SETTINGS_QUERY, saved)
         setUnsaved(undefined)
         setSaveFailed(false)
-        return true
       } catch {
         if (latest.current === settings) setSaveFailed(true)
-        return false
       }
     },
     [api, queryClient],
@@ -66,29 +61,28 @@ export function useSettings() {
       clearTimeout(timer.current)
       timer.current = undefined
       const settings = latest.current
-      // A closing page cannot wait for its turn.
+      // A closing page cannot wait for its turn. It may live on, though: the change stays unsaved,
+      // and is sent again in turn, after this request and what is under way.
       if (keepalive && settings !== undefined) {
-        const busy = waiting.current > 0
-        const sent = send(settings, { keepalive })
-        // What is under way may arrive after this one: if the page lives on, send it again.
-        if (busy) void inTurn(async () => ((await sent) ? send(settings) : false))
-        await sent
-        return
+        const sent = api.saveSettings(settings, { keepalive }).catch(() => undefined)
+        takenOver.current += 1
+        nextFlush.current = undefined
+        void inTurn(() => sent)
       }
       if (nextFlush.current !== undefined) return nextFlush.current
-      const asked = savesAsked.current
+      const asked = takenOver.current
       const run: Promise<void> = inTurn(async () => {
         if (nextFlush.current === run) nextFlush.current = undefined
-        // A `save` asked for meanwhile has what was waiting then, and what was changed after it
-        // must not be sent before it.
-        if (savesAsked.current !== asked) return
+        // What took over meanwhile sends what was waiting then, and what was changed after it
+        // must not be sent before that.
+        if (takenOver.current !== asked) return
         // Read at its turn: the newest, or nothing when that has been saved meanwhile.
         if (latest.current !== undefined) await send(latest.current)
       })
       nextFlush.current = run
       return run
     },
-    [send, inTurn],
+    [api, send, inTurn],
   )
 
   // A change made just before leaving the planner or closing the page is still saved.
@@ -132,7 +126,7 @@ export function useSettings() {
       // Part of `next`, which was made from what is on show: replaced by it.
       const before = latest.current
       clearTimeout(timer.current)
-      savesAsked.current += 1
+      takenOver.current += 1
       nextFlush.current = undefined
       return inTurn(async () => {
         try {

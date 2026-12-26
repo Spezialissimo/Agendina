@@ -1307,7 +1307,6 @@ button.week-grid-row[aria-current] {
   column-gap: 12px;
 }
 
-/* An edge without a drawer keeps a strip, to add one. */
 /* The editor fills the window: its ring goes inside, or it would not be seen. */
 .layout-editor:focus-visible {
   outline-offset: -4px;
@@ -1321,6 +1320,7 @@ button.week-grid-row[aria-current] {
   clip-path: inset(50%);
 }
 
+/* An edge without a drawer keeps a strip, to add one. */
 .editor-add-drawer {
   display: flex;
   align-items: center;
@@ -2177,6 +2177,12 @@ a.button {
 .settings-nav .settings-sign-out {
   margin-top: auto;
   color: var(--soft);
+}
+
+/* Under way: the server is slow. */
+.settings-sign-out[aria-disabled='true'] {
+  color: var(--soft);
+  cursor: default;
 }
 
 /* At the screen's edge of a scrolling column an outline outside would be cut off. */

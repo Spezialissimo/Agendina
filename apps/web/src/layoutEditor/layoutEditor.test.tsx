@@ -1409,6 +1409,20 @@ describe('layout editor', () => {
       await saves.release()
     })
 
+    it('keeps asking when saving a copy nobody changed fails meanwhile', async () => {
+      const saves = holdSaves(server)
+      const { user, router } = await editLayout()
+      await user.click(screen.getByRole('button', { name: 'Save layout' }))
+      await act(() => router.navigate(-1))
+
+      await saves.release(false)
+
+      expect(screen.getByRole('alertdialog', { name: 'Leave without saving?' })).toBeInTheDocument()
+      expect(editor()).toBeInTheDocument()
+      await user.click(screen.getByRole('button', { name: 'Keep editing' }))
+      expect(screen.getByRole('alert')).toHaveTextContent('Your layout could not be saved.')
+    })
+
     it('leaves for Settings once the save arrives, after "Stay"', async () => {
       const saves = holdSaves(server)
       const { user, router } = await editLayout()

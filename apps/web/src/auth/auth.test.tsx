@@ -130,6 +130,35 @@ describe('signing in', () => {
 
       expect(await screen.findByRole('button', { name: 'Sign in' })).toBeInTheDocument()
     })
+
+    it('says so while a slow server is at it, and does it once', async () => {
+      await server.signup()
+      const real = server.fetch
+      let logouts = 0
+      let answer: () => void = () => undefined
+      const answered = new Promise<void>((resolve) => {
+        answer = resolve
+      })
+      server.fetch = async (input, init) => {
+        if (input === '/api/auth/logout') {
+          logouts += 1
+          await answered
+        }
+        return real(input, init)
+      }
+      const { user } = renderApp(server, '/day/2026-10-26')
+      await user.click(await screen.findByRole('button', { name: 'Settings' }))
+
+      await user.click(screen.getByRole('button', { name: 'Sign out' }))
+
+      const button = screen.getByRole('button', { name: 'Signing out…' })
+      expect(button).toHaveAttribute('aria-disabled', 'true')
+      expect(button).toHaveFocus()
+      await user.click(button)
+      expect(logouts).toBe(1)
+      answer()
+      expect(await screen.findByRole('button', { name: 'Sign in' })).toBeInTheDocument()
+    })
   })
 })
 

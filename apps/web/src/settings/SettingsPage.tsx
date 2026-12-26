@@ -29,6 +29,8 @@ interface Props {
   onLayoutFocused?: () => void
   /** Signs out; `leave` asks about what would be lost here, when it is this page's turn. */
   onSignOut: (leave: TemplatesHandle['leave']) => void
+  /** Signing out is waiting for the server. */
+  signingOut?: boolean
   /** The planner's error messages, hidden with it. */
   notices: ReactNode
 }
@@ -91,7 +93,10 @@ export function SettingsPage(props: Props) {
     <button
       type="button"
       className={className}
+      // Not `disabled`, which would drop the focus.
+      aria-disabled={props.signingOut || undefined}
       onClick={() => {
+        if (props.signingOut) return
         // Asked before signing out, not after.
         onSignOut((action) => {
           if (templatesRef.current === null) action()
@@ -99,7 +104,7 @@ export function SettingsPage(props: Props) {
         })
       }}
     >
-      Sign out
+      {props.signingOut ? 'Signing out…' : 'Sign out'}
     </button>
   )
   /** Keyed, so that a new category's heading is a new one, to be read out when focused. */
