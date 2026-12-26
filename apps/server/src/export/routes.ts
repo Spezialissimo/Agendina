@@ -3,6 +3,12 @@ import { Hono } from 'hono'
 import { strToU8, zipSync, type Zippable } from 'fflate'
 import { requireUser, type AppEnv } from '../http.ts'
 
+/**
+ * Marked as made on Unix, readable by all: names of files made on DOS, the default, are converted
+ * by macOS' `unzip`, which then cannot write those with accents.
+ */
+const MADE_ON_UNIX = { os: 3, attrs: 0o644 << 16 }
+
 const FOLDERS = { day: 'days', week: 'weeks', template: 'templates', note: 'notes' } as const
 
 /**
@@ -33,17 +39,16 @@ export function exportRoutes() {
         createdAt: note.created_at,
       }))
     const paths = noteFiles(buildNoteTree(treeNotes))
+    // `noteFiles` names every note of the tree. Should it ever miss one, that note is still
+    // exported, named by its key: a backup must neither fail nor leave a note out.
+    const noteFile = (key: string) => paths.get(key) ?? `${key}.md`
 
     const now = c.get('now')()
     const files: Zippable = {}
     const index: Record<string, string> = {}
     for (const { kind, key, content, updated_at } of notes) {
-      let name = `${key}.md`
-      if (kind === 'note') {
-        // Every note is in the tree, so it has a path.
-        name = paths.get(key) ?? name
-        index[key] = name
-      }
+      const name = kind === 'note' ? noteFile(key) : `${key}.md`
+      if (kind === 'note') index[key] = name
       files[`${FOLDERS[kind]}/${name}`] = [strToU8(content), { mtime: new Date(updated_at) }]
     }
     if (treeNotes.length > 0) {
@@ -52,7 +57,7 @@ export function exportRoutes() {
     }
 
     const date = now.toISOString().slice(0, 10)
-    return c.body(zipSync(files), 200, {
+    return c.body(zipSync(files, MADE_ON_UNIX), 200, {
       'content-type': 'application/zip',
       'content-disposition': `attachment; filename="agendina-export-${date}.zip"`,
     })

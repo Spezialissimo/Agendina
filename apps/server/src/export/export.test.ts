@@ -10,6 +10,28 @@ describe.each(testDatabases())('export on $kind', ({ create }) => {
   const save = async (kind: string, key: string, content: string, as = t.cookie) => {
     await t.server.saveNote(kind, key, { content, baseRevision: 0 }, as)
   }
+  /** The "made by" system and the mode of each entry, from the zip's central directory. */
+  const madeBy = (zip: Uint8Array) => {
+    const view = new DataView(zip.buffer, zip.byteOffset, zip.byteLength)
+    const end = zip.length - 22
+    expect(view.getUint32(end, true)).toBe(0x06054b50)
+    const entries: Record<string, { system: number; mode: number }> = {}
+    let at = view.getUint32(end + 16, true)
+    for (let left = view.getUint16(end + 10, true); left > 0; left--) {
+      expect(view.getUint32(at, true)).toBe(0x02014b50)
+      const [name, extra, comment] = [28, 30, 32].map((o) => view.getUint16(at + o, true)) as [
+        number,
+        number,
+        number,
+      ]
+      entries[strFromU8(zip.subarray(at + 46, at + 46 + name))] = {
+        system: view.getUint8(at + 5),
+        mode: view.getUint32(at + 38, true) >>> 16,
+      }
+      at += 46 + name + extra + comment
+    }
+    return entries
+  }
   const exportZip = async (as = t.cookie) => {
     const res = await t.server.request('/api/export', { cookie: as })
     expect(res.status).toBe(200)
@@ -105,6 +127,20 @@ describe.each(testDatabases())('export on $kind', ({ create }) => {
           2,
         )}\n`,
       )
+    })
+
+    it('marks every file as made on Unix, or macOS cannot unzip accented names', async () => {
+      await save('day', '2026-10-26', 'day')
+      await make(A, 'Città')
+
+      const res = await t.server.request('/api/export', { cookie: t.cookie })
+
+      const unix = { system: 3, mode: 0o644 }
+      expect(madeBy(new Uint8Array(await res.arrayBuffer()))).toEqual({
+        'days/2026-10-26.md': unix,
+        'notes/Città.md': unix,
+        'notes/index.json': unix,
+      })
     })
 
     it('has no file for the top note when nothing was written in it', async () => {

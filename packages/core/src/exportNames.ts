@@ -9,8 +9,11 @@ const MIN_NAME = 14
 /** For a path below `notes/`. macOS stops at 1024, with the folder the zip is unpacked in. */
 const MAX_PATH = 900 - 'notes/'.length
 
-/** What Windows, macOS or Linux refuse in a name, and halves of a character, which have no bytes. */
-const REFUSED = /[\p{Cc}\p{Cs}/\\:*?"<>|]/gu
+/**
+ * What Windows refuses in a name, which includes "/"; control characters; code points without a
+ * character, which macOS refuses; and halves of a character, which cannot be written as UTF-8.
+ */
+const REFUSED = /[\p{Cc}\p{Cn}\p{Cs}/\\:*?"<>|]/gu
 /** Names of devices on Windows, also with an extension. */
 const RESERVED = /^(con|prn|aux|nul|conin\$|conout\$|(?:com|lpt)[0-9¹²³])(?=\s*(?:\.|$))/i
 
@@ -19,7 +22,7 @@ interface Folder {
   path: string
   /** Names of files and folders in it, folded. */
   taken: Set<string>
-  /** By folded name: the number to try next. */
+  /** By folded name before the number, and digits in the number: the number to try next. */
   numbers: Map<string, number>
 }
 
@@ -69,22 +72,36 @@ function levelsFrom(tree: NoteTree): Map<string, number> {
 /** A name for a note's file and folder that nothing in `folder` has yet, and takes it. */
 function freeName(folder: Folder, title: string, maxBytes: number): string {
   const room = maxBytes - EXTENSION.length
-  const base = safeName(title, room)
-  const folded = fold(base)
-  for (let n = folder.numbers.get(folded) ?? 1; ; n++) {
-    const number = n === 1 ? '' : ` (${String(n)})`
-    const name = safeName(title, room - number.length) + number
-    const file = fold(name + EXTENSION)
-    if (folder.taken.has(fold(name)) || folder.taken.has(file)) continue
-    folder.taken.add(fold(name)).add(file)
-    folder.numbers.set(folded, n + 1)
-    return name
+  const plain = safeName(title, room)
+  if (take(folder, plain)) return plain
+  for (let digits = 1; ; digits++) {
+    // Titles that differ only after the cut count on together: otherwise each would try all the
+    // numbers of the others again.
+    const start = safeName(title, room - ' ()'.length - digits)
+    const counter = `${String(digits)} ${fold(start)}`
+    const end = 10 ** digits
+    for (let n = folder.numbers.get(counter) ?? Math.max(2, end / 10); n < end; n++) {
+      folder.numbers.set(counter, n + 1)
+      const name = `${start} (${String(n)})`
+      if (take(folder, name)) return name
+    }
   }
+}
+
+/** Takes `name` for a note's file and folder, if both are free. */
+function take(folder: Folder, name: string): boolean {
+  const names = [fold(name), fold(name + EXTENSION)]
+  if (names.some((each) => folder.taken.has(each))) return false
+  for (const each of names) folder.taken.add(each)
+  return true
 }
 
 function safeName(title: string, maxBytes: number): string {
   const isEmpty = /^[\s.]*$/.test(title.replace(REFUSED, ''))
-  const name = isEmpty ? UNTITLED : title.normalize('NFC').replace(REFUSED, '-').trimStart()
+  // A dot at the start would hide the file on macOS and Linux.
+  const name = isEmpty
+    ? UNTITLED
+    : title.normalize('NFC').replace(REFUSED, '-').trimStart().replace(/^\./, '-')
   // Cut first: a cut can leave a reserved name.
   const cut = cutTo(name, maxBytes).replace(RESERVED, '$1_')
   return cutTo(cut, maxBytes) || cutTo(UNTITLED, maxBytes)

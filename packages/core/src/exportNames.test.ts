@@ -53,8 +53,8 @@ function expectSound(paths: ReadonlyMap<string, string>) {
   // Once each: in a deep tree most paths begin with the same folders.
   for (const segment of new Set([...paths.values()].flatMap((path) => path.split('/')))) {
     expect(segment).toBe(segment.normalize('NFC'))
-    expect(segment).not.toMatch(/^\.{0,2}$/)
-    expect(segment).not.toMatch(/[\p{Cc}\p{Cs}/\\:*?"<>|]/u)
+    expect(segment).not.toMatch(/^(\.|$)/)
+    expect(segment).not.toMatch(/[\p{Cc}\p{Cs}\p{Cn}/\\:*?"<>|]/u)
     expect(segment).not.toMatch(/^\s|[\s.]$/u)
     expect(segment).not.toMatch(/^(con|prn|aux|nul|com\d|lpt\d) *(\.|$)/i)
     expect(bytes(segment)).toBeLessThanOrEqual(200)
@@ -140,16 +140,19 @@ describe('noteFiles: examples', () => {
   it.each([
     ['a/b\\c:d', 'a-b-c-d.md'],
     ['Why? "x" <y> | *', 'Why- -x- -y- - -.md'],
-    ['../../etc/passwd', '..-..-etc-passwd.md'],
+    ['../../etc/passwd', '-.-..-etc-passwd.md'],
     ['tab\tand\u0000nul', 'tab-and-nul.md'],
     ['half \ud83d an emoji', 'half - an emoji.md'],
+    ['.hidden', '-hidden.md'],
+    ['...and more', '-..and more.md'],
+    ['not \uffff a \u0378 letter', 'not - a - letter.md'],
     ['  spaces and dots . . ', 'spaces and dots.md'],
     ['Città 🏡', 'Città 🏡.md'],
   ])('writes %j as %j', (title, file) => {
     expect(named(title)).toEqual([file])
   })
 
-  it.each(['', '   ', '.', '..', '...', '/', '?/ *', '\ud83d', '. / .'])(
+  it.each(['', '   ', '.', '..', '...', '/', '?/ *', '\ud83d', '. / .', '\uffff'])(
     'calls a note titled %j Untitled',
     (title) => {
       expect(named(title)).toEqual(['Untitled.md'])
@@ -219,6 +222,23 @@ describe('noteFiles: a deep tree', () => {
     )
 
     expect(paths.get('4999')).toBe('Untitled (5000).md')
+  })
+
+  it('numbers long titles that differ only near the end quickly', () => {
+    const titles = Array.from({ length: 2000 }, (_, i) => {
+      const pair = String(Math.floor(i / 2)).padStart(4, '0')
+      return `${'x'.repeat(193)}${pair}`
+    })
+    const started = performance.now()
+    const names = named(...titles)
+
+    // Far above what it takes, and far below what trying every number again for each title takes.
+    expect(performance.now() - started).toBeLessThan(2000)
+    expect(new Set(names).size).toBe(2000)
+    expect(names[0]).toBe(`${titles[0] ?? ''}.md`)
+    expect(names[1]).toBe(`${'x'.repeat(193)} (2).md`)
+    expect(names[3]).toBe(`${'x'.repeat(193)} (3).md`)
+    expect(names[1999]).toBe(`${'x'.repeat(190)} (1001).md`)
   })
 })
 
