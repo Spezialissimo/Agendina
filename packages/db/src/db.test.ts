@@ -1,7 +1,8 @@
 import { sql } from 'kysely'
 import { NO_MIGRATIONS } from 'kysely/migration'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { createDatabase, createMigrator, migrateToLatest, type DatabaseHandle } from './index.ts'
+import { createDatabase, migrateToLatest, type DatabaseHandle } from './index.ts'
+import { createMigrator } from './migrate.ts'
 import { testDatabases } from './testing.ts'
 
 describe('createDatabase', () => {

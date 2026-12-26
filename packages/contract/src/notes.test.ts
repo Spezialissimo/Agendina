@@ -32,6 +32,10 @@ describe('NoteTitle', () => {
     ['with a carriage return', 'a\rb'],
     ['with a line separator', 'a\u2028b'],
     ['with a paragraph separator', 'a\u2029b'],
+    ['with a NUL, which Postgres cannot store', 'a\u0000b'],
+    ['with a tab', 'a\tb'],
+    ['with an escape character', 'a\u001bb'],
+    ['with a delete character', 'a\u007fb'],
   ])('refuses a title %s', (_, title) => {
     expect(accepts(NoteTitle, title)).toBe(false)
   })
@@ -162,6 +166,26 @@ describe('Note and NoteChange', () => {
       expect(Note.parse(value)).toEqual(value)
       expect(NoteChange.parse({ ...value, deleted: false })).toEqual({ ...value, deleted: false })
     }
+  })
+})
+
+describe('Note, answered by the previous release during a deploy', () => {
+  it('reads a page without title and parent as having none', () => {
+    const page = {
+      kind: 'day',
+      key: '2026-12-26',
+      content: '# Saturday',
+      revision: 2,
+      templateId: null,
+      templateRevision: null,
+      updatedAt: '2026-12-26T10:00:00.000Z',
+    }
+
+    expect(Note.parse(page)).toEqual({ ...page, title: null, parentKey: null })
+    expect(NoteChange.parse({ ...page, deleted: false })).toMatchObject({
+      title: null,
+      parentKey: null,
+    })
   })
 })
 

@@ -214,10 +214,16 @@ describe('buildNoteTree: many notes', () => {
     expect(tree.childrenOf(ROOT_NOTE)).toHaveLength(10_000)
   })
 
-  // Following every note up to the top would take minutes here, far beyond the test's time limit.
-  it('a chain of 200,000 notes is read without following each one to the top', () => {
-    const tree = buildNoteTree(chain(200_000, ROOT_NOTE))
+  // Milliseconds, or some seconds if every note were followed up to the top. Measured here, because
+  // Vitest cannot stop code that never waits.
+  it('a chain of 10,000 notes is read without following each one to the top', () => {
+    const notes = chain(10_000, ROOT_NOTE)
 
-    expect(tree.parentOf('n199999')).toBe('n199998')
+    const start = performance.now()
+    const tree = buildNoteTree(notes)
+    const elapsed = performance.now() - start
+
+    expect(tree.parentOf('n9999')).toBe('n9998')
+    expect(elapsed).toBeLessThan(1000)
   })
 })

@@ -18,11 +18,14 @@ const NoteUuid = z.uuid().lowercase()
 export const NoteId = z.union([z.literal(ROOT_NOTE), NoteUuid])
 export type NoteId = z.infer<typeof NoteId>
 
-/** One line, also for whatever else reads U+2028 and U+2029 as line breaks. May be empty. */
+/**
+ * One line, also for whatever else reads U+2028 and U+2029 as line breaks. No control characters:
+ * Postgres cannot store NUL. May be empty.
+ */
 export const NoteTitle = z
   .string()
   .max(200)
-  .regex(/^[^\n\r\u2028\u2029]*$/, 'Expected one line')
+  .regex(/^[^\p{Cc}\u2028\u2029]*$/u, 'Expected one line without control characters')
 export type NoteTitle = z.infer<typeof NoteTitle>
 
 /** A page that a text links to (ADR 0017). For a week, any of its days. */
@@ -44,10 +47,11 @@ export const Note = z.object({
   revision: z.number().int().positive(),
   templateId: z.string().nullable(),
   templateRevision: z.number().int().nullable(),
+  // The defaults are for a new tab answered by the previous release during a deploy (ADR 0012).
   /** Null for days and weeks. */
-  title: z.string().nullable(),
+  title: z.string().nullable().default(null),
   /** The note it is in; null for days, weeks and the top note. */
-  parentKey: z.string().nullable(),
+  parentKey: z.string().nullable().default(null),
   updatedAt: z.string(),
 })
 export type Note = z.infer<typeof Note>
