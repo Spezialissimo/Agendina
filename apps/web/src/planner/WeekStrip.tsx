@@ -129,7 +129,7 @@ export function WeekStrip({ view, orientation }: Props) {
       {!phone && (
         <button
           type="button"
-          className="link"
+          className="button quiet"
           onClick={(event) => {
             step(event, today)
           }}

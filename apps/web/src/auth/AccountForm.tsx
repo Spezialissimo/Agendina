@@ -66,11 +66,11 @@ export function AccountForm({ mode, onCancel }: Props) {
           autoComplete="new-password"
         />
         {signup.isError && <p role="alert">{authErrorMessage(signup.error)}</p>}
-        <button type="submit" className="primary" disabled={signup.isPending}>
+        <button type="submit" className="button primary" disabled={signup.isPending}>
           Create account
         </button>
         {onCancel !== undefined && (
-          <button type="button" className="link" onClick={onCancel}>
+          <button type="button" className="button quiet" onClick={onCancel}>
             Back to sign in
           </button>
         )}
@@ -94,6 +94,7 @@ export function Field({ label, type, value, onChange, error, autoComplete }: Fie
     <div className="field">
       <label htmlFor={id}>{label}</label>
       <input
+        className="field-control"
         id={id}
         type={type}
         value={value}

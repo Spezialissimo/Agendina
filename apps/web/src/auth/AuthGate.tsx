@@ -37,7 +37,7 @@ export function AuthGate() {
     return (
       <main className="auth">
         <p role="status">You're offline. Agendina will open when the connection is back.</p>
-        <button type="button" onClick={() => void refetch()}>
+        <button type="button" className="button" onClick={() => void refetch()}>
           Try again
         </button>
       </main>
@@ -47,7 +47,7 @@ export function AuthGate() {
     return (
       <main className="auth">
         <p role="alert">Agendina could not reach its server.</p>
-        <button type="button" onClick={() => void auth.refetch()}>
+        <button type="button" className="button" onClick={() => void auth.refetch()}>
           Try again
         </button>
       </main>

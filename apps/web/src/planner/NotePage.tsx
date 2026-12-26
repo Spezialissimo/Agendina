@@ -66,7 +66,7 @@ export function NotePage({ view }: { view: NoteView }) {
         <p className="page-subtitle">{subtitle}</p>
         <button
           type="button"
-          className="link page-text-size"
+          className="button quiet page-text-size"
           // The name starts with the visible "Aa" (WCAG 2.5.3, label in name).
           aria-label={`Aa, text size: ${TEXT_SIZE_LABEL[textSize]}`}
           title={`Text size: ${TEXT_SIZE_LABEL[textSize]}`}

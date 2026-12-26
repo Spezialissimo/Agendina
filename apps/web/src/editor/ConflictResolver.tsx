@@ -78,12 +78,12 @@ export function ConflictResolver({ chunks, onResolve, onDiscard, texts: custom =
         )
       })}
       <div className="conflict-actions">
-        <button type="button" className="link" onClick={onDiscard}>
+        <button type="button" className="button quiet" onClick={onDiscard}>
           {texts.discard}
         </button>
         <button
           type="button"
-          className="primary"
+          className="button primary"
           onClick={() => {
             onResolve(resolved())
           }}

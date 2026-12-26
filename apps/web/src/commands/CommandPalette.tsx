@@ -50,7 +50,7 @@ export function CommandPalette({ keymap, isAvailable = () => true, onRun, onClos
     // Keeps the side the user was writing on, for the navigation commands run from here.
     <div className="palette-backdrop" onPointerDown={onClose} data-keeps-page-side="">
       <div
-        className="palette"
+        className="popup palette"
         role="dialog"
         aria-modal="true"
         aria-label="Commands"
@@ -60,7 +60,7 @@ export function CommandPalette({ keymap, isAvailable = () => true, onRun, onClos
       >
         {phone && (
           // A full-screen palette has no backdrop to tap, and a phone keyboard has no Escape.
-          <button type="button" className="palette-close" onClick={onClose}>
+          <button type="button" className="button quiet palette-close" onClick={onClose}>
             Close
           </button>
         )}

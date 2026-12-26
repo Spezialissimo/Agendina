@@ -167,7 +167,7 @@ export function TemplateEditor({ kind, template, from: selected, onClose }: Prop
       <div className="conflict-actions">
         <button
           type="button"
-          className="link"
+          className="button quiet"
           onClick={() => {
             onClose()
           }}
@@ -177,7 +177,7 @@ export function TemplateEditor({ kind, template, from: selected, onClose }: Prop
         <div className="split-button">
           <button
             type="button"
-            className="primary"
+            className="button primary"
             disabled={phase.type === 'saving'}
             onClick={() => void save(text, template?.revision ?? 0)}
           >
@@ -185,7 +185,7 @@ export function TemplateEditor({ kind, template, from: selected, onClose }: Prop
           </button>
           <button
             type="button"
-            className="primary"
+            className="button primary"
             aria-label={`Choose the first ${kind}`}
             title={`Choose the first ${kind}`}
             aria-expanded={picking}
@@ -231,7 +231,7 @@ function ApplyFrom({
   const [month, setMonth] = useState(monthOf(from))
   return (
     <div
-      className="month-calendar template-apply-from"
+      className="popup month-calendar template-apply-from"
       role="group"
       aria-label={`Apply from ${kind === 'day' ? 'day' : 'week'}`}
       onKeyDown={(event) => {

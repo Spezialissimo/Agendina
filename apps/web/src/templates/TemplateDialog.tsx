@@ -39,7 +39,7 @@ export function TemplateDialog({
   return (
     <div className="palette-backdrop dialog-backdrop">
       <div
-        className="template-dialog"
+        className="popup template-dialog"
         role="dialog"
         aria-modal="true"
         aria-label={label}
@@ -57,7 +57,7 @@ export function TemplateDialog({
             <div className="conflict-actions">
               <button
                 type="button"
-                className="link"
+                className="button quiet"
                 onClick={() => {
                   onClose()
                 }}

@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { page, userEvent } from 'vitest/browser'
 import { render } from 'vitest-browser-react'
 import { PageEditor } from './PageEditor.tsx'
+import '../styles.css'
 
 function Harness({ initial }: { initial: string }) {
   const [value, setValue] = useState(initial)
@@ -45,6 +46,22 @@ describe('checkboxes in a real browser', () => {
 
     await userEvent.click(await checkbox('Call dentist'))
     await expect.poll(reported).toBe('- [ ] Finish report\n- [ ] Call dentist\nnotes')
+  })
+
+  it('stays where it is on its line when ticked', async () => {
+    await render(<Harness initial={'- [ ] Call dentist\nnotes'} />)
+    const top = async () => {
+      const box = (await checkbox('Call dentist')).element()
+      const line = box.closest('.cm-line')
+      if (line === null) throw new Error('no line')
+      return box.getBoundingClientRect().top - line.getBoundingClientRect().top
+    }
+    const before = await top()
+
+    await userEvent.click(await checkbox('Call dentist'))
+
+    await expect.poll(reported).toBe('- [x] Call dentist\nnotes')
+    expect(await top()).toBeCloseTo(before, 1)
   })
 
   it('keeps the focus and the selection of an editor that already has them', async () => {
@@ -94,5 +111,27 @@ describe('checkboxes in a real browser', () => {
     await userEvent.click(await checkbox('Squat, We'))
 
     await expect.poll(reported).toBe('| Exercise | Mo | We |\n|---|---|---|\n| Squat | [ ] | [x] |')
+  })
+})
+
+describe('the size of checkboxes', () => {
+  it.each([
+    ['small', 14],
+    ['medium', 16],
+    ['large', 20],
+  ])('follows the text size at %s, in to-dos and in tables', async (size, expected) => {
+    await render(
+      <section className="page" data-text-size={size} aria-label="Page">
+        <Harness
+          initial={'- [ ] Call dentist\n\n| Exercise | Mo |\n|---|---|\n| Squat | [ ] |\n\nnotes'}
+        />
+      </section>,
+    )
+
+    for (const label of ['Call dentist', 'Squat, Mo']) {
+      const { width, height } = (await checkbox(label)).element().getBoundingClientRect()
+      expect(width, label).toBeCloseTo(expected, 1)
+      expect(height, label).toBeCloseTo(expected, 1)
+    }
   })
 })

@@ -1,6 +1,7 @@
 # 0013 — Crisp monochrome theme, bundled fonts, focus mode
 
-Date: 2026-10-29 · Status: Accepted; focus mode superseded 2026-12-04 (removed, see below)
+Date: 2026-10-29 · Status: Accepted; focus mode superseded 2026-12-04 (removed, see below);
+colours and type refined 2026-12-25 (see the end)
 
 ## Context
 
@@ -58,3 +59,20 @@ a first click that only brought the buttons back, test helpers that moved the mo
 click, and a setting. Agendina stays small. The theme, fonts and icon buttons above stand.
 `focusMode` left the settings contract; stored settings that still hold it stay valid, the key is
 dropped (`docs/plan.md`, Phase 10).
+
+## Refinement: the redesign's colours (2026-12-25)
+
+The redesign (`docs/design/`, Phase 11) keeps the crisp bordered pages and the two fonts, and changes
+the tokens:
+
+- **Names and values** come from `docs/design/tokens.css`: `--desk`, `--page`, `--ink`, `--soft`,
+  `--rule`, `--chip`, `--danger`, `--edge`, `--scrim`, `--font-ui`, `--font-writing`. The greys lean
+  slightly green. `--accent` is gone: main buttons are ink.
+- **Green joins the monochrome theme** (`--green`, `--tint`), only for what is applied, selected or
+  focused. It is a sign, not decoration: nothing else is green.
+- **`--edge`, the border of buttons and fields, is darker than drawn** (`#7f8682` / `#666e6b` instead
+  of `#aab1ad` / `#5d6562`): the drawn values have a contrast of 2.2:1 and 2.7:1 on the page, and a
+  control must be recognisable at 3:1 (WCAG 1.4.11).
+- **Type:** interface text is 14px, writing 17/27, page titles 28/36, headings in a page 20/28. The
+  text sizes of a page scale the writing and the title from there.
+- The app's icon keeps its colours.
