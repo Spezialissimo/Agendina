@@ -612,6 +612,89 @@ describe.each(testDatabases())('the note tree on $kind', ({ create }) => {
       expect(await cursor()).toBe(before)
     })
 
+    it('deletes a large tree in few statements, each note with its own change number', async () => {
+      await make(A, 'Ideas')
+      const { user_id } = await t.handle.db
+        .selectFrom('notes')
+        .select('user_id')
+        .executeTakeFirstOrThrow()
+      const start = await cursor()
+      const size = 1100
+      const rows = Array.from({ length: size }, (_, i) => ({
+        id: `row-${String(i)}`,
+        user_id,
+        kind: 'note' as const,
+        key: `inside-${String(i)}`,
+        content: 'secret',
+        revision: 1 + (i % 3),
+        template_id: null,
+        template_revision: null,
+        change_seq: start + 1 + i,
+        created_at: NOW.toISOString(),
+        updated_at: NOW.toISOString(),
+        title: 'Inside',
+        parent_key: A,
+      }))
+      await t.handle.db.insertInto('notes').values(rows).execute()
+      const before = start + size
+      await t.handle.db.updateTable('users').set({ change_seq: before }).execute()
+      let statements = 0
+      const db = t.handle.db.withPlugin({
+        transformQuery: ({ node }) => {
+          statements++
+          return node
+        },
+        transformResult: ({ result }) => Promise.resolve(result),
+      })
+      const counted = createTestServer({ ...t.handle, db }, { now: () => NOW })
+
+      const res = await counted.request(`/api/notes/note/${A}?count=${String(size + 1)}`, {
+        method: 'DELETE',
+        cookie: t.cookie,
+      })
+
+      expect(res.status).toBe(204)
+      expect(statements).toBeLessThan(30)
+      const gone = await t.handle.db
+        .selectFrom('notes')
+        .innerJoin('note_revisions', 'note_revisions.note_id', 'notes.id')
+        .select(['id', 'notes.content', 'title', 'deleted_at', 'change_seq'])
+        .select(['notes.revision', 'note_revisions.revision as kept'])
+        .orderBy('change_seq')
+        .execute()
+      expect(gone.map((note) => note.change_seq)).toEqual(
+        Array.from({ length: size + 1 }, (_, i) => before + 1 + i),
+      )
+      expect(await cursor()).toBe(before + size + 1)
+      const revisions = new Map(rows.map((row) => [row.id, row.revision]))
+      for (const note of gone) {
+        const revision = (revisions.get(note.id) ?? 1) + 1
+        expect(note).toMatchObject({ content: '', title: null, revision, kept: revision })
+        expect(note.deleted_at).not.toBeNull()
+      }
+    })
+
+    it('racing with a new note inside it, never leaves that note without its parent', async () => {
+      await Promise.all([1, 2].map(() => sql`select 1`.execute(t.handle.db)))
+
+      for (const [parent, inside, deleteFirst] of [
+        [A, B, true],
+        [C, D, false],
+      ] as const) {
+        await make(parent, 'Ideas')
+        const early = deleteFirst ? remove(parent, 1) : undefined
+        const creating = post(inside, 'Apps', parent)
+        const [deleted, created] = await Promise.all([early ?? remove(parent, 1), creating])
+
+        expect([
+          { deleted: 409, created: 201 },
+          { deleted: 204, created: 400 },
+        ]).toContainEqual({ deleted: deleted.status, created: created.status })
+        const keys = (await tree()).map((note) => note.key)
+        expect(keys.includes(inside)).toBe(keys.includes(parent))
+      }
+    })
+
     it('does not count notes inside it that were deleted before', async () => {
       await make(A, 'Ideas')
       await make(B, 'Apps', A)

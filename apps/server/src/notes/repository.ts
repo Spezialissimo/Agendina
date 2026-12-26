@@ -10,7 +10,7 @@ import {
 } from '@agendina/core'
 import type { Note, NoteChange, NoteKind, PageKind } from '@agendina/contract'
 import type { DB, Database, NotesTable } from '@agendina/db'
-import type { Selectable, Transaction } from 'kysely'
+import { sql, type Selectable, type Transaction } from 'kysely'
 import { ApiError } from '../http.ts'
 
 export type NoteRow = Selectable<NotesTable>
@@ -31,31 +31,26 @@ interface SaveOptions {
   parentKey?: string | undefined
 }
 
-/** Rolls the transaction back while still returning a result (nothing needed writing). */
-export class NoWrite<T> extends Error {
-  constructor(readonly result: T) {
-    super('no write')
-  }
-}
-
 /**
- * Runs `change` in one transaction that first takes the user's change counter: on Postgres that
+ * Runs `change` in one transaction that first locks the user's change counter: on Postgres that
  * row lock queues concurrent changes of the same user, and SQLite runs transactions one at a time,
- * so every change reads the latest state. `change` may throw `NoWrite` with its result.
+ * so every change reads the latest state. What it writes to `notes` takes its number from
+ * `nextChangeSeq`.
  */
-export async function changeNotes<T>(
+export function changeNotes<T>(
   db: Database,
   userId: string,
-  change: (trx: Transaction<DB>, changeSeq: number) => Promise<T>,
+  change: (trx: Transaction<DB>) => Promise<T>,
 ): Promise<T> {
-  try {
-    return await db
-      .transaction()
-      .execute(async (trx) => change(trx, await nextChangeSeq(trx, userId)))
-  } catch (error) {
-    if (error instanceof NoWrite) return error.result as T
-    throw error
-  }
+  return db.transaction().execute(async (trx) => {
+    // An update that changes nothing: SQLite has no `select … for update`.
+    await trx
+      .updateTable('users')
+      .set((eb) => ({ change_seq: eb.ref('change_seq') }))
+      .where('id', '=', userId)
+      .execute()
+    return change(trx)
+  })
 }
 
 export async function getNote(
@@ -102,7 +97,7 @@ export async function saveNote(
   now: Date,
   { templateRevision, appliesFrom, title, parentKey }: SaveOptions = {},
 ): Promise<SaveResult> {
-  return changeNotes<SaveResult>(db, userId, async (trx, changeSeq) => {
+  return changeNotes<SaveResult>(db, userId, async (trx) => {
     const current = await findRow(trx, userId, kind, key, { includeDeleted: true })
     const template =
       templateRevision === undefined
@@ -125,7 +120,7 @@ export async function saveNote(
         revision: 1,
         template_id: template?.id ?? null,
         template_revision: templateRevision ?? null,
-        change_seq: changeSeq,
+        change_seq: await nextChangeSeq(trx, userId),
         created_at: now.toISOString(),
         updated_at: now.toISOString(),
         deleted_at: null,
@@ -149,7 +144,7 @@ export async function saveNote(
         current.content,
       )
       if (result.status === 'conflict') {
-        throw new NoWrite({ status: 'conflict', current: toNote(current), chunks: result.chunks })
+        return { status: 'conflict', current: toNote(current), chunks: result.chunks }
       }
       next = result.text
       merged = true
@@ -166,13 +161,13 @@ export async function saveNote(
       appliesFrom === (await revisionAppliesFrom(trx, current.id, current.revision))
     // A note that comes back is a change, also with no text.
     if (next === current.content && sameTemplate && sameStart && place === undefined) {
-      throw new NoWrite({ status: 'saved', note: toNote(current), merged })
+      return { status: 'saved', note: toNote(current), merged }
     }
 
     const changes = {
       content: next,
       revision: current.revision + 1,
-      change_seq: changeSeq,
+      change_seq: await nextChangeSeq(trx, userId),
       updated_at: now.toISOString(),
       deleted_at: null,
       ...templated,
@@ -196,35 +191,60 @@ export async function deleteNote(
   baseRevision: number,
   now: Date,
 ): Promise<void> {
-  await changeNotes(db, userId, async (trx, changeSeq) => {
+  await changeNotes(db, userId, async (trx) => {
     const current = await findRow(trx, userId, kind, key)
     if (current === undefined) throw new ApiError(404, 'not_found')
     if (baseRevision !== current.revision) throw new ApiError(409, 'stale_revision')
-    await leaveTombstone(trx, current, changeSeq, now)
+    await leaveTombstones(trx, userId, [current], now)
   })
 }
 
-/** Removes a row's text, title and history. A note keeps its parent, which says nothing. */
-export async function leaveTombstone(
+/** Rows changed in one statement: far below the parameters that SQLite and Postgres accept. */
+const CHUNK = 500
+
+/**
+ * Removes the text, title and history of rows of `userId`. Each gets its own change number, in the
+ * order given, because the changes feed pages by it. A note keeps its parent, which says nothing.
+ */
+export async function leaveTombstones(
   trx: Transaction<DB>,
-  { id, revision }: Pick<NoteRow, 'id' | 'revision'>,
-  changeSeq: number,
+  userId: string,
+  rows: readonly Pick<NoteRow, 'id' | 'revision'>[],
   now: Date,
 ): Promise<void> {
-  await trx
-    .updateTable('notes')
-    .set({
-      content: '',
-      title: null,
-      revision: revision + 1,
-      change_seq: changeSeq,
-      updated_at: now.toISOString(),
-      deleted_at: now.toISOString(),
-    })
-    .where('id', '=', id)
-    .execute()
-  await trx.deleteFrom('note_revisions').where('note_id', '=', id).execute()
-  await addRevision(trx, id, revision + 1, '', now)
+  const firstChangeSeq = await nextChangeSeq(trx, userId, rows.length)
+  const at = now.toISOString()
+  for (let start = 0; start < rows.length; start += CHUNK) {
+    const chunk = rows.slice(start, start + CHUNK)
+    const ids = chunk.map((row) => row.id)
+    const changeSeqs = chunk.map(
+      ({ id }, i) => sql`when ${id} then ${sql.lit(firstChangeSeq + start + i)}`,
+    )
+    await trx
+      .updateTable('notes')
+      .set((eb) => ({
+        content: '',
+        title: null,
+        revision: eb('revision', '+', 1),
+        change_seq: sql<number>`case id ${sql.join(changeSeqs, sql` `)} end`,
+        updated_at: at,
+        deleted_at: at,
+      }))
+      .where('id', 'in', ids)
+      .execute()
+    await trx.deleteFrom('note_revisions').where('note_id', 'in', ids).execute()
+    await trx
+      .insertInto('note_revisions')
+      .values(
+        chunk.map(({ id, revision }) => ({
+          note_id: id,
+          revision: revision + 1,
+          content: '',
+          created_at: at,
+        })),
+      )
+      .execute()
+  }
 }
 
 /**
@@ -359,15 +379,19 @@ async function templateOf(
   return template
 }
 
-/** Hands out the user's next change sequence number; the row lock orders concurrent changes. */
-export async function nextChangeSeq(trx: Transaction<DB>, userId: string): Promise<number> {
+/** Hands out the user's next `count` change sequence numbers, and returns the first. */
+export async function nextChangeSeq(
+  trx: Transaction<DB>,
+  userId: string,
+  count = 1,
+): Promise<number> {
   const row = await trx
     .updateTable('users')
-    .set((eb) => ({ change_seq: eb('change_seq', '+', 1) }))
+    .set((eb) => ({ change_seq: eb('change_seq', '+', count) }))
     .where('id', '=', userId)
     .returning('change_seq')
     .executeTakeFirstOrThrow()
-  return row.change_seq
+  return row.change_seq - count + 1
 }
 
 export async function addRevision(

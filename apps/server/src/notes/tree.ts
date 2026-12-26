@@ -10,11 +10,10 @@ import type { DB, Database } from '@agendina/db'
 import type { Transaction } from 'kysely'
 import { ApiError } from '../http.ts'
 import {
-  NoWrite,
   addRevision,
   changeNotes,
   findRow,
-  leaveTombstone,
+  leaveTombstones,
   listTreeNotes,
   makesLoop,
   nextChangeSeq,
@@ -61,11 +60,11 @@ export async function createNote(
   { key, title, parentKey }: CreateNoteRequest,
   now: Date,
 ): Promise<{ note: Note; created: boolean }> {
-  return changeNotes(db, userId, async (trx, changeSeq) => {
+  return changeNotes(db, userId, async (trx) => {
     const current = await findRow(trx, userId, 'note', key, { includeDeleted: true })
     if (current !== undefined) {
       if (current.deleted_at !== null) throw new ApiError(409, 'note_deleted')
-      throw new NoWrite({ note: toNote(current), created: false })
+      return { note: toNote(current), created: false }
     }
     await checkParent(trx, userId, key, parentKey)
 
@@ -78,7 +77,7 @@ export async function createNote(
       revision: 1,
       template_id: null,
       template_revision: null,
-      change_seq: changeSeq,
+      change_seq: await nextChangeSeq(trx, userId),
       created_at: now.toISOString(),
       updated_at: now.toISOString(),
       deleted_at: null,
@@ -102,7 +101,7 @@ export async function updateNote(
   { title, parentKey }: UpdateNoteRequest,
   now: Date,
 ): Promise<Note> {
-  return changeNotes(db, userId, async (trx, changeSeq) => {
+  return changeNotes(db, userId, async (trx) => {
     const current = await findRow(trx, userId, 'note', key)
     if (current === undefined) throw new ApiError(404, 'not_found')
     if (parentKey !== undefined) await checkParent(trx, userId, key, parentKey)
@@ -112,12 +111,12 @@ export async function updateNote(
       parent_key: parentKey ?? current.parent_key,
     }
     if (place.title === current.title && place.parent_key === current.parent_key) {
-      throw new NoWrite(toNote(current))
+      return toNote(current)
     }
     const changes = {
       ...place,
       revision: current.revision + 1,
-      change_seq: changeSeq,
+      change_seq: await nextChangeSeq(trx, userId),
       updated_at: now.toISOString(),
     }
     await trx.updateTable('notes').set(changes).where('id', '=', current.id).execute()
@@ -128,7 +127,7 @@ export async function updateNote(
 
 /**
  * Deletes a note and everything inside it, if that is still the number of notes the user agreed
- * to. Each gets its own change number, because the changes feed pages by it.
+ * to.
  */
 export async function deleteNotes(
   db: Database,
@@ -137,17 +136,14 @@ export async function deleteNotes(
   count: number,
   now: Date,
 ): Promise<void> {
-  await changeNotes(db, userId, async (trx, firstChangeSeq) => {
+  await changeNotes(db, userId, async (trx) => {
     const notes = await listTreeNotes(trx, userId)
     const inside = new Set(buildNoteTree(notes).within(key))
     if (inside.size === 0) throw new ApiError(404, 'not_found')
     if (inside.size !== count) throw new ApiError(409, 'count_changed')
 
     const going = notes.filter((note) => inside.has(note.key))
-    for (const [i, note] of going.entries()) {
-      const changeSeq = i === 0 ? firstChangeSeq : await nextChangeSeq(trx, userId)
-      await leaveTombstone(trx, note, changeSeq, now)
-    }
+    await leaveTombstones(trx, userId, going, now)
   })
 }
 
