@@ -1,4 +1,4 @@
-import { addDays, weekNumber, type DayKey, type WeekRule } from '@agendina/core'
+import { addDays, weekNumber, type DayKey, type ResolvedNode, type WeekRule } from '@agendina/core'
 import type { NoteKind } from '@agendina/contract'
 
 const utc = (day: DayKey) => new Date(`${day}T00:00:00Z`)
@@ -22,11 +22,36 @@ export function pageTitle(kind: NoteKind, key: DayKey, locale: string, rule: Wee
   return kind === 'day' ? format(key, locale, { weekday: 'long' }) : weekTitle(key, rule)
 }
 
-/** What sits under the title: the date of a day ("Nov 6, 2026"), the range of a week. */
-export function pageSubtitle(kind: NoteKind, key: DayKey, locale: string): string {
+/**
+ * What sits beside the title: the date of a day ("Nov 6, 2026"), the range of a week. The year is
+ * left out where there is no room for it (the phone).
+ */
+export function pageSubtitle(
+  kind: NoteKind,
+  key: DayKey,
+  locale: string,
+  { year = true }: { year?: boolean } = {},
+): string {
+  const options: Intl.DateTimeFormatOptions = {
+    month: 'short',
+    day: 'numeric',
+    ...(year ? { year: 'numeric' as const } : {}),
+  }
   return kind === 'day'
-    ? format(key, locale, { month: 'short', day: 'numeric', year: 'numeric' })
-    : formatRange(key, addDays(key, 6), locale)
+    ? format(key, locale, options)
+    : new Intl.DateTimeFormat(locale, { ...options, timeZone: 'UTC' }).formatRange(
+        utc(key),
+        utc(addDays(key, 6)),
+      )
+}
+
+/** What names the pages inside a closed drawer: e.g. "Calendar, Week 52". */
+export function nodeTitle(node: ResolvedNode, locale: string, rule: WeekRule): string {
+  if (node.type !== 'panel') {
+    return node.children.map((c) => nodeTitle(c.node, locale, rule)).join(', ')
+  }
+  const { view } = node
+  return view.type === 'calendar' ? 'Calendar' : pageTitle(view.kind, view.key, locale, rule)
 }
 
 /** What names a page for assistive technology and conflict lists: the full date for a day. */

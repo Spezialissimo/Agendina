@@ -23,6 +23,22 @@ function LaggingParent({ lag }: { lag: number }) {
 }
 
 describe('PageEditor', () => {
+  it.each([
+    ['takes the focus asked for', true],
+    ['leaves the focus alone when the request was cancelled before it was ready', false],
+  ])('%s', (_, pending) => {
+    render(
+      <PageEditor
+        label="Today"
+        value=""
+        onChange={() => undefined}
+        focusRequest={{ id: 1, pending: () => pending, done: () => undefined }}
+      />,
+    )
+
+    expect(screen.getByRole('textbox', { name: 'Today' }) === document.activeElement).toBe(pending)
+  })
+
   it('never loses or reorders keystrokes while the parent lags behind', async () => {
     render(<LaggingParent lag={25} />)
     const view = EditorView.findFromDOM(screen.getByRole('textbox', { name: 'Today' }))

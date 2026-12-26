@@ -1,6 +1,20 @@
 import { syntaxTree } from '@codemirror/language'
-import { type EditorState, type Range, StateEffect, StateField } from '@codemirror/state'
-import { Decoration, type DecorationSet, EditorView, WidgetType } from '@codemirror/view'
+import {
+  EditorSelection,
+  type EditorState,
+  Prec,
+  type Range,
+  StateEffect,
+  StateField,
+} from '@codemirror/state'
+import {
+  type Command,
+  Decoration,
+  type DecorationSet,
+  EditorView,
+  keymap,
+  WidgetType,
+} from '@codemirror/view'
 import type { SyntaxNode } from '@lezer/common'
 import { findCheckboxes, isChecked, rowCheckboxes, toggleCheckbox } from './checkboxes.ts'
 import { fullTree, splitCells } from './tables.ts'
@@ -180,6 +194,136 @@ export function livePreview(state: EditorState, { focused = true } = {}): Previe
   return items
 }
 
+/** A range of a list line to style: its indenting spaces, or the text of a finished task. */
+export type ListMark =
+  | { kind: 'indent'; from: number; to: number; depth: number }
+  | { kind: 'done'; from: number; to: number }
+
+/**
+ * The indents of nested to-dos and bullets, whose spaces are too narrow to show the nesting, and
+ * the text of finished tasks, to be struck through from its first letter. Both are there whether
+ * or not the cursor is on the line, so that the text does not move.
+ */
+export function listMarks(state: EditorState): ListMark[] {
+  const marks: ListMark[] = []
+  fullTree(state).iterate({
+    enter(ref) {
+      if (ref.name !== 'ListItem') return
+      const item = ref.node
+      const mark = item.getChild('ListMark')
+      const task = item.getChild('Task')
+      if (mark === null || (task === null && item.parent?.name !== 'BulletList')) return
+      const line = state.doc.lineAt(mark.from)
+      let depth = 0
+      for (let node = item.parent; node !== null; node = node.parent) {
+        if (node.name === 'ListItem') depth++
+      }
+      // Spaces only: a tab has a width of its own, and a quote's `>` is not an indent.
+      if (depth > 0 && /^ +$/.test(state.doc.sliceString(line.from, mark.from))) {
+        marks.push({ kind: 'indent', from: line.from, to: mark.from, depth })
+      }
+      const marker = task?.getChild('TaskMarker')
+      if (marker != null && isChecked(state.doc.sliceString(marker.from, marker.to))) {
+        const rest = state.doc.sliceString(marker.to, line.to)
+        const from = line.to - rest.trimStart().length
+        if (from < line.to) marks.push({ kind: 'done', from, to: line.to })
+      }
+    },
+  })
+  return marks
+}
+
+/** A level of nesting, in pixels at the medium text size. */
+const INDENT = 26
+/**
+ * The width of a space in the writing font, in em: Source Serif 4 draws it 237 of its 1000 units
+ * wide, at every size. Letter spacing adds to it, so it changes if the font does.
+ */
+const SPACE = 0.237
+
+function listDecoration(mark: ListMark): Range<Decoration> {
+  if (mark.kind === 'done') {
+    return Decoration.mark({ class: 'cm-done-text' }).range(mark.from, mark.to)
+  }
+  const each = (mark.depth * INDENT) / (mark.to - mark.from)
+  // Widened by letter spacing, the spaces stay text that the cursor moves through.
+  const style = `letter-spacing: calc(${String(each)}px * var(--text-scale, 1) - ${String(SPACE)}em)`
+  return Decoration.mark({ attributes: { style } }).range(mark.from, mark.to)
+}
+
+/** A blank line that gives up its height to a heading's spacing; `open` while the cursor is on it. */
+export interface HeadingBlank {
+  from: number
+  open: boolean
+}
+
+/**
+ * The blank line right after and right before each heading. The heading's own spacing stands for
+ * them, so they take (almost) no height, unless the cursor is on one. One of several counts, and
+ * never the last line, which is where one writes.
+ */
+export function headingBlanks(state: EditorState, { focused = true } = {}): HeadingBlank[] {
+  const { doc } = state
+  const blank = (line: number) => doc.line(line).text.trim() === ''
+  const found = new Set<number>()
+  fullTree(state).iterate({
+    enter(ref) {
+      if (!/^ATXHeading[1-6]$/.test(ref.name)) return
+      const heading = doc.lineAt(ref.from).number
+      // The first line has nothing above for the heading to be spaced from.
+      if (heading > 2 && blank(heading - 1)) found.add(heading - 1)
+      if (heading + 1 < doc.lines && blank(heading + 1)) found.add(heading + 1)
+    },
+  })
+  const cursor = doc.lineAt(state.selection.main.head).number
+  return [...found]
+    .sort((a, b) => a - b)
+    .map((line) => ({ from: doc.line(line).from, open: focused && line === cursor }))
+}
+
+/**
+ * Up and down step onto a blank line that has given up its height, rather than over it: CodeMirror
+ * moves by position on screen, where such a line is too thin to be found.
+ */
+function ontoBlank(forward: boolean, extend: boolean): Command {
+  return (view) => {
+    const { state } = view
+    const range = state.selection.main
+    if (state.selection.ranges.length > 1 || (!extend && !range.empty)) return false
+    const lineOf = (pos: number) => state.doc.lineAt(pos).number
+    const moved = view.moveVertically(range, forward)
+    const from = lineOf(range.head)
+    const to = lineOf(moved.head)
+    // The first blank line passed over, on the way there (a table is passed over whole).
+    const passed = headingBlanks(state)
+      .map((blank) => blank.from)
+      .filter((pos) => (lineOf(pos) - from) * (lineOf(pos) - to) < 0)
+    const at = forward ? passed[0] : passed.at(-1)
+    if (at === undefined) return false
+    view.dispatch({
+      selection: extend
+        ? EditorSelection.range(range.anchor, at, moved.goalColumn)
+        : EditorSelection.cursor(at, undefined, undefined, moved.goalColumn),
+      scrollIntoView: true,
+      userEvent: 'select',
+    })
+    return true
+  }
+}
+
+const down = { run: ontoBlank(true, false), shift: ontoBlank(true, true) }
+const up = { run: ontoBlank(false, false), shift: ontoBlank(false, true) }
+
+/** The arrows, and the Mac's Ctrl+N and Ctrl+P, which move the same way. */
+const blankLineKeys = Prec.high(
+  keymap.of([
+    { key: 'ArrowDown', ...down },
+    { key: 'ArrowUp', ...up },
+    { mac: 'Ctrl-n', ...down },
+    { mac: 'Ctrl-p', ...up },
+  ]),
+)
+
 function checkboxInput(checked: boolean, label: string): HTMLInputElement {
   const input = document.createElement('input')
   input.type = 'checkbox'
@@ -220,6 +364,7 @@ class TableWidget extends WidgetType {
     const wrapper = document.createElement('div')
     wrapper.className = 'cm-table-widget'
     const table = document.createElement('table')
+    const checkColumns = new Set<number>()
     const lines = this.source.split('\n')
     const header = splitCells(lines[0] ?? '').map((c) => c.text)
     let offset = 0
@@ -235,6 +380,7 @@ class TableWidget extends WidgetType {
         element.dataset.col = String(col)
         const box = boxes.find((b) => b.col === col)
         if (box !== undefined) {
+          checkColumns.add(col)
           const input = checkboxInput(box.checked, box.label)
           input.dataset.offset = String(lineOffset + box.offset)
           element.append(input)
@@ -245,6 +391,10 @@ class TableWidget extends WidgetType {
       })
       table.append(row)
     })
+    // A column of checkboxes is centred, its heading with it.
+    for (const col of checkColumns) {
+      table.querySelector(`th[data-col="${String(col)}"]`)?.classList.add('cm-check-col')
+    }
     wrapper.append(table)
     return wrapper
   }
@@ -331,9 +481,13 @@ const focusedField = StateField.define<boolean>({
 })
 
 function decorations(state: EditorState): DecorationSet {
-  const ranges: Range<Decoration>[] = livePreview(state, {
-    focused: state.field(focusedField),
-  }).map((item) => {
+  const focused = state.field(focusedField)
+  const blanks = headingBlanks(state, { focused }).map((blank) =>
+    Decoration.line({ class: blank.open ? 'cm-blank cm-blank-open' : 'cm-blank' }).range(
+      blank.from,
+    ),
+  )
+  const ranges: Range<Decoration>[] = livePreview(state, { focused }).map((item) => {
     switch (item.kind) {
       case 'hide':
         return Decoration.replace({}).range(item.from, item.to)
@@ -357,7 +511,7 @@ function decorations(state: EditorState): DecorationSet {
         }).range(item.from, item.to)
     }
   })
-  return Decoration.set(ranges, true)
+  return Decoration.set([...ranges, ...blanks, ...listMarks(state).map(listDecoration)], true)
 }
 
 const previewField = StateField.define<DecorationSet>({
@@ -376,6 +530,7 @@ const previewField = StateField.define<DecorationSet>({
 export const livePreviewExtension = [
   focusedField,
   clicks,
+  blankLineKeys,
   EditorView.focusChangeEffect.of((_state, focusing) => setFocused.of(focusing)),
   previewField,
 ]

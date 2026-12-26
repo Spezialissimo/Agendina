@@ -47,6 +47,7 @@ async function show(layout: ResolvedLayout, openDrawers: readonly Edge[]) {
         resizable
         onResizeDrawer={() => undefined}
         renderNode={renderPanel}
+        nameOf={() => 'Day'}
       />
     </div>,
   )
@@ -78,7 +79,8 @@ describe('drawers in a real browser', () => {
 
     const area = box('.drawer-frame')
     const left = box('[data-drawer="left"]')
-    expect(box('[data-drawer="right"]').width).toBeLessThan(0.05 * area.width)
+    // The strip that names what is inside: 40px, whatever the window.
+    expect(box('[data-drawer="right"]').width).toBeCloseTo(40, 0)
     expect(left.height).toBeCloseTo(area.height, 0)
     const main = box('.drawer-main')
     expect(left.width / (left.width + main.width)).toBeCloseTo(0.3, 2)

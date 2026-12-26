@@ -694,7 +694,7 @@ describe('layout editor', () => {
       unmount()
 
       const { user: again } = renderApp(server, '/day/2026-10-26')
-      await again.click(await screen.findByRole('button', { name: 'Open left drawer' }))
+      await again.click(await screen.findByRole('button', { name: /^Show left drawer: / }))
       expect(await screen.findByRole('textbox', { name: MONDAY })).toBeInTheDocument()
       expect(page('Week 45')).toBeInTheDocument()
     })

@@ -1,9 +1,15 @@
 import { addDays, compareDays, type DayKey, type NoteView } from '@agendina/core'
 import { useQuery } from '@tanstack/react-query'
 import { useCallback, useState } from 'react'
-import { useApi, useLocale } from '../app/AppProviders.tsx'
+import { createPortal } from 'react-dom'
+import { useApi, useLocale, useScreen } from '../app/AppProviders.tsx'
 import { usePlannerContext } from './PlannerContext.tsx'
-import { useFocusRequest } from './pageFocus.ts'
+import {
+  useFocusRequest,
+  usePageFocus,
+  useWritingPage,
+  type EditorFocusRequest,
+} from './pageFocus.ts'
 import { nextTextSize, TEXT_SIZE_LABEL, useTextSize, writeTextSize } from './textSize.ts'
 import { pageLabel, pageSubtitle, pageTitle } from './weeks.ts'
 import { ConflictResolver } from '../editor/ConflictResolver.tsx'
@@ -46,9 +52,14 @@ export function NotePage({ view }: { view: NoteView }) {
   const pageKey = usePageKey(view)
   const focusRequest = useFocusRequest(view)
   const textSize = useTextSize(view.kind)
+  const phone = useScreen() === 'phone'
+  const { store } = usePageFocus()
+  const writing = useWritingPage(view)
+  // Where the page's save status goes, in the header.
+  const [statusSlot, setStatusSlot] = useState<HTMLElement | null>(null)
 
   const title = pageTitle(view.kind, view.key, locale, weekRule)
-  const subtitle = pageSubtitle(view.kind, view.key, locale)
+  const subtitle = pageSubtitle(view.kind, view.key, locale, { year: !phone })
   // The heading is only the weekday for a day: the section is named by the whole date.
   const label = pageLabel(view.kind, view.key, locale, weekRule)
 
@@ -57,25 +68,36 @@ export function NotePage({ view }: { view: NoteView }) {
       className="page"
       aria-label={label}
       aria-current={view.selected || undefined}
+      data-writing={writing || undefined}
       data-page-kind={view.kind}
       data-page-key={view.key}
       data-text-size={textSize}
+      onFocus={(event) => {
+        if (event.target.closest('[data-editor]') !== null) store.wroteIn(view)
+      }}
     >
       <header className="page-header">
-        <h2>{title}</h2>
-        <p className="page-subtitle">{subtitle}</p>
-        <button
-          type="button"
-          className="button quiet page-text-size"
-          // The name starts with the visible "Aa" (WCAG 2.5.3, label in name).
-          aria-label={`Aa, text size: ${TEXT_SIZE_LABEL[textSize]}`}
-          title={`Text size: ${TEXT_SIZE_LABEL[textSize]}`}
-          onClick={() => {
-            writeTextSize(view.kind, nextTextSize(textSize))
-          }}
-        >
-          Aa
-        </button>
+        <div className="page-title">
+          <h2>{title}</h2>
+          <p className="page-subtitle">{subtitle}</p>
+        </div>
+        <div className="page-tools">
+          <div className="page-status" ref={setStatusSlot} />
+          <button
+            type="button"
+            className="button quiet page-text-size"
+            // Hidden, not removed: its room stays, so that the text does not move.
+            style={writing ? undefined : { visibility: 'hidden' }}
+            // The name starts with the visible "Aa" (WCAG 2.5.3, label in name).
+            aria-label={`Aa, text size: ${TEXT_SIZE_LABEL[textSize]}`}
+            title={`Text size: ${TEXT_SIZE_LABEL[textSize]}`}
+            onClick={() => {
+              writeTextSize(view.kind, nextTextSize(textSize))
+            }}
+          >
+            Aa
+          </button>
+        </div>
       </header>
       {pageKey !== undefined && (
         <EditablePage
@@ -83,6 +105,8 @@ export function NotePage({ view }: { view: NoteView }) {
           view={{ ...view, key: pageKey }}
           label={label}
           focusRequest={focusRequest}
+          writing={writing}
+          statusSlot={statusSlot}
         />
       )}
     </section>
@@ -102,10 +126,14 @@ function EditablePage({
   view,
   label,
   focusRequest,
+  writing,
+  statusSlot,
 }: {
   view: NoteView
   label: string
-  focusRequest: { id: number; done: () => void } | undefined
+  focusRequest: EditorFocusRequest | undefined
+  writing: boolean
+  statusSlot: HTMLElement | null
 }) {
   const document = useNoteDocument(view.kind, view.key)
   const { weekRule } = usePlannerContext()
@@ -119,6 +147,8 @@ function EditablePage({
     },
     [kind, key],
   )
+  // That all is well is said only on the page being written in; anything else, on every page.
+  const quiet = !writing && document.status === 'saved'
   return (
     <>
       {document.isError && document.status === 'loading' && (
@@ -142,9 +172,15 @@ function EditablePage({
           onDiscard={document.discard}
         />
       )}
-      <p className="save-status" role="status" data-status={document.status}>
-        {STATUS_TEXT[document.status]}
-      </p>
+      {statusSlot !== null &&
+        createPortal(
+          <p className="save-status" role="status" data-status={document.status}>
+            <span style={quiet ? { visibility: 'hidden' } : undefined}>
+              {STATUS_TEXT[document.status]}
+            </span>
+          </p>,
+          statusSlot,
+        )}
     </>
   )
 }

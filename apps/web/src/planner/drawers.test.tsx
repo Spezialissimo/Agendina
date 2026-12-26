@@ -66,8 +66,8 @@ describe('drawers', () => {
     await screen.findAllByRole('textbox')
     return view
   }
-  const openButton = () => screen.getByRole('button', { name: 'Open left drawer' })
-  const closeButton = () => screen.getByRole('button', { name: 'Close left drawer' })
+  const openButton = () => screen.getByRole('button', { name: /^Show left drawer: / })
+  const closeButton = () => screen.getByRole('button', { name: 'Hide left drawer' })
   const expectFocusIn = async (name: string) => {
     const found = await screen.findByRole('textbox', { name })
     await waitFor(() => {
@@ -75,11 +75,45 @@ describe('drawers', () => {
     })
   }
 
+  it('names the pages inside a closed drawer', async () => {
+    await api.saveSettings(
+      settingsWithLayout({
+        weekStrip: true,
+        main: note('today', 'day', 0),
+        drawers: {
+          left: {
+            size: 0.3,
+            closeOnBlur: false,
+            node: {
+              type: 'split',
+              id: 'side',
+              direction: 'column',
+              children: [
+                { size: 0.5, node: { type: 'panel', id: 'c', panel: { type: 'calendar' } } },
+                { size: 0.5, node: note('week', 'week', 0) },
+              ],
+            },
+          },
+        },
+      }),
+    )
+    const { user } = await open()
+
+    const closed = screen.getByRole('button', { name: 'Show left drawer: Calendar, Week 44' })
+    expect(closed).toHaveTextContent('Calendar, Week 44')
+
+    await user.click(closed)
+
+    expect(await screen.findByRole('button', { name: 'Hide left drawer' })).not.toHaveTextContent(
+      'Calendar',
+    )
+  })
+
   it('shows a closed drawer as a button on its edge, and its pages once opened', async () => {
     const { user } = await open()
 
     expect(
-      screen.getByRole('button', { name: 'Open left drawer', expanded: false }),
+      screen.getByRole('button', { name: /^Show left drawer: /, expanded: false }),
     ).toBeInTheDocument()
     expect(screen.queryByRole('textbox', { name: TUESDAY })).not.toBeInTheDocument()
 
@@ -87,9 +121,9 @@ describe('drawers', () => {
 
     expect(await screen.findByRole('textbox', { name: TUESDAY })).toBeInTheDocument()
     expect(
-      screen.getByRole('button', { name: 'Close left drawer', expanded: true }),
+      screen.getByRole('button', { name: 'Hide left drawer', expanded: true }),
     ).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Open left drawer' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^Show left drawer: / })).not.toBeInTheDocument()
   })
 
   it('names the pages a drawer button controls only while they are shown', async () => {
@@ -405,8 +439,8 @@ describe('drawers', () => {
 
   describe('shortcuts', () => {
     const TOGGLE_DRAWERS = '{Meta>}[Backslash]{/Meta}'
-    const leftButton = () => screen.getByRole('button', { name: /left drawer$/ })
-    const rightButton = () => screen.getByRole('button', { name: /right drawer$/ })
+    const leftButton = () => screen.getByRole('button', { name: /^(Show|Hide) left drawer/ })
+    const rightButton = () => screen.getByRole('button', { name: /^(Show|Hide) right drawer/ })
     const withSideDrawers = (settings: Partial<UserSettings> = {}) =>
       settingsWithLayout(
         {
@@ -442,7 +476,7 @@ describe('drawers', () => {
     it('closes them all with ⌘\\ when one is open, and reopens only that one', async () => {
       await api.saveSettings(withSideDrawers())
       const { user } = await open()
-      await user.click(screen.getByRole('button', { name: 'Open left drawer' }))
+      await user.click(screen.getByRole('button', { name: /^Show left drawer: / }))
       await expectFocusIn(TUESDAY)
 
       await user.keyboard(TOGGLE_DRAWERS)
@@ -552,7 +586,7 @@ describe('drawers', () => {
       await user.click(dialog.getByRole('radio', { name: 'Evenings' }))
       await user.click(dialog.getByRole('button', { name: 'Close' }))
 
-      expect(await screen.findByRole('button', { name: 'Open left drawer' })).toHaveAttribute(
+      expect(await screen.findByRole('button', { name: /^Show left drawer: / })).toHaveAttribute(
         'aria-expanded',
         'false',
       )
@@ -581,7 +615,7 @@ describe('drawers', () => {
       await user.click(screen.getByRole('button', { name: 'Add a drawer on the left' }))
       await user.click(screen.getByRole('button', { name: 'Save layout' }))
 
-      expect(await screen.findByRole('button', { name: 'Open left drawer' })).toHaveAttribute(
+      expect(await screen.findByRole('button', { name: /^Show left drawer: / })).toHaveAttribute(
         'aria-expanded',
         'false',
       )

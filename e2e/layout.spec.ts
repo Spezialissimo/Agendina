@@ -263,8 +263,8 @@ test('layout: a drawer slides in, stays open as left, toggles with ⌘\\ and is 
   await page.goto('/day/2027-04-06')
   const day = page.getByRole('textbox', { name: 'Tuesday, April 6, 2027' })
   const dayAfter = page.getByRole('textbox', { name: 'Wednesday, April 7, 2027' })
-  const openDrawer = page.getByRole('button', { name: 'Open left drawer' })
-  const closeDrawer = page.getByRole('button', { name: 'Close left drawer' })
+  const openDrawer = page.getByRole('button', { name: /^Show left drawer: / })
+  const closeDrawer = page.getByRole('button', { name: 'Hide left drawer' })
 
   await test.step('a left drawer is added in the editor, showing the day after', async () => {
     await page.getByRole('button', { name: 'Settings' }).click()
@@ -312,4 +312,23 @@ test('layout: a drawer slides in, stays open as left, toggles with ⌘\\ and is 
     await expect(dayAfter).toContainText('Pick up the parcel')
     await expect(closeDrawer).toHaveAttribute('aria-expanded', 'true')
   })
+})
+
+test('the text size button is reached by keyboard from the page being written in', async ({
+  page,
+  browserName,
+}, testInfo) => {
+  await enterAs(
+    page,
+    `aa-${String(testInfo.retry)}-${String(testInfo.repeatEachIndex)}@example.com`,
+  )
+  await page.goto('/day/2027-04-06')
+  await page.getByRole('textbox', { name: 'Tuesday, April 6, 2027' }).click()
+
+  // Esc lets Tab leave the editor, which otherwise keeps it.
+  await page.keyboard.press('Escape')
+  // Safari leaves buttons out of the Tab order unless Option is held.
+  await page.keyboard.press(browserName === 'webkit' ? 'Alt+Shift+Tab' : 'Shift+Tab')
+
+  await expect(page.getByRole('button', { name: /^Aa, text size: / })).toBeFocused()
 })

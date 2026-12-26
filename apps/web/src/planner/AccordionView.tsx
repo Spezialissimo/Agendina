@@ -1,8 +1,9 @@
 import { openChildId, type OpenChildren, type ResolvedNode, type WeekRule } from '@agendina/core'
 import type { CSSProperties, ReactNode } from 'react'
 import { useLocale, useScreen } from '../app/AppProviders.tsx'
+import { ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon, ChevronUpIcon } from '../app/icons.tsx'
 import { usePlannerContext } from './PlannerContext.tsx'
-import { pageLabel } from './weeks.ts'
+import { nodeTitle, pageLabel, pageSubtitle, pageTitle } from './weeks.ts'
 
 type Accordion = Extract<ResolvedNode, { type: 'accordion' }>
 
@@ -19,6 +20,13 @@ export function AccordionView({ accordion, open, onOpen, renderChild }: Props) {
   const { weekRule } = usePlannerContext()
   const openId = openChildId(accordion, open)
   const phone = useScreen() === 'phone'
+  const openIndex = accordion.children.findIndex((c) => c.node.id === openId)
+  /** Points from a bar towards the room its page would open in. */
+  const chevron = (index: number) => {
+    const before = index < openIndex
+    if (accordion.direction === 'column') return before ? <ChevronDownIcon /> : <ChevronUpIcon />
+    return before ? <ChevronRightIcon /> : <ChevronLeftIcon />
+  }
   return (
     <div className={`accordion accordion-${accordion.direction}`}>
       {accordion.children.map(({ node }, index) =>
@@ -47,11 +55,13 @@ export function AccordionView({ accordion, open, onOpen, renderChild }: Props) {
                 : { viewTransitionName: slotName(accordion.id, node.id) }
             }
             aria-expanded="false"
+            aria-label={barName(node, locale, weekRule)}
             onClick={() => {
               onOpen(accordion.id, node.id)
             }}
           >
-            <span className="accordion-bar-label">{title(node, locale, weekRule)}</span>
+            <BarLabel node={node} phone={phone} />
+            {chevron(index)}
           </button>
         ),
       )}
@@ -86,11 +96,32 @@ function barMotion(accordionId: string, childId: string): CSSProperties {
   }
 }
 
-/** What a closed child shows on its bar: its pages' names. */
-function title(node: ResolvedNode, locale: string, rule: WeekRule): string {
-  if (node.type !== 'panel')
-    return node.children.map((c) => title(c.node, locale, rule)).join(' · ')
+/** A single page's bar says its title and date; a group's, the names of its pages. */
+function BarLabel({ node, phone }: { node: ResolvedNode; phone: boolean }) {
+  const locale = useLocale()
+  const { weekRule } = usePlannerContext()
+  const view = node.type === 'panel' && node.view.type === 'note' ? node.view : undefined
+  return (
+    <span className="accordion-bar-label">
+      <span className="accordion-bar-title">
+        {view === undefined
+          ? nodeTitle(node, locale, weekRule)
+          : pageTitle(view.kind, view.key, locale, weekRule)}
+      </span>
+      {view !== undefined && (
+        <span className="accordion-bar-subtitle">
+          {pageSubtitle(view.kind, view.key, locale, { year: !phone })}
+        </span>
+      )}
+    </span>
+  )
+}
+
+/** A bar's accessible name: the whole date of a day page. */
+function barName(node: ResolvedNode, locale: string, rule: WeekRule): string {
+  if (node.type !== 'panel') {
+    return node.children.map((c) => barName(c.node, locale, rule)).join(', ')
+  }
   const { view } = node
-  if (view.type === 'calendar') return 'Calendar'
-  return pageLabel(view.kind, view.key, locale, rule)
+  return view.type === 'calendar' ? 'Calendar' : pageLabel(view.kind, view.key, locale, rule)
 }

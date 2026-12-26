@@ -14,6 +14,7 @@ import {
   type KeyboardEvent,
   type ReactNode,
 } from 'react'
+import { ChevronLeftIcon, ChevronRightIcon } from '../app/icons.tsx'
 import { arrowStep, KEYBOARD_STEP, useSeparatorDrag } from './separator.ts'
 
 interface Props {
@@ -27,6 +28,8 @@ interface Props {
   /** Called with a drawer's new size when the user finishes resizing it. */
   onResizeDrawer: (edge: Edge, size: number) => void
   renderNode: (node: ResolvedNode) => ReactNode
+  /** Names the pages in `node`, for the strip of a closed drawer. */
+  nameOf: (node: ResolvedNode) => string
 }
 
 /** Which way a drawer's size grows on screen, along the row. */
@@ -43,6 +46,7 @@ export function DrawerFrame({
   resizable,
   onResizeDrawer,
   renderNode,
+  nameOf,
 }: Props) {
   const frame = useRef<HTMLDivElement>(null)
   const id = useId()
@@ -79,6 +83,10 @@ export function DrawerFrame({
         if (drawer === undefined) return null
         const open = isOpen(edge)
         const pagesId = `${id}-${edge}-drawer`
+        const inside = nameOf(drawer.node)
+        const name = open ? `Hide ${edge} drawer` : `Show ${edge} drawer: ${inside}`
+        // Towards where the drawer's edge goes when pressed.
+        const Chevron = (edge === 'left') === open ? ChevronLeftIcon : ChevronRightIcon
         return (
           <div
             key={edge}
@@ -94,18 +102,17 @@ export function DrawerFrame({
             )}
             <button
               type="button"
-              className="drawer-button"
-              aria-label={`${open ? 'Close' : 'Open'} ${edge} drawer`}
-              title={`${open ? 'Close' : 'Open'} ${edge} drawer`}
+              className="drawer-handle"
+              aria-label={name}
+              title={name}
               aria-expanded={open}
               aria-controls={open ? pagesId : undefined}
               onClick={() => {
                 onToggle(edge)
               }}
             >
-              <span className="drawer-glyph" aria-hidden="true">
-                »
-              </span>
+              <Chevron />
+              {!open && <span className="drawer-name">{inside}</span>}
             </button>
             {open && resizable && (
               <DrawerSeparator

@@ -3,7 +3,7 @@ import { US_WEEK, activeLayout, type LayoutNode } from '@agendina/core'
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { Api } from '../api/client.ts'
-import { editorText, typeInto } from '../test/editor.ts'
+import { editorText, placeCursor, typeInto } from '../test/editor.ts'
 import { renderApp } from '../test/render.tsx'
 import { settingsWithLayout } from '../test/settings.ts'
 import { PASSWORD, startTestServer, type TestServer } from '../test/server.ts'
@@ -34,6 +34,138 @@ describe('planner', () => {
     if (found === undefined) throw new Error('No splitter between the pages')
     return found
   }
+
+  describe('the page being written in', () => {
+    const DAY = 'Monday, October 26, 2026'
+    const WEEK = 'Week 44'
+    const textbox = (name: string) => screen.findByRole('textbox', { name })
+    const aa = (name: string) => within(page(name)).queryByRole('button', { name: /^Aa, / })
+    const status = (name: string) => within(page(name)).getByRole('status')
+    const expectWritingIn = async (name: string, other: string) => {
+      await waitFor(() => {
+        expect(aa(name)).not.toBeNull()
+      })
+      expect(within(status(name)).getByText('Saved')).toBeVisible()
+      expect(aa(other)).toBeNull()
+      expect(within(status(other)).getByText('Saved')).not.toBeVisible()
+    }
+    const open = async () => {
+      const view = renderApp(server, '/day/2026-10-26')
+      await textbox(DAY)
+      await textbox(WEEK)
+      return view
+    }
+
+    it('shows Saved and Aa only on the page being written in', async () => {
+      const { user } = await open()
+      // Before anything has focus: the selected day.
+      await expectWritingIn(DAY, WEEK)
+
+      await user.click(await textbox(WEEK))
+      await expectWritingIn(WEEK, DAY)
+
+      placeCursor(await textbox(DAY), 0)
+      await expectWritingIn(DAY, WEEK)
+    })
+
+    it('stays the page being written in when focus moves to the top bar or a pop-up', async () => {
+      const { user } = await open()
+      placeCursor(await textbox(WEEK), 0)
+
+      await user.click(screen.getByRole('button', { name: 'Choose a day' }))
+      await screen.findByRole('dialog', { name: 'October 2026' })
+
+      await expectWritingIn(WEEK, DAY)
+    })
+
+    it('is the selected day again once the page written in is off screen', async () => {
+      const { router } = await open()
+      placeCursor(await textbox(WEEK), 0)
+
+      await router.navigate('/day/2026-11-04')
+
+      await textbox('Wednesday, November 4, 2026')
+      await textbox('Week 45')
+      await expectWritingIn('Wednesday, November 4, 2026', 'Week 45')
+    })
+
+    it('is the selected week in a layout without the selected day', async () => {
+      await api.saveSettings(
+        settingsWithLayout({
+          type: 'panel',
+          id: 'w',
+          panel: { type: 'note', kind: 'week', offset: 0 },
+        }),
+      )
+      renderApp(server, '/day/2026-10-26')
+      await textbox(WEEK)
+
+      await waitFor(() => {
+        expect(aa(WEEK)).not.toBeNull()
+      })
+    })
+
+    it('still says that a page not being written in is being saved', async () => {
+      // A save of the week page that never gets an answer.
+      const slow: TestServer = {
+        ...server,
+        fetch: (input, init) =>
+          init?.method === 'PUT' && input.includes('/api/notes/week/')
+            ? new Promise<Response>(() => undefined)
+            : server.fetch(input, init),
+      }
+      renderApp(slow, '/day/2026-10-26')
+      placeCursor(await textbox(DAY), 0)
+
+      typeInto(await textbox(WEEK), 'Plan the trip')
+
+      const saving = await within(status(WEEK)).findByText('Saving…', {}, { timeout: 3000 })
+      expect(saving).toBeVisible()
+      expect(aa(WEEK)).toBeNull()
+    })
+
+    it('marks the page being written in, for its edge, not every selected page', async () => {
+      await open()
+      await waitFor(() => {
+        expect(page(DAY)).toHaveAttribute('data-writing')
+      })
+      expect(page(WEEK)).not.toHaveAttribute('data-writing')
+
+      placeCursor(await textbox(WEEK), 0)
+
+      expect(page(WEEK)).toHaveAttribute('data-writing')
+      expect(page(DAY)).not.toHaveAttribute('data-writing')
+      // Both stay the selected ones.
+      expect(page(DAY)).toHaveAttribute('aria-current', 'true')
+      expect(page(WEEK)).toHaveAttribute('aria-current', 'true')
+    })
+
+    it('still says when a page not being written in could not be saved', async () => {
+      await open()
+      placeCursor(await textbox(DAY), 0)
+
+      server.setOffline(true)
+      typeInto(await textbox(WEEK), 'Plan the trip')
+
+      const offline = await within(status(WEEK)).findByText('Offline, will retry')
+      expect(offline).toBeVisible()
+      expect(aa(WEEK)).toBeNull()
+    })
+
+    it('still says when a page not being written in has a conflict', async () => {
+      await api.saveNote('week', '2026-10-26', 'one', 0)
+      await open()
+      placeCursor(await textbox(DAY), 0)
+      await api.saveNote('week', '2026-10-26', 'theirs', 1)
+
+      typeInto(await textbox(WEEK), ' mine')
+
+      const conflict = await within(status(WEEK)).findByText(
+        'Conflict: this page changed elsewhere',
+      )
+      expect(conflict).toBeVisible()
+    })
+  })
 
   describe('pages', () => {
     it('tells the planner which screen it is on', async () => {

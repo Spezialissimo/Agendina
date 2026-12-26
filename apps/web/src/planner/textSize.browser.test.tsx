@@ -76,3 +76,46 @@ describe('text size styles in a real browser', () => {
     expect(view.state.doc.lineAt(view.state.selection.main.head).text).toBe('third line')
   })
 })
+
+describe('the page header in a real browser', () => {
+  const header = (width: number) => (
+    <section
+      className="page"
+      data-text-size="medium"
+      style={{ width, flex: 'none', padding: 0, border: 0 }}
+    >
+      <header className="page-header">
+        <div className="page-title">
+          <h2>Wednesday</h2>
+          <p className="page-subtitle">Dec 23, 2026</p>
+        </div>
+        <div className="page-tools">
+          <div className="page-status">
+            <p className="save-status" data-status="saved">
+              Saved
+            </p>
+          </div>
+          <button type="button" className="button quiet page-text-size">
+            Aa
+          </button>
+        </div>
+      </header>
+    </section>
+  )
+
+  // Headers of the narrowest pages (two side by side in a 320px window) up to a wide one.
+  it.each([90, 134, 270, 330, 640])(
+    'keeps the title in one piece in a header %ipx wide',
+    async (width) => {
+      await render(header(width))
+      await document.fonts.ready
+
+      const title = document.querySelector('h2')
+      if (title === null) throw new Error('no title')
+      const lines = document.createRange()
+      lines.selectNodeContents(title)
+      expect(lines.getClientRects()).toHaveLength(1)
+      expect(title.scrollWidth).toBeLessThanOrEqual(title.clientWidth)
+    },
+  )
+})

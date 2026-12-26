@@ -2,7 +2,7 @@ import { markdown, markdownLanguage } from '@codemirror/lang-markdown'
 import { EditorSelection, EditorState } from '@codemirror/state'
 import fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
-import { livePreview, type PreviewItem } from './livePreview.ts'
+import { headingBlanks, listMarks, livePreview, type PreviewItem } from './livePreview.ts'
 
 /** A state for `doc` with the cursor at the `‸` marker (removed), or at the very end. */
 function state(docWithCursor: string, extraCursors: number[] = []): EditorState {
@@ -279,5 +279,75 @@ describe('livePreview', () => {
       }),
       { numRuns: 500 },
     )
+  })
+})
+
+describe('blank lines around headings', () => {
+  /** The numbers of the lines that give up their height, and of those shown for the cursor. */
+  const blanks = (doc: string, focused = true) => {
+    const s = state(doc)
+    return headingBlanks(s, { focused }).map(
+      (blank) => `${String(s.doc.lineAt(blank.from).number)}${blank.open ? ' open' : ''}`,
+    )
+  }
+
+  it('are the one right after a heading and the one right before it', () => {
+    expect(blanks('## A\n\ntext\n\n## B\n\nmore‸')).toEqual(['2', '4', '6'])
+    expect(blanks('## A\n\n## B\n\ntext‸')).toEqual(['2', '4'])
+  })
+
+  it('are only one of several, so that added space stays', () => {
+    expect(blanks('## A\n\n\ntext\n\n\n## B‸')).toEqual(['2', '6'])
+  })
+
+  it('are not the last line, which is where one writes', () => {
+    expect(blanks('## A\n‸')).toEqual([])
+    expect(blanks('## A\n\n‸')).toEqual(['2'])
+  })
+
+  it('are not the first line, with nothing above the heading', () => {
+    expect(blanks('\n## A‸')).toEqual([])
+  })
+
+  it('are open while the cursor is on them in a focused editor', () => {
+    expect(blanks('## A\n‸\ntext')).toEqual(['2 open'])
+    expect(blanks('## A\n‸\ntext', false)).toEqual(['2'])
+  })
+
+  it('never change the text', () => {
+    fc.assert(
+      fc.property(fc.array(fc.constantFrom('', '## H', 'x', '  ', '> q', '```')), (lines) => {
+        const s = state(lines.join('\n'))
+        for (const blank of headingBlanks(s)) {
+          expect(s.doc.lineAt(blank.from).from).toBe(blank.from)
+          expect(s.doc.lineAt(blank.from).text.trim()).toBe('')
+        }
+      }),
+    )
+  })
+})
+
+describe('list marks', () => {
+  const marked = (doc: string) => {
+    const s = state(doc)
+    return listMarks(s).map((m) => {
+      const text = JSON.stringify(s.doc.sliceString(m.from, m.to))
+      return m.kind === 'indent' ? `indent ${String(m.depth)} ${text}` : `done ${text}`
+    })
+  }
+
+  it('gives the spaces of nested to-dos and bullets their depth, cursor or not', () => {
+    expect(marked('- [ ] a\n  - [ ] b\n    - c‸')).toEqual(['indent 1 "  "', 'indent 2 "    "'])
+    expect(marked('- [ ] a\n‸  - [ ] b')).toEqual(['indent 1 "  "'])
+  })
+
+  it('leaves alone numbered lists, tabs and lists in quotes', () => {
+    expect(marked('1. a\n   1. b‸')).toEqual([])
+    expect(marked('- a\n\t- b‸')).toEqual([])
+    expect(marked('> - a\n>   - b‸')).toEqual([])
+  })
+
+  it('covers a finished task from its first letter', () => {
+    expect(marked('- [x]  Gym **today**\n- [ ] not yet\n- [x] ‸')).toEqual(['done "Gym **today**"'])
   })
 })

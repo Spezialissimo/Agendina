@@ -36,8 +36,11 @@ describe('text size', () => {
     return view
   }
   const page = (name: string) => screen.getByRole('region', { name })
-  const button = (name: string) =>
-    within(page(name)).getByRole('button', { name: /^Aa, text size: / })
+  /** "Aa" is only on the page being written in, so the cursor goes there first. */
+  const button = (name: string) => {
+    placeCursor(screen.getByRole('textbox', { name }), 0)
+    return within(page(name)).getByRole('button', { name: /^Aa, text size: / })
+  }
   const size = (name: string) => page(name).getAttribute('data-text-size')
 
   it('starts at Medium and says so', async () => {
