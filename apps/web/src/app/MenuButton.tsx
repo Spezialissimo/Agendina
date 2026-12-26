@@ -9,7 +9,7 @@ import {
   type RefObject,
 } from 'react'
 import { createPortal } from 'react-dom'
-import { placeList } from '../layoutEditor/placePopup.ts'
+import { placeList } from './placePopup.ts'
 
 /** How far the menu stays from the window's edges. */
 const MARGIN = 8

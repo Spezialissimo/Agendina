@@ -13,7 +13,7 @@ import {
 } from 'react'
 import { CheckIcon, ListIcon } from '../app/icons.tsx'
 import { choicesFor, contentExplanation, contentLabel } from './pageChoices.ts'
-import { placeList } from './placePopup.ts'
+import { placeList } from '../app/placePopup.ts'
 
 const NAME = 'Page shows'
 /** How far the list stays from the window's edges. */
