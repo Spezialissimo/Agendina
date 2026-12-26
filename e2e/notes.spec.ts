@@ -98,9 +98,7 @@ test('notes: made and written in the browser, and gone through with Back, also a
     await page.goForward()
     await page.goForward()
     await standsOn('Garden')
-    await page.evaluate(() => {
-      history.go(-2)
-    })
+    await page.evaluate('history.go(-2)')
     await expect(page).toHaveURL(/2027-04-06/)
     await standsOn('Beans')
   })
