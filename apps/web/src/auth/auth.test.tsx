@@ -125,7 +125,8 @@ describe('signing in', () => {
       await server.signup()
       const { user } = renderApp(server, '/day/2026-10-26')
 
-      await user.click(await screen.findByRole('button', { name: 'Sign out' }))
+      await user.click(await screen.findByRole('button', { name: 'Settings' }))
+      await user.click(screen.getByRole('button', { name: 'Sign out' }))
 
       expect(await screen.findByRole('button', { name: 'Sign in' })).toBeInTheDocument()
     })

@@ -175,9 +175,9 @@ describe('accordions', () => {
   it('shows an accordion as bars in the layout miniature', async () => {
     const { user } = await open()
     await user.click(screen.getByRole('button', { name: 'Settings' }))
+    await user.click(screen.getByRole('link', { name: 'Layout' }))
 
-    const dialog = within(screen.getByRole('dialog', { name: 'Settings' }))
-    const card = dialog.getByRole('radio', { checked: true }).closest('.layout-card')
+    const card = screen.getByText('Applied').closest('li')
     const bars = [...(card?.querySelectorAll('.layout-preview-bar') ?? [])]
     expect(bars.map((b) => b.textContent)).toEqual(['Week'])
     expect(card?.querySelector('.layout-preview-page')?.textContent).toBe('Day')

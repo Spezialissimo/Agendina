@@ -7,7 +7,7 @@ import {
   setWeekStrip,
   layoutsFor,
 } from '@agendina/core'
-import { screen, waitFor, within } from '@testing-library/react'
+import { act, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { Api } from '../api/client.ts'
 import { renderApp } from '../test/render.tsx'
@@ -33,13 +33,22 @@ describe('named layouts', () => {
 
   type User = ReturnType<typeof renderApp>['user']
 
-  const dialog = () => within(screen.getByRole('dialog', { name: 'Settings' }))
-  const list = () => within(dialog().getByRole('radiogroup', { name: 'Layouts' }))
-  const listed = () =>
+  const page = () => within(screen.getByRole('main'))
+  const list = () => within(page().getByRole('list', { name: 'Layouts' }))
+  const listed = (): string[] =>
     list()
-      .getAllByRole('radio')
-      .map((radio) => radio.getAttribute('aria-label'))
-  const chosen = () => list().getByRole('radio', { checked: true }).getAttribute('aria-label')
+      .getAllByRole('heading', { level: 3 })
+      .map((heading) => heading.textContent)
+  const card = (name: string) => {
+    const found = list().getByRole('heading', { level: 3, name }).closest('li')
+    if (found === null) throw new Error(`No card for ${name}`)
+    return found
+  }
+  /** The layouts marked as the one in use. */
+  const applied = () => listed().filter((name) => within(card(name)).queryByText('Applied'))
+  const apply = async (user: User, name: string) => {
+    await user.click(page().getByRole('button', { name: `Apply ${name}` }))
+  }
   const panel = (name: string) => within(screen.getByRole('group', { name: `${name} panel` }))
   const panelNames = () =>
     screen.queryAllByRole('group', { name: /panel$/ }).map((p) => p.getAttribute('aria-label'))
@@ -65,14 +74,15 @@ describe('named layouts', () => {
   }
   const openSettings = async (user: User) => {
     await user.click(screen.getByRole('button', { name: 'Settings' }))
+    await user.click(screen.getByRole('link', { name: 'Layout' }))
   }
   const closeSettings = async (user: User) => {
-    await user.click(dialog().getByRole('button', { name: 'Close' }))
+    await user.click(screen.getByRole('link', { name: 'Back to planner' }))
   }
   /** From the pages: opens the layout editor with a button in Settings, e.g. "Edit Mornings". */
   const openEditor = async (user: User, button: string) => {
     await openSettings(user)
-    await user.click(dialog().getByRole('button', { name: button }))
+    await user.click(page().getByRole('button', { name: button }))
     await screen.findByRole('region', { name: 'Layout' })
   }
   const saveEditor = async (user: User) => {
@@ -93,11 +103,11 @@ describe('named layouts', () => {
     await openSettings(user)
 
     expect(listed()).toEqual(['Open planner'])
-    expect(chosen()).toBe('Open planner')
+    expect(applied()).toEqual(['Open planner'])
     // A preset is only duplicated, to be edited.
-    expect(dialog().getByRole('button', { name: 'Duplicate and edit Open planner' })).toBeVisible()
-    expect(dialog().queryByRole('button', { name: 'Edit Open planner' })).not.toBeInTheDocument()
-    expect(dialog().queryByRole('button', { name: 'Delete Open planner' })).not.toBeInTheDocument()
+    expect(page().getByRole('button', { name: 'Duplicate and edit Open planner' })).toBeVisible()
+    expect(page().queryByRole('button', { name: 'Edit Open planner' })).not.toBeInTheDocument()
+    expect(page().queryByRole('button', { name: 'Delete Open planner' })).not.toBeInTheDocument()
   })
 
   it('never lists Phone journal among the desktop layouts', async () => {
@@ -111,27 +121,27 @@ describe('named layouts', () => {
     await openSettings(user)
 
     expect(listed()).toEqual(['Open planner'])
-    expect(chosen()).toBe('Open planner')
+    expect(applied()).toEqual(['Open planner'])
   })
 
   describe('editing a preset', () => {
-    it('names the copy "Custom layout 1" unless named otherwise', async () => {
+    it('names the copy after it unless named otherwise', async () => {
       const { user } = await start()
       await openEditor(user, 'Duplicate and edit Open planner')
 
-      expect(screen.getByRole('textbox', { name: 'Name' })).toHaveValue('Custom layout 1')
+      expect(screen.getByRole('textbox', { name: 'Name' })).toHaveValue('Open planner copy')
     })
 
-    it('saves the result as "Custom layout 1", leaving Open planner as it was', async () => {
+    it('saves the result as "Open planner copy", leaving Open planner as it was', async () => {
       const { user } = await start()
       await dayOnlyLayout(user)
 
       expect(weekPage()).not.toBeInTheDocument()
       await openSettings(user)
-      expect(listed()).toEqual(['Open planner', 'Custom layout 1'])
-      expect(chosen()).toBe('Custom layout 1')
+      expect(listed()).toEqual(['Open planner', 'Open planner copy'])
+      expect(applied()).toEqual(['Open planner copy'])
 
-      await user.click(list().getByRole('radio', { name: 'Open planner' }))
+      await apply(user, 'Open planner')
       await closeSettings(user)
       expect(weekPage()).toBeInTheDocument()
       await waitFor(async () => {
@@ -145,8 +155,8 @@ describe('named layouts', () => {
       await saveEditor(user)
 
       await openSettings(user)
-      expect(listed()).toEqual(['Open planner', 'Custom layout 1'])
-      expect(chosen()).toBe('Custom layout 1')
+      expect(listed()).toEqual(['Open planner', 'Open planner copy'])
+      expect(applied()).toEqual(['Open planner copy'])
     })
   })
 
@@ -162,7 +172,7 @@ describe('named layouts', () => {
 
       await openSettings(user)
       expect(listed()).toEqual(['Open planner', 'Custom layout 1', 'Custom layout 2'])
-      expect(chosen()).toBe('Custom layout 2')
+      expect(applied()).toEqual(['Custom layout 2'])
       await waitFor(async () => {
         expect(await savedDesktopNames()).toEqual([
           'Open planner',
@@ -185,22 +195,22 @@ describe('named layouts', () => {
     it('are edited in place', async () => {
       const { user } = await start()
       await dayOnlyLayout(user)
-      await openEditor(user, 'Edit Custom layout 1')
+      await openEditor(user, 'Edit Open planner copy')
       await user.click(panel('Selected day').getByRole('button', { name: 'Add page below' }))
       await saveEditor(user)
 
       // The page added is the first one the layout did not show: the week.
       expect(await screen.findByRole('region', { name: 'Week 44' })).toBeInTheDocument()
       await openSettings(user)
-      expect(listed()).toEqual(['Open planner', 'Custom layout 1'])
+      expect(listed()).toEqual(['Open planner', 'Open planner copy'])
     })
 
     it('are edited from their card when not on show, and then shown', async () => {
       const { user } = await start()
       await dayOnlyLayout(user)
       await openSettings(user)
-      await user.click(list().getByRole('radio', { name: 'Open planner' }))
-      await user.click(dialog().getByRole('button', { name: 'Edit Custom layout 1' }))
+      await apply(user, 'Open planner')
+      await user.click(page().getByRole('button', { name: 'Edit Open planner copy' }))
 
       expect(panelNames()).toEqual(['Selected day panel'])
       await user.click(panel('Selected day').getByRole('button', { name: 'Add page below' }))
@@ -208,18 +218,18 @@ describe('named layouts', () => {
 
       expect(await screen.findByRole('region', { name: 'Week 44' })).toBeInTheDocument()
       await waitFor(async () => {
-        expect(await savedActive()).toBe('Custom layout 1')
+        expect(await savedActive()).toBe('Open planner copy')
       })
-      expect(await savedDesktopNames()).toEqual(['Open planner', 'Custom layout 1'])
+      expect(await savedDesktopNames()).toEqual(['Open planner', 'Open planner copy'])
     })
 
     it('are renamed in the layout editor', async () => {
       const { user } = await start()
       await dayOnlyLayout(user)
-      await openEditor(user, 'Edit Custom layout 1')
+      await openEditor(user, 'Edit Open planner copy')
 
       const name = screen.getByRole('textbox', { name: 'Name' })
-      expect(name).toHaveValue('Custom layout 1')
+      expect(name).toHaveValue('Open planner copy')
       await user.clear(name)
       await user.type(name, 'Mornings')
       await saveEditor(user)
@@ -246,16 +256,16 @@ describe('named layouts', () => {
       const { user } = await start()
       await dayOnlyLayout(user)
 
-      await openEditor(user, 'Edit Custom layout 1')
+      await openEditor(user, 'Edit Open planner copy')
       await user.type(screen.getByRole('textbox', { name: 'Name' }), ' and more')
       await user.click(screen.getByRole('button', { name: 'Cancel' }))
-      await openEditor(user, 'Edit Custom layout 1')
-      expect(screen.getByRole('textbox', { name: 'Name' })).toHaveValue('Custom layout 1')
+      await openEditor(user, 'Edit Open planner copy')
+      expect(screen.getByRole('textbox', { name: 'Name' })).toHaveValue('Open planner copy')
       await user.clear(screen.getByRole('textbox', { name: 'Name' }))
       await saveEditor(user)
 
       await openSettings(user)
-      expect(listed()).toEqual(['Open planner', 'Custom layout 1'])
+      expect(listed()).toEqual(['Open planner', 'Open planner copy'])
     })
 
     it('are deleted only once confirmed', async () => {
@@ -263,15 +273,15 @@ describe('named layouts', () => {
       await dayOnlyLayout(user)
       await openSettings(user)
 
-      await user.click(dialog().getByRole('button', { name: 'Delete Custom layout 1' }))
-      expect(dialog().getByText('Delete Custom layout 1?')).toBeInTheDocument()
-      await user.click(dialog().getByRole('button', { name: 'Keep' }))
+      await user.click(page().getByRole('button', { name: 'Delete Open planner copy' }))
+      expect(page().getByText('Delete “Open planner copy”?')).toBeInTheDocument()
+      await user.click(page().getByRole('button', { name: 'Keep' }))
 
-      expect(listed()).toEqual(['Open planner', 'Custom layout 1'])
-      expect(chosen()).toBe('Custom layout 1')
+      expect(listed()).toEqual(['Open planner', 'Open planner copy'])
+      expect(applied()).toEqual(['Open planner copy'])
       // Longer than the delay settings are saved after.
       await new Promise((resolve) => setTimeout(resolve, 600))
-      expect(await savedDesktopNames()).toEqual(['Open planner', 'Custom layout 1'])
+      expect(await savedDesktopNames()).toEqual(['Open planner', 'Open planner copy'])
     })
 
     it('are deleted; deleting the one on show goes back to Open planner', async () => {
@@ -279,16 +289,131 @@ describe('named layouts', () => {
       await dayOnlyLayout(user)
       await openSettings(user)
 
-      await user.click(dialog().getByRole('button', { name: 'Delete Custom layout 1' }))
-      await user.click(dialog().getByRole('button', { name: 'Delete' }))
+      await user.click(page().getByRole('button', { name: 'Delete Open planner copy' }))
+      await user.click(page().getByRole('button', { name: 'Delete layout' }))
 
       expect(listed()).toEqual(['Open planner'])
-      expect(chosen()).toBe('Open planner')
+      expect(applied()).toEqual(['Open planner'])
       await closeSettings(user)
       expect(weekPage()).toBeInTheDocument()
       await waitFor(async () => {
         expect(await savedDesktopNames()).toEqual(['Open planner'])
       })
+    })
+  })
+
+  describe('the cards', () => {
+    const actions = (name: string) =>
+      within(card(name))
+        .getAllByRole('button')
+        .map((button) => button.textContent)
+    const saveMine = () => api.saveSettings(settingsWithLayout(setWeekStrip(OPEN_PLANNER, false)))
+
+    it('marks the layout in use as Applied, and applies another', async () => {
+      await saveMine()
+      const { user } = await start()
+      await openSettings(user)
+      expect(applied()).toEqual(['Custom layout 1'])
+
+      await apply(user, 'Open planner')
+
+      expect(applied()).toEqual(['Open planner'])
+      expect(within(card('Open planner')).getByText('Applied')).toHaveFocus()
+      expect(page().queryByRole('button', { name: 'Apply Open planner' })).not.toBeInTheDocument()
+      await closeSettings(user)
+      expect(screen.getByRole('navigation', { name: 'Week' })).toBeInTheDocument()
+      await waitFor(async () => {
+        expect(await savedActive()).toBe('Open planner')
+      })
+    })
+
+    it('shows every action of a layout without pointing at it', async () => {
+      await saveMine()
+      const { user } = await start()
+      await openSettings(user)
+
+      expect(actions('Open planner')).toEqual(['Apply', 'Duplicate and edit'])
+      expect(actions('Custom layout 1')).toEqual(['Edit', 'Duplicate', 'Delete'])
+      for (const button of page().getAllByRole('button')) expect(button).toBeVisible()
+    })
+
+    it('duplicates a layout after it, without applying the copy', async () => {
+      await saveMine()
+      const { user } = await start()
+      await openSettings(user)
+
+      await user.click(page().getByRole('button', { name: 'Duplicate Custom layout 1' }))
+
+      expect(listed()).toEqual(['Open planner', 'Custom layout 1', 'Custom layout 1 copy'])
+      expect(applied()).toEqual(['Custom layout 1'])
+      expect(page().getByRole('button', { name: 'Duplicate Custom layout 1' })).toHaveFocus()
+      await waitFor(async () => {
+        expect(await savedDesktopNames()).toEqual([
+          'Open planner',
+          'Custom layout 1',
+          'Custom layout 1 copy',
+        ])
+      })
+    })
+
+    it('confirms a deletion on the card, with Keep focused', async () => {
+      await saveMine()
+      const { user, router } = await start()
+      await openSettings(user)
+
+      await user.click(page().getByRole('button', { name: 'Delete Custom layout 1' }))
+
+      const confirm = screen.getByRole('alertdialog', { name: 'Delete “Custom layout 1”?' })
+      // On the card of that layout.
+      expect(confirm.closest('li')?.querySelector('.layout-preview')).not.toBeNull()
+      expect(confirm).toHaveAccessibleDescription('Only the layout goes. Your writing stays.')
+      expect(within(confirm).getByRole('button', { name: 'Keep' })).toHaveFocus()
+
+      await user.keyboard('{Escape}')
+
+      expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+      expect(router.state.location.pathname).toBe('/day/2026-10-26/settings/layout')
+      expect(listed()).toEqual(['Open planner', 'Custom layout 1'])
+      expect(page().getByRole('button', { name: 'Delete Custom layout 1' })).toHaveFocus()
+
+      // With nothing to cancel, Escape leaves Settings.
+      await user.keyboard('{Escape}')
+      expect(router.state.location.pathname).toBe('/day/2026-10-26')
+    })
+
+    it.each(['the heading', 'nothing'])(
+      'keeps the layout on Escape while asking, with the focus on %s',
+      async (where) => {
+        await saveMine()
+        const { user, router } = await start()
+        await openSettings(user)
+        await user.click(page().getByRole('button', { name: 'Delete Custom layout 1' }))
+        if (where === 'the heading') {
+          await user.click(page().getByRole('heading', { level: 2, name: 'Layout' }))
+        } else {
+          act(() => {
+            ;(document.activeElement as HTMLElement).blur()
+          })
+        }
+
+        await user.keyboard('{Escape}')
+
+        expect(router.state.location.pathname).toBe('/day/2026-10-26/settings/layout')
+        expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+        expect(listed()).toEqual(['Open planner', 'Custom layout 1'])
+        expect(page().getByRole('button', { name: 'Delete Custom layout 1' })).toHaveFocus()
+      },
+    )
+
+    it('keeps the focus on the page after a deletion', async () => {
+      await saveMine()
+      const { user } = await start()
+      await openSettings(user)
+
+      await user.click(page().getByRole('button', { name: 'Delete Custom layout 1' }))
+      await user.click(page().getByRole('button', { name: 'Delete layout' }))
+
+      expect(page().getByRole('heading', { level: 2, name: 'Layout' })).toHaveFocus()
     })
   })
 
@@ -305,12 +430,12 @@ describe('named layouts', () => {
       expect(separator()).toHaveAttribute('aria-valuenow', '65')
 
       await openSettings(user)
-      await user.click(list().getByRole('radio', { name: 'Open planner' }))
+      await apply(user, 'Open planner')
       await closeSettings(user)
       expect(separator()).toHaveAttribute('aria-valuenow', '55')
 
       await openSettings(user)
-      await user.click(list().getByRole('radio', { name: 'Custom layout 1' }))
+      await apply(user, 'Custom layout 1')
       await closeSettings(user)
       expect(separator()).toHaveAttribute('aria-valuenow', '65')
     })
@@ -319,10 +444,10 @@ describe('named layouts', () => {
       const first = await start()
       await dayOnlyLayout(first.user)
       await openSettings(first.user)
-      await first.user.click(list().getByRole('radio', { name: 'Open planner' }))
-      await first.user.click(list().getByRole('radio', { name: 'Custom layout 1' }))
+      await apply(first.user, 'Open planner')
+      await apply(first.user, 'Open planner copy')
       await waitFor(async () => {
-        expect(await savedActive()).toBe('Custom layout 1')
+        expect(await savedActive()).toBe('Open planner copy')
       })
       first.unmount()
 
@@ -352,12 +477,11 @@ describe('named layouts', () => {
     const { user } = await start()
     await openSettings(user)
 
-    const card = (name: string) => list().getByRole('radio', { name }).closest('.layout-card')
-    expect(card('Custom layout 1')?.querySelectorAll('[data-drawer]')).toHaveLength(1)
-    expect(card('Custom layout 1')?.querySelector('[data-drawer="left"]')).toHaveTextContent(
+    expect(card('Custom layout 1').querySelectorAll('[data-drawer]')).toHaveLength(1)
+    expect(card('Custom layout 1').querySelector('[data-drawer="left"]')).toHaveTextContent(
       'Day after',
     )
-    expect(card('Open planner')?.querySelector('[data-drawer]')).toBeNull()
+    expect(card('Open planner').querySelector('[data-drawer]')).toBeNull()
   })
 
   it('draws the week strip along the top of a layout card when its switch is on', async () => {
@@ -365,8 +489,7 @@ describe('named layouts', () => {
     const { user } = await start()
     await openSettings(user)
 
-    const preview = (name: string) =>
-      list().getByRole('radio', { name }).closest('.layout-card')?.querySelector('.layout-preview')
+    const preview = (name: string) => card(name).querySelector('.layout-preview')
     expect(preview('Open planner')?.firstElementChild).toHaveClass('layout-preview-strip')
     expect(preview('Custom layout 1')?.querySelector('.layout-preview-strip')).toBeNull()
   })
@@ -388,20 +511,34 @@ describe('named layouts', () => {
       const { user } = await start()
       await openSettings(user)
 
-      expect(dialog().getByRole('button', { name: 'New layout' })).toBeDisabled()
-      expect(
-        dialog().getByRole('button', { name: 'Duplicate and edit Open planner' }),
-      ).toBeDisabled()
-      expect(dialog().getByText(/Delete a layout to make another/)).toBeInTheDocument()
-      expect(dialog().getByRole('button', { name: 'Edit Custom layout 1' })).toBeEnabled()
+      expect(page().getByRole('button', { name: 'New layout' })).toBeDisabled()
+      expect(page().getByRole('button', { name: 'Duplicate and edit Open planner' })).toBeDisabled()
+      expect(page().getByText(/Delete a layout to make another/)).toBeInTheDocument()
+      expect(page().getByRole('button', { name: 'Edit Custom layout 1' })).toBeEnabled()
 
-      await user.click(dialog().getByRole('button', { name: 'Delete Custom layout 100' }))
-      await user.click(dialog().getByRole('button', { name: 'Delete' }))
+      await user.click(page().getByRole('button', { name: 'Delete Custom layout 100' }))
+      await user.click(page().getByRole('button', { name: 'Delete layout' }))
 
-      expect(dialog().getByRole('button', { name: 'New layout' })).toBeEnabled()
-      expect(
-        dialog().getByRole('button', { name: 'Duplicate and edit Open planner' }),
-      ).toBeEnabled()
+      expect(page().getByRole('button', { name: 'New layout' })).toBeEnabled()
+      expect(page().getByRole('button', { name: 'Duplicate and edit Open planner' })).toBeEnabled()
+    })
+
+    it('says why above the cards, near where the focus goes', async () => {
+      const full = await api.settings()
+      await api.saveSettings({
+        ...full,
+        layouts: { ...full.layouts, custom: full.layouts.custom.slice(1) },
+      })
+      const { user } = await start()
+      await openSettings(user)
+      expect(page().queryByText(/Delete a layout to make another/)).not.toBeInTheDocument()
+
+      await user.click(page().getByRole('button', { name: 'Duplicate Custom layout 2' }))
+
+      expect(page().getByRole('heading', { level: 2, name: 'Layout' })).toHaveFocus()
+      const why = page().getByText(/Delete a layout to make another/)
+      const cards = page().getByRole('list', { name: 'Layouts' })
+      expect(why.compareDocumentPosition(cards)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
     })
 
     it('does not offer to edit Open planner from the command palette', async () => {

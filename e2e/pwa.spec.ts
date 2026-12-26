@@ -118,8 +118,7 @@ test(SAVE_ON_CLOSE, async ({ page }, testInfo) => {
   await enterControlled(page, `pwa-close-${run}@example.com`)
 
   await page.getByRole('button', { name: 'Settings' }).click()
-  const settings = page.getByRole('dialog', { name: 'Settings' })
-  await settings.getByRole('combobox', { name: 'Weeks start on' }).selectOption('Sunday')
+  await page.getByRole('combobox', { name: 'Week starts on' }).selectOption('Sunday')
   // Before the save is due: it goes out as the page closes, with keepalive.
   await page.reload()
 

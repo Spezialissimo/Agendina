@@ -13,7 +13,8 @@ export const routes: RouteObject[] = [
     element: <AuthGate />,
     children: [
       { index: true, element: <GoToToday /> },
-      { path: 'day/:day', element: <PlannerPage /> },
+      // One route for the day and what is below it, so that the planner stays mounted.
+      { path: 'day/:day/*', element: <PlannerPage /> },
       { path: '*', element: <GoToToday /> },
     ],
   },

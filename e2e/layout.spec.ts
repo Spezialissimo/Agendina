@@ -1,6 +1,11 @@
 import { activeLayout, type Layouts } from '@agendina/core'
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
 import { enterAs, savedOnServer } from './helpers.ts'
+
+async function openLayoutSettings(page: Page) {
+  await page.getByRole('button', { name: 'Settings' }).click()
+  await page.getByRole('link', { name: 'Layout' }).click()
+}
 
 test('layout: edited on the pages, kept after a reload', async ({ page }, testInfo) => {
   // Its own account per run (retries, --repeat-each): the layout is an account-wide setting.
@@ -16,8 +21,8 @@ test('layout: edited on the pages, kept after a reload', async ({ page }, testIn
   const editor = page.getByRole('region', { name: 'Layout' })
   const panel = (name: string) => page.getByRole('group', { name: `${name} panel` })
   /** Open planner is duplicated to be edited; from then on its copy is on show. */
-  const editLayout = async (button = 'Edit Custom layout 1') => {
-    await page.getByRole('button', { name: 'Settings' }).click()
+  const editLayout = async (button = 'Edit Open planner copy') => {
+    await openLayoutSettings(page)
     await page.getByRole('button', { name: button }).click()
     await expect(editor).toBeVisible()
   }
@@ -141,22 +146,18 @@ test('layout: edited on the pages, kept after a reload', async ({ page }, testIn
 
   await test.step('the edited Open planner is a layout of its own; both stay', async () => {
     const calendar = page.getByRole('region', { name: 'Calendar' })
-    const settings = page.getByRole('dialog', { name: 'Settings' })
     const choose = async (name: string) => {
-      await page.getByRole('button', { name: 'Settings' }).click()
-      // A corner of the layout's miniature, away from its Edit and Delete buttons.
-      await settings
-        .locator('label', { has: page.getByRole('radio', { name }) })
-        .click({ position: { x: 8, y: 8 } })
-      await expect(settings.getByRole('radio', { name })).toBeChecked()
-      await settings.getByRole('button', { name: 'Close' }).click()
+      await openLayoutSettings(page)
+      await page.getByRole('button', { name: `Apply ${name}`, exact: true }).click()
+      await expect(page.getByRole('button', { name: `Apply ${name}`, exact: true })).toBeHidden()
+      await page.getByRole('link', { name: 'Back to planner' }).click()
     }
 
     await choose('Open planner')
     await expect(page.getByRole('textbox', { name: /^Week \d+$/ })).toBeVisible()
     await expect(calendar).toBeHidden()
 
-    await choose('Custom layout 1')
+    await choose('Open planner copy')
     await expect(calendar).toBeVisible()
     await expect
       .poll(async () => {
@@ -186,7 +187,7 @@ test('layout: pages in an accordion, the open one kept after a reload', async ({
   const weekBar = page.getByRole('button', { name: /^Week \d+$/, expanded: false })
 
   await test.step('the pages become an accordion: one is open, the other is a bar', async () => {
-    await page.getByRole('button', { name: 'Settings' }).click()
+    await openLayoutSettings(page)
     await page.getByRole('button', { name: 'Duplicate and edit Open planner' }).click()
     await expect(page.getByRole('region', { name: 'Layout' })).toBeVisible()
     await page
@@ -236,7 +237,7 @@ test('layout: the bar of a page in a side-by-side accordion is as tall as the pa
     `accordion-row-${String(testInfo.retry)}-${String(testInfo.repeatEachIndex)}@example.com`,
   )
   await page.goto('/day/2027-04-06')
-  await page.getByRole('button', { name: 'Settings' }).click()
+  await openLayoutSettings(page)
   await page.getByRole('button', { name: 'Duplicate and edit Open planner' }).click()
   await page
     .getByRole('combobox', { name: 'Arrange pages' })
@@ -267,7 +268,7 @@ test('layout: a drawer slides in, stays open as left, toggles with ⌘\\ and is 
   const closeDrawer = page.getByRole('button', { name: 'Hide left drawer' })
 
   await test.step('a left drawer is added in the editor, showing the day after', async () => {
-    await page.getByRole('button', { name: 'Settings' }).click()
+    await openLayoutSettings(page)
     await page.getByRole('button', { name: 'Duplicate and edit Open planner' }).click()
     await expect(page.getByRole('region', { name: 'Layout' })).toBeVisible()
     await page.getByRole('button', { name: 'Add a drawer on the left' }).click()

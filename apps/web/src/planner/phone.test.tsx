@@ -1,4 +1,5 @@
-import { type Layout } from '@agendina/core'
+import { DEFAULT_SETTINGS } from '@agendina/contract'
+import { US_WEEK, type Layout } from '@agendina/core'
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { Api } from '../api/client.ts'
@@ -73,7 +74,7 @@ describe('the phone', () => {
 
     const banner = topBarElement()
     const days = within(banner).getByRole('navigation', { name: 'Week' })
-    for (const name of ['Today', 'Choose a day', 'Commands', 'Settings', 'Sign out']) {
+    for (const name of ['Today', 'Choose a day', 'Commands', 'Settings']) {
       const button = within(banner).getByRole('button', { name })
       // Before the days, as they are above them.
       expect(button.compareDocumentPosition(days)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
@@ -307,26 +308,97 @@ describe('the phone', () => {
     const { user } = await open()
 
     await user.click(screen.getByRole('button', { name: 'Settings' }))
+    await user.click(screen.getByRole('link', { name: 'General' }))
 
-    const settings = within(screen.getByRole('dialog', { name: 'Settings' }))
+    const settings = within(screen.getByRole('main'))
     expect(settings.queryByRole('group', { name: 'Focus' })).not.toBeInTheDocument()
     expect(settings.queryByRole('checkbox', { name: 'Focus mode' })).not.toBeInTheDocument()
-    expect(settings.getByRole('group', { name: 'Weeks' })).toBeInTheDocument()
+    expect(settings.getByRole('combobox', { name: 'Week starts on' })).toBeInTheDocument()
   })
 
   it('has no layouts in Settings and no Edit layout command', async () => {
     const { user } = await open()
 
     await user.click(screen.getByRole('button', { name: 'Settings' }))
-    const settings = within(screen.getByRole('dialog', { name: 'Settings' }))
-    expect(settings.queryByRole('group', { name: 'Layout' })).not.toBeInTheDocument()
-    expect(settings.queryByRole('radiogroup', { name: 'Layouts' })).not.toBeInTheDocument()
-    await user.click(settings.getByRole('button', { name: 'Close' }))
+    const categories = within(screen.getByRole('navigation', { name: 'Settings' }))
+    expect(categories.queryByRole('link', { name: 'Layout' })).not.toBeInTheDocument()
+    await user.click(screen.getByRole('link', { name: 'Planner' }))
 
     await user.click(screen.getByRole('button', { name: 'Commands' }))
     await user.type(screen.getByRole('combobox', { name: 'Search commands' }), 'edit')
     expect(screen.getByRole('option', { name: /Edit day template/ })).toBeInTheDocument()
     expect(screen.queryByRole('option', { name: /Edit layout/ })).not.toBeInTheDocument()
+  })
+
+  describe('Settings', () => {
+    const heading = (name: string) => screen.findByRole('heading', { level: 1, name })
+    const links = () =>
+      within(screen.getByRole('navigation', { name: 'Settings' })).getAllByRole('link')
+
+    it('lists the categories, each with a way back', async () => {
+      const { user, router } = await open()
+
+      await user.click(screen.getByRole('button', { name: 'Settings' }))
+
+      expect(await heading('Settings')).toHaveFocus()
+      expect(
+        links().map((link) => [link.textContent, link.getAttribute('href')?.split('/').pop()]),
+      ).toEqual([
+        ['GeneralWeeks start on Monday', 'general'],
+        ['TemplatesWhat new pages start with', 'templates'],
+        ['Your pagesDownload everything you wrote', 'pages'],
+        ['This serverWho can create an account', 'server'],
+      ])
+      for (const name of ['General', 'Templates', 'Your pages', 'This server']) {
+        await user.click(screen.getByRole('link', { name }))
+        expect(await heading(name)).toHaveFocus()
+        expect(screen.queryByRole('navigation', { name: 'Settings' })).not.toBeInTheDocument()
+        await user.click(screen.getByRole('link', { name: 'Settings' }))
+        await heading('Settings')
+      }
+      await user.click(screen.getByRole('link', { name: 'Planner' }))
+      expect(router.state.location.pathname).toBe('/day/2026-10-26')
+    })
+
+    it('says on which day weeks start', async () => {
+      await api.saveSettings({ ...DEFAULT_SETTINGS, weekRule: US_WEEK })
+      const { user } = await open()
+
+      await user.click(screen.getByRole('button', { name: 'Settings' }))
+
+      expect(screen.getByRole('link', { name: 'General' })).toHaveAccessibleDescription(
+        'Weeks start on Sunday',
+      )
+    })
+
+    it('leads from the address of Layout to the list', async () => {
+      const view = renderApp(server, '/day/2026-10-26/settings/layout', { screen: 'phone' })
+
+      await screen.findByRole('navigation', { name: 'Settings' })
+
+      expect(view.router.state.location.pathname).toBe('/day/2026-10-26/settings')
+      expect(view.router.state.historyAction).toBe('REPLACE')
+    })
+
+    it('says when the settings could not be saved, on the list too', async () => {
+      const failing: TestServer = {
+        ...server,
+        fetch: (input, init) =>
+          input === '/api/settings' && init?.method === 'PUT'
+            ? Promise.resolve(Response.json({ error: 'internal' }, { status: 500 }))
+            : server.fetch(input, init),
+      }
+      const view = renderApp(failing, '/day/2026-10-26/settings/general', { screen: 'phone' })
+      await view.user.selectOptions(
+        await screen.findByRole('combobox', { name: 'Week starts on' }),
+        'Sunday',
+      )
+      await screen.findByRole('alert')
+
+      await view.user.click(screen.getByRole('link', { name: 'Settings' }))
+
+      expect(screen.getByRole('alert')).toHaveTextContent('Your settings could not be saved.')
+    })
   })
 
   it('shows Phone journal even when the desktop shows a custom layout', async () => {

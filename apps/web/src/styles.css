@@ -340,6 +340,15 @@ input[type='checkbox']:disabled {
     env(safe-area-inset-left);
 }
 
+/* The top bar and the pages, which are rows of `.planner` themselves. */
+.planner-view {
+  display: contents;
+}
+
+.planner-view[hidden] {
+  display: none;
+}
+
 /* The name, the week's days and the rest: the days in the middle of the screen while the sides
    leave room, else in the middle of what is left; never over them. */
 .topbar {
@@ -1612,7 +1621,7 @@ button.week-grid-row[aria-current] {
   --text-scale: 1.25;
 }
 
-/* Settings and the template editor sit in the middle of the screen; the palette stays high. */
+/* The template editor sits in the middle of the screen; the palette stays high. */
 .palette-backdrop.dialog-backdrop {
   align-items: center;
   padding: 1rem 0;
@@ -1756,43 +1765,153 @@ button.week-grid-row[aria-current] {
   cursor: default;
 }
 
-/* Settings */
+/* Settings, in place of the planner: the way back, then the categories and the one on show. */
 
 .settings {
-  width: min(92vw, 36rem);
-  /* A taller dialog scrolls instead of running off the screen. */
-  max-height: calc(100vh - 2rem);
-  overflow-y: auto;
-  padding: 1rem 1.25rem 1.25rem;
-}
-
-.settings-header {
+  grid-row: 1 / -1;
   display: flex;
-  align-items: baseline;
-  justify-content: space-between;
+  flex-direction: column;
+  min-height: 0;
 }
 
-.settings h2 {
+.settings-top {
+  display: flex;
+  align-items: center;
+  flex: none;
+  height: 56px;
+  padding: 0 1rem 0 0.375rem;
+}
+
+a.button {
+  text-decoration: none;
+}
+
+.settings-top svg {
+  width: 16px;
+  height: 16px;
+}
+
+.settings-columns {
+  display: flex;
+  flex: 1;
+  gap: 1rem;
+  min-height: 0;
+  padding: 0 1rem 1rem;
+}
+
+.settings-nav {
+  display: flex;
+  flex: 0 0 clamp(10rem, 22vw, 15rem);
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  overflow-y: auto;
+}
+
+/* The titles of Settings, written like a page's. */
+.settings .settings-title {
   margin: 0;
-  font-family: var(--font-ui);
-  font-size: 1.25rem;
+  font-family: var(--font-writing);
+  font-size: 1.75rem;
+  line-height: 2.25rem;
+  overflow-wrap: anywhere;
 }
 
-/* Each section is a box with its title on the border, as a classic fieldset. */
-.settings fieldset {
-  display: grid;
-  gap: 0.75rem;
-  margin: 0.75rem 0 0;
-  padding: 0.5rem 1rem 1rem;
-  border: 2px solid var(--rule);
+/* The app puts the focus on a heading, to be read out and to start the Tab order there. It is not
+   a control, and Tab does not reach it: no ring. */
+.settings .settings-title:focus-visible {
+  outline: none;
+}
+
+.settings-nav .settings-title {
+  margin: 0.875rem 0.875rem 1rem;
+}
+
+.settings-nav-item {
+  display: flex;
+  flex: none;
+  align-items: center;
+  min-height: 44px;
+  padding: 0.5rem 0.875rem;
+  border: 1px solid transparent;
   border-radius: var(--radius);
+  background: none;
+  color: var(--ink);
+  font-weight: 500;
+  text-align: left;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+.settings-nav-item[aria-current='page'] {
+  border-color: var(--rule);
+  background: var(--page);
+  font-weight: 600;
+}
+
+/* At the foot of the column. */
+.settings-nav .settings-sign-out {
+  margin-top: auto;
+  color: var(--soft);
+}
+
+/* At the screen's edge of a scrolling column an outline outside would be cut off. */
+.settings-nav-item:focus-visible {
+  outline-offset: -2px;
+}
+
+@media (hover: hover) {
+  .settings-nav-item:not([aria-current='page']):hover {
+    background: var(--chip);
+  }
+}
+
+.settings-card {
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  background: var(--page);
+}
+
+.settings-panel {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
   min-width: 0;
 }
 
-.settings legend {
-  margin-left: -0.25rem;
-  padding: 0 0.4rem;
-  font-weight: 500;
+.settings-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.settings-panel .settings-scroll {
+  padding: 1.625rem clamp(1.25rem, 3vw, 2.5rem) 1.75rem;
+}
+
+.settings-notices {
+  display: grid;
+  gap: 0.25rem;
+}
+
+.settings-notices:empty {
+  display: none;
+}
+
+.settings-panel .settings-notices {
+  padding: 0.75rem clamp(1.25rem, 3vw, 2.5rem);
+  border-bottom: 1px solid var(--rule);
+}
+
+.settings-lead {
+  margin: 0.25rem 0 1.375rem;
+  color: var(--soft);
+  line-height: 1.5;
+}
+
+/* Two of them read as one text. */
+.settings-lead:has(+ .settings-lead) {
+  margin-bottom: 0.25rem;
 }
 
 .settings-actions {
@@ -1801,84 +1920,171 @@ button.week-grid-row[aria-current] {
   gap: 0.5rem;
 }
 
-.settings label {
+.setting-rows {
+  max-width: 47.5rem;
+  margin-top: 0.5rem;
+}
+
+.setting-row {
   display: grid;
-  gap: 0.25rem;
+  grid-template-areas:
+    'title control'
+    'hint control';
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-content: center;
+  column-gap: 2rem;
+  padding: 1.25rem 0;
+  border-bottom: 1px solid var(--rule);
+  overflow-wrap: anywhere;
 }
 
-.settings p {
-  margin: 0;
+.setting-title {
+  grid-area: title;
+  font-size: 0.9375rem;
+  font-weight: 600;
 }
 
-.settings label.settings-check {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
+.setting-hint {
+  grid-area: hint;
+  max-width: 27.5rem;
+  margin: 0.25rem 0 0;
+  color: var(--soft);
+  line-height: 1.5;
+}
+
+.setting-control {
+  grid-area: control;
+  align-self: center;
+  min-width: 0;
 }
 
 /* The named layouts: a card each, with a miniature of the pages; the one on show is outlined. */
 .layout-cards {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr));
-  gap: 0.75rem;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr));
+  align-items: start;
+  gap: 1.25rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
 .layout-card {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  align-content: start;
-  gap: 0.35rem;
-  padding: 0.4rem 0.5rem 0.5rem;
-  border: 2px solid transparent;
-  border-radius: var(--radius);
-  background: var(--desk);
+  display: flex;
+  flex-direction: column;
   min-width: 0;
+  overflow: hidden;
+  border: 2px solid var(--rule);
+  border-radius: 10px;
 }
 
-.layout-card[data-active] {
+.layout-card[data-applied] {
   border-color: var(--green);
 }
 
-.layout-card:has(input:focus-visible) {
-  outline: 2px solid var(--green);
-  outline-offset: 2px;
+.layout-card[data-confirming] {
+  border-color: var(--danger);
+}
+
+.layout-card[data-confirming] .layout-preview {
+  opacity: 0.4;
+}
+
+.layout-card h3 {
+  min-width: 0;
+  margin: 0;
+  font-size: 0.9375rem;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
 }
 
 .layout-card-title {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 0.25rem;
-  min-height: 36px;
+  justify-content: space-between;
+  gap: 0.5rem;
+  min-height: 3.375rem;
+  padding: 0.75rem 1rem 0.375rem;
 }
 
-.layout-card-name {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.layout-card-title .button {
+  min-height: 32px;
+}
+
+.layout-applied {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  min-height: 28px;
+  /* As tall, with its margin, as the button it takes the place of. */
+  margin: 2px 0;
+  padding: 0 0.625rem;
+  /* Seen only where the system replaces the colours. */
+  border: 1px solid transparent;
+  border-radius: 14px;
+  background: var(--tint);
+  color: var(--green);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.layout-applied svg {
+  width: 14px;
+  height: 14px;
+}
+
+.layout-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  padding: 0 0.375rem 0.5rem;
+}
+
+.button.layout-delete {
+  margin-left: auto;
+  color: var(--danger);
+}
+
+.layout-confirm {
+  padding: 0.75rem 1rem 0.875rem;
+}
+
+.layout-confirm p {
+  margin: 2px 0 0.75rem;
+  color: var(--soft);
+}
+
+/* The button that the focus is put on: marked also after a click, so that Enter is no surprise. */
+.layout-confirm button:not(.danger):focus {
+  outline: 2px solid var(--green);
+  outline-offset: 2px;
+}
+
+.layout-new button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  width: 100%;
+  min-height: 20.25rem;
+  border: 1.5px dashed var(--soft);
+  border-radius: 10px;
+  background: none;
+  color: var(--ink);
   font-weight: 500;
 }
 
-.layout-card-tag {
+@media (hover: hover) {
+  .layout-new button:hover:not(:disabled) {
+    background: var(--chip);
+  }
+}
+
+.layout-new button:disabled {
+  border-color: var(--rule);
   color: var(--soft);
-  font-size: 0.75rem;
-}
-
-.layout-card-body {
-  position: relative;
-}
-
-/* The whole miniature chooses the layout; the radio itself is out of sight but focusable. */
-.settings label.layout-card-choice {
-  display: block;
-  cursor: pointer;
-}
-
-.layout-card-choice input {
-  position: absolute;
-  opacity: 0;
-  pointer-events: none;
+  cursor: default;
 }
 
 .layout-preview {
@@ -1888,16 +2094,28 @@ button.week-grid-row[aria-current] {
     'strip strip strip'
     'left main right';
   grid-template-rows: auto minmax(0, 1fr);
-  aspect-ratio: 16 / 10;
+  flex: none;
+  height: 13.75rem;
+  padding: 0.75rem;
+  background: var(--desk);
+  color: var(--soft);
+  font-size: 0.75rem;
+  line-height: 1.2;
+  text-align: center;
+}
+
+.layout-preview-strip,
+.layout-preview-page {
+  border-radius: 4px;
+  background: var(--page);
 }
 
 .layout-preview-strip {
   grid-area: strip;
-  height: 12%;
-  min-height: 6px;
-  margin-bottom: 3px;
-  border-radius: 2px;
-  background: var(--chip);
+  display: grid;
+  place-items: center;
+  height: 1.5rem;
+  margin-bottom: 5px;
 }
 
 .layout-preview-main,
@@ -1911,29 +2129,28 @@ button.week-grid-row[aria-current] {
   grid-area: main;
 }
 
-/* A drawer is drawn open, set apart from the main area by a dashed line on its inner side. */
+/* A drawer is drawn open, set apart from the main area as a tray. */
 .layout-preview-drawer {
-  border: 0 dashed var(--soft);
+  margin: -3px;
+  padding: 5px;
+  border-radius: 5px;
+  background: var(--chip);
 }
 
 .layout-preview-drawer[data-drawer='left'] {
   grid-area: left;
-  margin-right: 3px;
-  padding-right: 2px;
-  border-right-width: 1px;
+  margin-right: 5px;
 }
 
 .layout-preview-drawer[data-drawer='right'] {
   grid-area: right;
-  margin-left: 3px;
-  padding-left: 2px;
-  border-left-width: 1px;
+  margin-left: 5px;
 }
 
 .layout-preview-split {
   display: flex;
   flex: 1;
-  gap: 3px;
+  gap: 5px;
   min-width: 0;
   min-height: 0;
 }
@@ -1962,13 +2179,16 @@ button.week-grid-row[aria-current] {
   flex: none;
   overflow: hidden;
   padding: 1px 3px;
-  border-radius: 2px;
+  border-radius: 3px;
   background: var(--chip);
-  color: var(--soft);
-  font-size: 0.5rem;
-  line-height: 1.1;
+  font-size: 0.625rem;
   white-space: nowrap;
   text-overflow: ellipsis;
+}
+
+/* The tray is the colour of the bars already. */
+.layout-preview-drawer .layout-preview-bar {
+  background: var(--desk);
 }
 
 .layout-preview-accordion[data-direction='row'] > .layout-preview-bar {
@@ -1988,90 +2208,6 @@ button.week-grid-row[aria-current] {
   flex: 1;
   min-width: 0;
   overflow: hidden;
-  border-radius: 3px;
-  background: var(--page);
-  color: var(--soft);
-  font-size: 0.625rem;
-  line-height: 1.1;
-  text-align: center;
-}
-
-.layout-preview-page[data-writable='false'] {
-  background: var(--chip);
-}
-
-/* Edit and delete over the miniature: shown on hover or focus, always on touch screens. */
-.layout-card-actions {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 0.15rem;
-  border-radius: 3px;
-  background: color-mix(in srgb, var(--desk) 60%, transparent);
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity 120ms;
-}
-
-.layout-card:hover .layout-card-actions,
-.layout-card:focus-within .layout-card-actions,
-.layout-card[data-confirming] .layout-card-actions {
-  opacity: 1;
-}
-
-@media (hover: none) {
-  .layout-card-actions {
-    opacity: 1;
-  }
-}
-
-.layout-card-actions > * {
-  pointer-events: auto;
-  box-sizing: border-box;
-  min-width: 6rem;
-  padding: 0.1rem 0.6rem;
-  border: 0;
-  border-radius: 6px;
-  background: color-mix(in srgb, var(--page) 88%, transparent);
-  color: var(--ink);
-  font-size: 0.875rem;
-}
-
-.layout-card-actions > span {
-  pointer-events: none;
-  text-align: center;
-}
-
-.layout-card-actions button:hover {
-  background: var(--page);
-}
-
-.layout-card-actions button.danger {
-  color: var(--danger);
-}
-
-.layout-card-new {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.35rem;
-  min-height: 9rem;
-  border: 2px dashed var(--rule);
-  background: none;
-  color: var(--soft);
-}
-
-.layout-card-new:hover:not(:disabled) {
-  color: var(--ink);
-  border-color: var(--soft);
-}
-
-.layout-card-new:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
 }
 
 /* The week strip's switch, among the editor's actions. */
@@ -2093,7 +2229,6 @@ button.week-grid-row[aria-current] {
   width: min(100%, 18rem);
 }
 
-.settings select,
 .layout-editor select {
   /* As wide as the longest option, not the whole section. */
   justify-self: start;
@@ -2442,14 +2577,6 @@ button.week-grid-row[aria-current] {
   font-size: 1.0625rem;
 }
 
-/* The narrowest phones, and a desktop view as narrow (Slide Over), have no room for the name
-   beside Today and the buttons. */
-@media (max-width: 359.98px) {
-  .planner .brand {
-    display: none;
-  }
-}
-
 .planner[data-screen='phone'] .topbar-actions {
   grid-column: 2;
   gap: 0;
@@ -2572,7 +2699,7 @@ button.week-grid-row[aria-current] {
   align-items: stretch;
 }
 
-.planner[data-screen='phone'] :is(.settings, .template-dialog, .palette) {
+.planner[data-screen='phone'] :is(.template-dialog, .palette) {
   box-sizing: border-box;
   width: 100%;
   height: 100dvh;
@@ -2585,7 +2712,7 @@ button.week-grid-row[aria-current] {
 }
 
 /* A phone in landscape has its notch at the side. */
-.planner[data-screen='phone'] :is(.settings, .template-dialog) {
+.planner[data-screen='phone'] .template-dialog {
   padding-left: max(1.25rem, env(safe-area-inset-left));
   padding-right: max(1.25rem, env(safe-area-inset-right));
 }
@@ -2621,6 +2748,153 @@ button.week-grid-row[aria-current] {
 .palette-close {
   align-self: flex-end;
   margin-right: env(safe-area-inset-right);
+}
+
+/* Settings on the phone: a screen for the list of categories, and one for each. */
+.planner[data-screen='phone'] .settings {
+  font-size: 1rem;
+}
+
+.planner[data-screen='phone'] .settings-top {
+  height: 52px;
+  padding: 0 0.375rem;
+}
+
+.planner[data-screen='phone'] .settings-top .button {
+  min-height: 44px;
+  font-size: 1rem;
+}
+
+.planner[data-screen='phone'] .settings-top svg {
+  width: 18px;
+  height: 18px;
+}
+
+.planner[data-screen='phone'] .settings-screen {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.planner[data-screen='phone'] .settings-notices {
+  padding: 0.375rem 1.25rem;
+}
+
+.planner[data-screen='phone'] .settings-scroll {
+  display: flex;
+  flex-direction: column;
+  padding: 0.375rem 0.5rem 0.75rem;
+}
+
+/* The screen scrolls; nothing on it gives up height instead. */
+.planner[data-screen='phone'] .settings-scroll > * {
+  flex-shrink: 0;
+}
+
+.planner[data-screen='phone'] .settings-scroll > .settings-title {
+  margin: 0 0.75rem 1rem;
+}
+
+.settings-list {
+  overflow: hidden;
+}
+
+.settings-list a {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 68px;
+  padding: 0.625rem 0.875rem 0.625rem 1.125rem;
+  color: var(--ink);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+.settings-list a + a {
+  border-top: 1px solid var(--rule);
+}
+
+/* The card clips what is outside it. */
+.settings-list a:focus-visible {
+  outline-offset: -2px;
+}
+
+.settings-list-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.settings-list .setting-title {
+  font-size: 1rem;
+}
+
+.settings-list .setting-hint {
+  margin: 0;
+  font-size: 0.875rem;
+}
+
+.settings-list svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  color: var(--soft);
+}
+
+.settings-screen .settings-sign-out {
+  align-self: flex-start;
+  min-height: 44px;
+  margin-top: auto;
+  padding: 0 1.125rem;
+  font-size: 1rem;
+}
+
+.planner[data-screen='phone'] .setting-rows {
+  margin: 0;
+}
+
+/* Name, control, then what it does, each across the screen. A switch stays beside its name. */
+.planner[data-screen='phone'] .setting-row:not(:has(.switch)) {
+  grid-template-areas:
+    'title'
+    'control'
+    'hint';
+  grid-template-columns: minmax(0, 1fr);
+  row-gap: 0.5rem;
+}
+
+.planner[data-screen='phone'] .setting-row {
+  column-gap: 1rem;
+  padding: 1.125rem;
+}
+
+.planner[data-screen='phone'] .setting-row:last-child {
+  border-bottom: 0;
+}
+
+.planner[data-screen='phone'] .setting-title {
+  font-size: 1rem;
+}
+
+.planner[data-screen='phone'] .setting-hint {
+  margin: 0;
+  font-size: 0.875rem;
+}
+
+.planner[data-screen='phone'] .setting-control :is(select, a) {
+  width: 100%;
+  height: 48px;
+  font-size: 1rem;
+}
+
+.planner[data-screen='phone'] .settings-block {
+  padding: 1.125rem;
+}
+
+.planner[data-screen='phone'] .settings-block .settings-lead {
+  margin: 0 0 1rem;
 }
 
 /* Finger-sized targets wherever the pointer is coarse. */
@@ -2673,7 +2947,7 @@ button.week-grid-row[aria-current] {
     min-height: 44px;
   }
 
-  .settings label.settings-check {
+  .layout-card-title .button {
     min-height: 44px;
   }
 }

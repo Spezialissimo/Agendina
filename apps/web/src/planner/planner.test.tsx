@@ -283,7 +283,7 @@ describe('planner', () => {
     it('shows its actions as icons with a name and a tooltip', async () => {
       renderApp(server, '/day/2026-10-26')
 
-      for (const name of ['Settings', 'Sign out', 'Previous week', 'Next week']) {
+      for (const name of ['Settings', 'Previous week', 'Next week']) {
         const button = await screen.findByRole('button', { name })
         expect(button).toHaveAttribute('title', name)
         expect(button).not.toHaveTextContent(/\S/)
@@ -299,7 +299,7 @@ describe('planner', () => {
 
       await user.click(screen.getByRole('button', { name: 'Settings' }))
 
-      expect(screen.getByRole('dialog', { name: 'Settings' })).toBeInTheDocument()
+      expect(screen.getByRole('link', { name: 'Back to planner' })).toBeInTheDocument()
     })
   })
 
@@ -463,10 +463,11 @@ describe('planner', () => {
   describe('signing out', () => {
     it('says so when it could not sign out, and stays in the planner', async () => {
       const { user } = renderApp(server, '/day/2026-10-26')
-      const signOut = await screen.findByRole('button', { name: 'Sign out' })
+      await screen.findByRole('navigation', { name: 'Week' })
       server.setOffline(true)
 
-      await user.click(signOut)
+      await user.keyboard('{Meta>}k{/Meta}')
+      await user.type(screen.getByRole('combobox', { name: 'Search commands' }), 'sign out{Enter}')
 
       expect(await screen.findByText(/could not sign out/i)).toHaveAttribute('role', 'alert')
       expect(weekStrip()).toBeInTheDocument()
@@ -478,6 +479,7 @@ describe('planner', () => {
       separator.focus()
       await user.keyboard('{ArrowRight}')
 
+      await user.click(screen.getByRole('button', { name: 'Settings' }))
       await user.click(screen.getByRole('button', { name: 'Sign out' }))
       await screen.findByRole('button', { name: 'Sign in' })
 

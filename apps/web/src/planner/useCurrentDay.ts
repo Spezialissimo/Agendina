@@ -9,7 +9,7 @@ import { useCurrentPath } from '../app/AppProviders.tsx'
 export function useCurrentDay(rendered: DayKey): () => DayKey {
   const currentPath = useCurrentPath()
   return useCallback(() => {
-    const day = /^\/day\/([^/]+)$/.exec(currentPath())?.[1]
+    const day = /^\/day\/([^/]+)/.exec(currentPath())?.[1]
     return day !== undefined && isDayKey(day) ? day : rendered
   }, [currentPath, rendered])
 }

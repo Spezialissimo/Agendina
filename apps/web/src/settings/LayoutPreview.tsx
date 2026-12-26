@@ -23,7 +23,7 @@ export function LayoutPreview({ layout }: { layout: Layout }) {
         Object.fromEntries(edges.map((edge) => [edge, layout.drawers[edge]?.size])),
       )}
     >
-      {layout.weekStrip && <div className="layout-preview-strip" />}
+      {layout.weekStrip && <div className="layout-preview-strip">Week strip</div>}
       <div className="layout-preview-main">
         <PreviewNode node={layout.main} />
       </div>
@@ -43,10 +43,9 @@ export function LayoutPreview({ layout }: { layout: Layout }) {
 
 function PreviewNode({ node }: { node: LayoutNode }) {
   if (node.type === 'panel') {
-    const label = previewLabel(node.panel)
     return (
-      <div className="layout-preview-page" data-writable={label === 'Day' || label === 'Week'}>
-        <span>{label}</span>
+      <div className="layout-preview-page">
+        <span>{previewLabel(node.panel)}</span>
       </div>
     )
   }
