@@ -31,7 +31,7 @@ import { useNoteDocument, type SaveStatus } from '../editor/useNoteDocument.ts'
  * earliest of those when there is no page for the first day. Undefined while loading, so nothing
  * is typed into a page that is about to change.
  */
-function usePageKey(view: Pick<NoteView, 'kind' | 'key'>): DayKey | undefined {
+export function usePageKey(view: Pick<NoteView, 'kind' | 'key'>): DayKey | undefined {
   const api = useApi()
   const last = addDays(view.key, 6)
   const notes = useQuery({

@@ -10,7 +10,7 @@ import {
   type Layouts,
   type NamedLayout,
 } from '@agendina/core'
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { CheckIcon, PlusIcon } from '../app/icons.tsx'
 import { LayoutPreview } from './LayoutPreview.tsx'
@@ -22,13 +22,23 @@ interface Props {
   onEditLayout: (id: string) => void
   /** Makes a new layout, starting from the one on show. */
   onNewLayout: () => void
+  /** The layout whose card gets the focus when the cards come on show. */
+  focusLayout?: string | undefined
+  onFocused?: (() => void) | undefined
 }
 
 /**
  * The named layouts as cards with a miniature of each, to apply, edit, duplicate or delete; the
  * layout editor renames them (ADR 0005). A preset is duplicated to be edited.
  */
-export function LayoutSettings({ settings, onChange, onEditLayout, onNewLayout }: Props) {
+export function LayoutSettings({
+  settings,
+  onChange,
+  onEditLayout,
+  onNewLayout,
+  focusLayout,
+  onFocused,
+}: Props) {
   const [deleting, setDeleting] = useState<string | undefined>(undefined)
   const listRef = useRef<HTMLUListElement>(null)
   const { layouts } = settings
@@ -46,6 +56,16 @@ export function LayoutSettings({ settings, onChange, onEditLayout, onNewLayout }
     const element = target()
     if (element instanceof HTMLElement) element.focus()
   }
+  // Once, as the cards appear. Before the page looks whether something in it has the focus.
+  const focusCard = useEffectEvent(() => {
+    if (focusLayout === undefined) return
+    const cards = [...(listRef.current?.querySelectorAll<HTMLElement>('[data-layout]') ?? [])]
+    cards.find((card) => card.dataset.layout === focusLayout)?.focus()
+    onFocused?.()
+  })
+  useLayoutEffect(() => {
+    focusCard()
+  }, [])
   const keep = () => {
     const card = listRef.current?.querySelector('[data-confirming]')
     changeAndFocus(
@@ -172,6 +192,8 @@ function LayoutCard({
   return (
     <li
       className="layout-card"
+      data-layout={layout.id}
+      tabIndex={-1}
       data-applied={applied || undefined}
       data-confirming={confirming || undefined}
     >

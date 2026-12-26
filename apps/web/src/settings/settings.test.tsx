@@ -459,14 +459,14 @@ describe('settings', () => {
       expect(router.state.location.pathname).toBe(path)
     })
 
-    it('makes a new layout on the day’s page', async () => {
+    it('makes a new layout at an address of its own', async () => {
       const { user, router } = renderApp(server, '/day/2026-10-27/settings/layout')
 
       await user.click(await screen.findByRole('button', { name: 'New layout' }))
 
       expect(await screen.findByRole('button', { name: 'Cancel' })).toBeInTheDocument()
       await waitFor(() => {
-        expect(router.state.location.pathname).toBe('/day/2026-10-27')
+        expect(router.state.location.pathname).toBe('/day/2026-10-27/settings/layout/edit')
       })
       expect(onShow()).not.toBeInTheDocument()
     })
@@ -546,107 +546,41 @@ describe('settings', () => {
     })
   })
 
-  describe('Back and Forward around an editor opened from Settings', () => {
-    type User = ReturnType<typeof renderApp>['user']
-
-    const runCommand = async (user: User, title: string) => {
-      await user.keyboard('{Meta>}k{/Meta}')
-      await user.type(screen.getByRole('combobox', { name: 'Search commands' }), `${title}{Enter}`)
-    }
-
-    const EDITORS = [
-      {
-        editor: 'new layout',
-        category: 'Layout',
-        button: 'New layout',
-        command: 'Edit layout',
-        write: async (user: User) => {
-          const field = await screen.findByRole('textbox', { name: 'Name' })
-          await user.clear(field)
-          await user.type(field, 'Mine')
-          return () => {
-            expect(screen.getByRole('textbox', { name: 'Name' })).toBe(field)
-            expect(field).toHaveValue('Mine')
-            expect(field).toHaveFocus()
-          }
-        },
-      },
-    ]
-
-    const openPlanner = async () => {
+  describe('Back around a layout edited from Settings', () => {
+    /** A new layout with a name typed, opened from Settings, which was opened twice. */
+    const editNewLayout = async () => {
       const view = renderApp(server, '/day/2026-10-26')
       await screen.findByRole('textbox', { name: 'Monday, October 26, 2026' })
-      const go = (delta: number) => act(() => view.router.navigate(delta))
       const openSettings = () => view.user.click(screen.getByRole('button', { name: 'Settings' }))
-      /** Settings is not on show, and the address is the day's page. */
-      const expectNoSettings = async () => {
-        await waitFor(() => {
-          expect(view.router.state.location.pathname).toBe('/day/2026-10-26')
-        })
-        expect(onShow()).not.toBeInTheDocument()
+      await openSettings()
+      await view.user.click(await shown())
+      await screen.findByRole('navigation', { name: 'Week' })
+      await openSettings()
+      await goTo(view.user, 'Layout')
+      await view.user.click(await screen.findByRole('button', { name: 'New layout' }))
+      const field = await screen.findByRole('textbox', { name: 'Layout' })
+      await view.user.clear(field)
+      await view.user.type(field, 'Mine')
+      const go = (delta: number) => act(() => view.router.navigate(delta))
+      const expectStillEditing = () => {
+        expect(view.router.state.location.pathname).toBe('/day/2026-10-26/settings/layout/edit')
+        expect(screen.getByRole('textbox', { name: 'Layout' })).toBe(field)
+        expect(field).toHaveValue('Mine')
+        expect(field).toHaveFocus()
       }
-      return { ...view, go, openSettings, expectNoSettings }
+      return { ...view, go, expectStillEditing }
     }
 
-    it.each(EDITORS)(
-      'keeps the $editor on Back and Forward',
-      async ({ category, button, write }) => {
-        const { user, router, go, openSettings, expectNoSettings } = await openPlanner()
-        await openSettings()
-        await goTo(user, category)
-        await user.click(await screen.findByRole('button', { name: button }))
-        const stillThere = await write(user)
-        await expectNoSettings()
+    it.each([1, 2])('asks, and keeps the layout being edited (Back %i times)', async (times) => {
+      const { user, go, expectStillEditing } = await editNewLayout()
 
-        await go(-1)
-        // The entry gone back to is the day's own, not one of Settings sent on from there.
-        expect(router.state.historyAction).toBe('POP')
-        await expectNoSettings()
-        stillThere()
+      for (let i = 0; i < times; i++) await go(-1)
+      await user.click(screen.getByRole('button', { name: 'Keep editing' }))
 
-        await go(1)
-        await expectNoSettings()
-        stillThere()
-      },
-    )
-
-    it.each(EDITORS)(
-      'keeps the $editor on Back to where Settings was',
-      async ({ category, button, write }) => {
-        const { user, go, openSettings, expectNoSettings } = await openPlanner()
-        await openSettings()
-        await user.click(await shown())
-        await screen.findByRole('navigation', { name: 'Week' })
-        await openSettings()
-        await goTo(user, category)
-        await user.click(await screen.findByRole('button', { name: button }))
-        const stillThere = await write(user)
-        await expectNoSettings()
-
-        await go(-1)
-        await go(-1)
-
-        await expectNoSettings()
-        stillThere()
-      },
-    )
-
-    it.each(EDITORS)(
-      'keeps the $editor on Forward to where Settings was',
-      async ({ command, write }) => {
-        const { user, go, openSettings, expectNoSettings } = await openPlanner()
-        await openSettings()
-        await shown()
-        await go(-1)
-        await runCommand(user, command)
-        const stillThere = await write(user)
-
-        await go(1)
-
-        await expectNoSettings()
-        stillThere()
-      },
-    )
+      expectStillEditing()
+      await go(1)
+      expectStillEditing()
+    })
   })
 
   describe('when the settings fail', () => {

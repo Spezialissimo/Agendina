@@ -44,6 +44,12 @@ type SaveTemplateResult =
   | { status: 'saved'; template: Template; merged: boolean }
   | { status: 'conflict'; current: Template; chunks: MergeChunk[] }
 
+/**
+ * How long a save of the settings may go unanswered. They are sent one at a time, so one without
+ * an answer would hold up all that follow, and signing out.
+ */
+const SETTINGS_LIMIT_MS = 10_000
+
 /** Typed access to the Agendina API. Every response is validated against the shared contract. */
 export class Api {
   constructor(private readonly fetchFn: FetchFn = (input, init) => fetch(input, init)) {}
@@ -162,13 +168,26 @@ export class Api {
     return (await this.call('GET', '/api/settings', SettingsResponse)).settings
   }
 
-  /** `keepalive` lets the request finish even if the page is being closed. */
+  /**
+   * `keepalive` lets the request finish even if the page is being closed. Rejects when there is no
+   * answer within the time limit; the request may still have reached the server.
+   */
   async saveSettings(
     settings: UserSettings,
     { keepalive = false }: { keepalive?: boolean } = {},
   ): Promise<UserSettings> {
-    const res = await this.send('PUT', '/api/settings', settings, [], keepalive)
-    return (await this.parse(res, SettingsResponse)).settings
+    // Not AbortSignal.timeout, whose clock tests cannot move.
+    const limit = new AbortController()
+    const timer = setTimeout(() => {
+      limit.abort()
+    }, SETTINGS_LIMIT_MS)
+    try {
+      const { signal } = limit
+      const res = await this.send('PUT', '/api/settings', settings, [], keepalive, signal)
+      return (await this.parse(res, SettingsResponse)).settings
+    } finally {
+      clearTimeout(timer)
+    }
   }
 
   private async call<T>(
@@ -202,9 +221,11 @@ export class Api {
     body?: unknown,
     allowed: number[] = [],
     keepalive = false,
+    signal?: AbortSignal,
   ): Promise<Response> {
     const res = await this.fetchFn(path, {
       method,
+      ...(signal === undefined ? {} : { signal }),
       ...(keepalive ? { keepalive } : {}),
       ...(body === undefined
         ? {}

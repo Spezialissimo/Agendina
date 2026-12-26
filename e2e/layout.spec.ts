@@ -2,6 +2,20 @@ import { activeLayout, type Layouts } from '@agendina/core'
 import { expect, test, type Page } from '@playwright/test'
 import { enterAs, savedOnServer } from './helpers.ts'
 
+/** Selects a page of the layout editor: only the selected page has controls. */
+async function selectPage(page: Page, name: string) {
+  await page
+    .getByRole('group', { name: `${name} panel` })
+    .getByRole('button', { name, exact: true })
+    .click()
+}
+
+/** Saving in the editor leads to Settings; this goes on to the planner. */
+async function saveLayout(page: Page) {
+  await page.getByRole('button', { name: 'Save layout' }).click()
+  await page.getByRole('link', { name: 'Back to planner' }).click()
+}
+
 async function openLayoutSettings(page: Page) {
   await page.getByRole('button', { name: 'Settings' }).click()
   await page.getByRole('link', { name: 'Layout' }).click()
@@ -33,7 +47,7 @@ test('layout: edited on the pages, kept after a reload', async ({ page }, testIn
     await savedOnServer(page, 'day/2027-04-06', 'Call the plumber')
   })
 
-  await test.step('while editing, the pages are placeholders and there is nowhere else to go', async () => {
+  await test.step('while editing, the pages are only to look at and there is nowhere else to go', async () => {
     await editLayout('Duplicate and edit Open planner')
 
     await expect(day).toBeHidden()
@@ -44,9 +58,11 @@ test('layout: edited on the pages, kept after a reload', async ({ page }, testIn
   })
 
   await test.step('cancelling changes nothing', async () => {
-    await panel('Selected week').getByRole('button', { name: 'Delete page' }).click()
+    await selectPage(page, 'Selected week')
+    await panel('Selected week').getByRole('button', { name: 'Remove' }).click()
     await expect(panel('Selected week')).toBeHidden()
     await page.getByRole('button', { name: 'Cancel' }).click()
+    await page.getByRole('link', { name: 'Back to planner' }).click()
 
     await expect(week).toBeVisible()
     await expect(day).toContainText('Call the plumber')
@@ -54,10 +70,12 @@ test('layout: edited on the pages, kept after a reload', async ({ page }, testIn
 
   await test.step('the week goes away, the next day comes below the day', async () => {
     await editLayout('Duplicate and edit Open planner')
-    await panel('Selected day').getByRole('button', { name: 'Add page below' }).click()
+    await selectPage(page, 'Selected day')
+    await panel('Selected day').getByRole('button', { name: 'Add a page below' }).click()
     await expect(panel('Day after')).toBeVisible()
-    await panel('Selected week').getByRole('button', { name: 'Delete page' }).click()
-    await page.getByRole('button', { name: 'Save layout' }).click()
+    await selectPage(page, 'Selected week')
+    await panel('Selected week').getByRole('button', { name: 'Remove' }).click()
+    await saveLayout(page)
 
     await expect(editor).toBeHidden()
     await expect(week).toBeHidden()
@@ -80,13 +98,13 @@ test('layout: edited on the pages, kept after a reload', async ({ page }, testIn
       steps: 5,
     })
     // The day after is in the air: its empty place is above the day already.
-    await expect(panel('Day after').getByRole('combobox')).toHaveCount(0)
+    await expect(editor.getByText(/^Moving Day after\./)).toBeVisible()
     await page.mouse.move(target.x + target.width / 2, target.y + target.height * 0.15, {
       steps: 3,
     })
     await page.mouse.up()
-    await expect(panel('Day after').getByRole('combobox')).toHaveCount(1)
-    await page.getByRole('button', { name: 'Save layout' }).click()
+    await expect(editor.getByText(/^Moving Day after\./)).toBeHidden()
+    await saveLayout(page)
 
     await expect(dayAfter).toBeVisible()
     const above = await dayAfter.boundingBox()
@@ -128,9 +146,10 @@ test('layout: edited on the pages, kept after a reload', async ({ page }, testIn
 
   await test.step('the next day makes room for a calendar, to pick a day from', async () => {
     await editLayout()
-    await panel('Day after').getByRole('combobox', { name: 'Shows' }).selectOption('Calendar')
+    await selectPage(page, 'Day after')
+    await panel('Day after').getByRole('combobox', { name: 'Page shows' }).selectOption('Calendar')
     await expect(panel('Calendar')).toBeVisible()
-    await page.getByRole('button', { name: 'Save layout' }).click()
+    await saveLayout(page)
 
     const calendar = page.getByRole('region', { name: 'Calendar' })
     await expect(calendar.getByText('April 2027')).toBeVisible()
@@ -190,11 +209,9 @@ test('layout: pages in an accordion, the open one kept after a reload', async ({
     await openLayoutSettings(page)
     await page.getByRole('button', { name: 'Duplicate and edit Open planner' }).click()
     await expect(page.getByRole('region', { name: 'Layout' })).toBeVisible()
-    await page
-      .getByRole('combobox', { name: 'Arrange pages' })
-      .last()
-      .selectOption('One at a time, stacked')
-    await page.getByRole('button', { name: 'Save layout' }).click()
+    await selectPage(page, 'Selected week')
+    await page.getByRole('button', { name: 'One at a time, stacked' }).click()
+    await saveLayout(page)
 
     // The first page is open until another bar is clicked.
     await expect(week).toBeVisible()
@@ -239,11 +256,9 @@ test('layout: the bar of a page in a side-by-side accordion is as tall as the pa
   await page.goto('/day/2027-04-06')
   await openLayoutSettings(page)
   await page.getByRole('button', { name: 'Duplicate and edit Open planner' }).click()
-  await page
-    .getByRole('combobox', { name: 'Arrange pages' })
-    .last()
-    .selectOption('One at a time, side by side')
-  await page.getByRole('button', { name: 'Save layout' }).click()
+  await selectPage(page, 'Selected week')
+  await page.getByRole('button', { name: 'One at a time, side by side' }).click()
+  await saveLayout(page)
 
   const week = page.getByRole('textbox', { name: /^Week \d+$/ })
   const dayBar = page.getByRole('button', { name: 'Tuesday, April 6, 2027', expanded: false })
@@ -271,9 +286,9 @@ test('layout: a drawer slides in, stays open as left, toggles with ⌘\\ and is 
     await openLayoutSettings(page)
     await page.getByRole('button', { name: 'Duplicate and edit Open planner' }).click()
     await expect(page.getByRole('region', { name: 'Layout' })).toBeVisible()
-    await page.getByRole('button', { name: 'Add a drawer on the left' }).click()
+    await page.getByRole('button', { name: 'Add left drawer' }).click()
     await expect(page.getByRole('group', { name: 'Left drawer' })).toBeVisible()
-    await page.getByRole('button', { name: 'Save layout' }).click()
+    await saveLayout(page)
   })
 
   await test.step('the drawer starts closed: its page is hidden behind a button', async () => {
@@ -312,6 +327,54 @@ test('layout: a drawer slides in, stays open as left, toggles with ⌘\\ and is 
     await page.reload()
     await expect(dayAfter).toContainText('Pick up the parcel')
     await expect(closeDrawer).toHaveAttribute('aria-expanded', 'true')
+  })
+})
+
+test('layout: a calendar in the editor is whole, and lies under the page’s controls', async ({
+  page,
+}, testInfo) => {
+  await enterAs(
+    page,
+    `calendar-${String(testInfo.retry)}-${String(testInfo.repeatEachIndex)}@example.com`,
+  )
+  await page.goto('/day/2027-04-06')
+  await openLayoutSettings(page)
+  await page.getByRole('button', { name: 'Duplicate and edit Open planner' }).click()
+  await page.getByRole('button', { name: 'Add left drawer' }).click()
+  const drawer = page.getByRole('group', { name: 'Left drawer' })
+  await drawer.getByRole('group').getByRole('button').first().click()
+  await drawer.getByRole('combobox', { name: 'Page shows' }).selectOption('Calendar')
+  await test.step('no week is cut off', async () => {
+    // Deselected, so that the month has the whole height of the page.
+    await page.getByRole('textbox', { name: 'Layout' }).click()
+    await page.keyboard.press('Escape')
+    await page.keyboard.press('Escape')
+    await expect(drawer.getByRole('combobox')).toHaveCount(0)
+    const hidden = await page.evaluate<number>(`(() => {
+      const calendar = document.querySelector('[aria-label="Calendar panel"] section')
+      return calendar.scrollHeight - calendar.clientHeight
+    })()`)
+    expect(hidden).toBe(0)
+  })
+
+  // Half the drawer's height, so that the pop-up lies over the month.
+  await selectPage(page, 'Calendar')
+  await drawer.getByRole('button', { name: 'Add a page below' }).click()
+  await selectPage(page, 'Calendar')
+
+  await test.step('the arrangement pop-up is drawn over the month, not through it', async () => {
+    await expect(page.getByRole('group', { name: /^Arrange with / })).toBeVisible()
+    // The month takes no pointer, so it would never be hit: let it, to see what is on top.
+    const covered = await page.evaluate<number>(`(() => {
+      for (const inert of document.querySelectorAll('[inert]')) inert.removeAttribute('inert')
+      const popup = document.querySelector('[aria-label^="Arrange with "]')
+      const box = popup.getBoundingClientRect()
+      const at = [0.2, 0.4, 0.6, 0.8]
+      return at
+        .flatMap((x) => at.map((y) => [box.x + box.width * x, box.y + box.height * y]))
+        .filter(([x, y]) => !popup.contains(document.elementFromPoint(x, y))).length
+    })()`)
+    expect(covered).toBe(0)
   })
 })
 

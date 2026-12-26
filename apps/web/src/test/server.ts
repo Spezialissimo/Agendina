@@ -28,9 +28,10 @@ export async function startTestServer(options: { now?: () => Date } = {}): Promi
     const headers = new Headers(init.headers)
     if (cookie !== undefined) headers.set('cookie', cookie)
     if ((init.method ?? 'GET') !== 'GET') headers.set('origin', 'http://localhost')
-    // Like a network hop: the server never sees browser-only options such as keepalive.
+    // Like a network hop: the server never sees browser-only options such as keepalive or signal.
     const forwarded = { ...init, headers }
     delete forwarded.keepalive
+    delete forwarded.signal
     const res = await app.request(input, forwarded)
     const session = /agendina_session=([^;]*)/.exec(res.headers.get('set-cookie') ?? '')
     if (session !== null) cookie = session[1] === '' ? undefined : `agendina_session=${session[1]}`

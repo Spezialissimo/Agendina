@@ -88,6 +88,13 @@ const WEEK_AND_DAY = split(
   [note('day', 'day', 0), 0.55],
 )
 
+/**
+ * The smallest a page of a split may become (`setSplitSizes`): the usual minimum, or less when the
+ * minimums of all the pages do not fit (7 pages or more).
+ */
+const floorOf = (panes: number) =>
+  panes * MIN_PANE_SIZE < 1 ? MIN_PANE_SIZE : Math.min(MIN_PANE_SIZE, 1 / (2 * panes))
+
 const idsOf = (layout: LayoutNode): string[] =>
   layout.type === 'panel'
     ? [layout.id]
@@ -717,6 +724,18 @@ describe('editing a layout', () => {
     return layoutProblems(next).length === 0 ? next : layout
   }
 
+  it('lets seven pages side by side be narrower than the usual minimum', () => {
+    let layout: LayoutNode = WEEK_AND_DAY
+    for (let added = 0; added < 5; added++) {
+      layout = addPanel(layout, panelsOf(layout)[0]?.id ?? '', 'left')
+    }
+
+    const sizes = layout.type === 'split' ? layout.children.map((c) => c.size) : []
+    expect(sizes).toHaveLength(7)
+    for (const size of sizes) expect(size).toBeGreaterThanOrEqual(1 / 14 - 1e-9)
+    expect(sizes.reduce((a, b) => a + b, 0)).toBeCloseTo(1, 9)
+  })
+
   it('always leaves a layout that is valid, well-formed and shows on any day', () => {
     fc.assert(
       fc.property(
@@ -736,7 +755,9 @@ describe('editing a layout', () => {
             expect(sizes.reduce((a, b) => a + b, 0)).toBeCloseTo(1, 6)
             // An accordion has no splitters: its sizes only wait for it to become a split again.
             if (s.type === 'accordion') continue
-            for (const size of sizes) expect(size).toBeGreaterThanOrEqual(MIN_PANE_SIZE - 1e-9)
+            for (const size of sizes) {
+              expect(size).toBeGreaterThanOrEqual(floorOf(sizes.length) - 1e-9)
+            }
           }
           const day = date.toISOString().slice(0, 10)
           expect(() => resolveNode(layout, day, rule)).not.toThrow()
@@ -926,3 +947,50 @@ describe('editing a layout with drawers', () => {
 
 const nodeIdsOf = (node: LayoutNode): string[] =>
   node.type === 'panel' ? [node.id] : [node.id, ...node.children.flatMap((c) => nodeIdsOf(c.node))]
+
+describe('groupOf', () => {
+  const page = (id: string, offset: number): LayoutNode => ({
+    type: 'panel',
+    id,
+    panel: { type: 'note', kind: 'day', offset },
+  })
+  const group = (
+    id: string,
+    type: 'split' | 'accordion',
+    ...children: LayoutNode[]
+  ): GroupNode => ({
+    type,
+    id,
+    direction: 'row',
+    children: children.map((node) => ({ node, size: 1 / children.length })),
+  })
+
+  it('is the innermost of nested groups', () => {
+    const inner = group('inner', 'accordion', page('b', 1), page('c', 2))
+    const outer = group('outer', 'split', page('a', 0), inner)
+    const layout = layoutOf(outer)
+
+    expect(edit.groupOf(layout, 'b')).toEqual(inner)
+    expect(edit.groupOf(layout, 'c')).toEqual(inner)
+    expect(edit.groupOf(layout, 'a')).toEqual(outer)
+  })
+
+  it('is found in a drawer too', () => {
+    const inside = group('inside', 'split', page('b', 1), page('c', 2))
+    const layout = layoutOf(page('a', 0), {
+      right: { node: inside, size: 0.3, closeOnBlur: false },
+    })
+
+    expect(edit.groupOf(layout, 'c')).toEqual(inside)
+  })
+
+  it('is none for a page alone in its area, or one that is not there', () => {
+    const layout = layoutOf(page('a', 0), {
+      left: { node: page('b', 1), size: 0.3, closeOnBlur: false },
+    })
+
+    expect(edit.groupOf(layout, 'a')).toBeUndefined()
+    expect(edit.groupOf(layout, 'b')).toBeUndefined()
+    expect(edit.groupOf(layout, 'nowhere')).toBeUndefined()
+  })
+})

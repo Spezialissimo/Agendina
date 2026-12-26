@@ -615,9 +615,12 @@ describe('drawers', () => {
       const page = await openSettings(user)
       await user.click(page.getByRole('button', { name: 'Edit Custom layout 1' }))
       await screen.findByRole('region', { name: 'Layout' })
-      await user.click(screen.getByRole('button', { name: 'Remove left drawer' }))
-      await user.click(screen.getByRole('button', { name: 'Add a drawer on the left' }))
+      await user.click(screen.getByRole('button', { name: 'Day after' }))
+      await user.click(screen.getByRole('button', { name: 'Remove drawer' }))
+      await user.click(screen.getByRole('button', { name: 'Add left drawer' }))
       await user.click(screen.getByRole('button', { name: 'Save layout' }))
+      // Back in Settings, once the server has the layout.
+      await user.click(await screen.findByRole('link', { name: 'Back to planner' }))
 
       expect(await screen.findByRole('button', { name: /^Show left drawer: / })).toHaveAttribute(
         'aria-expanded',

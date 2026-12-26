@@ -380,6 +380,15 @@ const holdsPanel = (panelId: string) => (tree: LayoutNode) =>
 const inAreaOfPanel = (layout: Layout, panelId: string, change: (tree: LayoutNode) => LayoutNode) =>
   inAreaOf(layout, holdsPanel(panelId), change, `Layout has no panel "${panelId}"`)
 
+/** The innermost group holding the page `panelId`; undefined for a page alone in its area. */
+export function groupOf(layout: Layout, panelId: string): GroupNode | undefined {
+  return treesOf(layout)
+    .flatMap(groupsIn)
+    .find((group) =>
+      group.children.some(({ node }) => node.type === 'panel' && node.id === panelId),
+    )
+}
+
 /**
  * Returns a copy of `layout` where group `groupId` is laid out as `arrangement`; its id,
  * children and sizes are kept. Throws when there is no such group.

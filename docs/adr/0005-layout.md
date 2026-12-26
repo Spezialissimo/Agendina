@@ -248,3 +248,22 @@ which is a page with categories, and it is still a command. A copy of a layout i
 original, "X copy", then "X copy 2" (`copyName`), not "Custom layout N": with "Duplicate", which
 adds the copy after the original without applying it, and with "Duplicate and edit" on a preset,
 unless another name is typed in the editor. New layouts are still named "Custom layout N".
+
+Refinement (editor with controls for one page, redesign, 2026-12): this replaces what the layout
+editor refinement above says about placeholders and about controls on every page.
+
+- The editor has an address of its own, `…/settings/layout/edit`; opened without a draft, it leads
+  to Settings, Layout. It shows the real pages, read-only and inert, and controls only on the one
+  selected page. A group's arrangement is offered for the innermost group of that page
+  (`groupOf`), so a group that holds no page directly cannot be arranged until it does.
+- A page is moved by dragging it, or by its Move button and the arrow keys (Enter keeps the new
+  place, Esc puts it back). The side buttons "Move page left/right/up/down" are gone.
+- Leaving with changes asks first, in every way out but Cancel and Save, through the same guard as
+  the template editor (`app/useLeaveGuard.ts`).
+- Saving stays in the editor until the server has the layout, so a failed save loses nothing.
+  Cancel and Save are off meanwhile (what is under way cannot be undone); Back asks.
+- Settings are sent one request at a time (`planner/useSettings.ts`), so that an older one never
+  arrives last; a change made meanwhile is sent after.
+- The code is in `apps/web/src/layoutEditor/`.
+- A settings request without an answer is given up after 10 seconds (`api/client.ts`) and counts
+  as failed, so that it does not hold up later changes or Sign out.

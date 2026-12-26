@@ -1,0 +1,69 @@
+import type { NoteView, PanelView } from '@agendina/core'
+import { useQuery } from '@tanstack/react-query'
+import { useApi, useLocale } from '../app/AppProviders.tsx'
+import { MarkdownView } from '../editor/MarkdownView.tsx'
+import { noteQuery } from '../editor/useNoteDocument.ts'
+import { useTemplateFor } from '../templates/useTemplate.ts'
+import { CalendarPage } from './CalendarPage.tsx'
+import { usePageKey } from './NotePage.tsx'
+import { usePlannerContext } from './PlannerContext.tsx'
+import { useTextSize } from './textSize.ts'
+import { pageTitle } from './weeks.ts'
+
+/**
+ * A page as the planner draws it, to look at: the layout editor shows it inside its frames.
+ * Nothing in it takes focus or a pointer (the frame around it does), and screen readers get only
+ * `label`, which says what the page is ("Day after").
+ */
+export function PagePreview({ view, label }: { view: PanelView; label: string }) {
+  if (view.type === 'note') return <NotePreview view={view} label={label} />
+  return (
+    <div className="page-preview calendar-preview">
+      <p className="page-preview-label">{label}</p>
+      <div className="page-preview-content" aria-hidden="true" inert>
+        <CalendarPage view={view} />
+      </div>
+    </div>
+  )
+}
+
+function NotePreview({ view, label }: { view: NoteView; label: string }) {
+  const locale = useLocale()
+  const { weekRule } = usePlannerContext()
+  const textSize = useTextSize(view.kind)
+  const pageKey = usePageKey(view)
+  return (
+    <div className="page page-preview" data-text-size={textSize}>
+      <header className="page-header">
+        <div className="page-title" aria-hidden="true" inert>
+          <h2>{pageTitle(view.kind, view.key, locale, weekRule)}</h2>
+        </div>
+        <p className="page-preview-label">{label}</p>
+      </header>
+      {pageKey !== undefined && <PreviewText kind={view.kind} pageKey={pageKey} />}
+    </div>
+  )
+}
+
+/** What is saved in the page, or the template it starts from. Reads only: nothing is saved. */
+function PreviewText({ kind, pageKey }: { kind: NoteView['kind']; pageKey: NoteView['key'] }) {
+  const api = useApi()
+  const note = useQuery(noteQuery(api, kind, pageKey))
+  const template = useTemplateFor(kind, pageKey)
+  // The template only matters for a page nobody wrote.
+  const text =
+    note.data === null
+      ? template.data === undefined
+        ? undefined
+        : (template.data?.content ?? '')
+      : note.data?.content
+  if (text === undefined) {
+    const failed = note.isError || (note.data === null && template.isError)
+    return failed ? <p className="page-preview-failed">This page could not be loaded.</p> : null
+  }
+  return (
+    <div className="page-preview-content" aria-hidden="true" inert>
+      <MarkdownView text={text} />
+    </div>
+  )
+}
