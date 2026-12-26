@@ -589,6 +589,18 @@ describe('notes in the web app', () => {
       expect(close()).toBe(false)
     })
 
+    it('typed back to what it was is not warned about before the tab is closed', async () => {
+      await open()
+      await type('Title', 'Plan B')
+      await type('Title', 'Plan')
+
+      const event = new Event('beforeunload', { cancelable: true })
+      window.dispatchEvent(event)
+
+      expect(event.defaultPrevented).toBe(false)
+      expect(saves()).toEqual([])
+    })
+
     it('is waited for by signing out, and counted with the text as one page', async () => {
       await open()
       await type('Title', 'Plan B')
