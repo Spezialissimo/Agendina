@@ -24,6 +24,9 @@ interface Props {
   onChange: (settings: UserSettings) => void
   onEditLayout: (id: string) => void
   onNewLayout: () => void
+  /** The layout whose card gets the focus, coming back from the layout editor. */
+  focusLayout?: string | undefined
+  onLayoutFocused?: () => void
   onSignOut: () => void
   /** The planner's error messages, hidden with it. */
   notices: ReactNode
@@ -221,6 +224,8 @@ function CategoryContent({
   onChange,
   onEditLayout,
   onNewLayout,
+  focusLayout,
+  onLayoutFocused,
 }: Props & { category: Exclude<SettingsCategory, 'templates'> }) {
   switch (category) {
     case 'general':
@@ -232,6 +237,8 @@ function CategoryContent({
           onChange={onChange}
           onEditLayout={onEditLayout}
           onNewLayout={onNewLayout}
+          focusLayout={focusLayout}
+          onFocused={onLayoutFocused}
         />
       )
     case 'pages':

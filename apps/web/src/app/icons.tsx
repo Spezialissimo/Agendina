@@ -72,6 +72,18 @@ export function PlusIcon() {
   )
 }
 
+/** Six dots: something to take hold of. */
+export function GripIcon() {
+  return (
+    <Icon viewBox="0 0 16 16">
+      <path
+        d="M5.5 3.5h.01M5.5 8h.01M5.5 12.5h.01M10.5 3.5h.01M10.5 8h.01M10.5 12.5h.01"
+        strokeWidth="2.6"
+      />
+    </Icon>
+  )
+}
+
 export function ChevronLeftIcon() {
   return (
     <Icon>

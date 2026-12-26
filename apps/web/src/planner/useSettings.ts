@@ -77,5 +77,35 @@ export function useSettings() {
     [flush],
   )
 
-  return { settings: unsaved ?? loaded.data, isError: loaded.isError, saveFailed, update, flush }
+  /**
+   * Saves `next` now, and shows it only once the server has it. False, with nothing kept to retry,
+   * when that failed: the caller still has the change.
+   */
+  const save = useCallback(
+    async (next: UserSettings): Promise<boolean> => {
+      // First what is waiting, so that it cannot arrive after this and undo it.
+      await flush()
+      try {
+        const saved = await api.saveSettings(next)
+        clearTimeout(timer.current)
+        latest.current = undefined
+        queryClient.setQueryData(SETTINGS_QUERY, saved)
+        setUnsaved(undefined)
+        setSaveFailed(false)
+        return true
+      } catch {
+        return false
+      }
+    },
+    [api, queryClient, flush],
+  )
+
+  return {
+    settings: unsaved ?? loaded.data,
+    isError: loaded.isError,
+    saveFailed,
+    update,
+    save,
+    flush,
+  }
 }

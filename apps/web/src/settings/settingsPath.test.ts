@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { parseSettingsPath, settingsPath, type SettingsCategory } from './settingsPath.ts'
+import {
+  layoutEditPath,
+  parseSettingsPath,
+  settingsPath,
+  type SettingsCategory,
+} from './settingsPath.ts'
 
 const CATEGORIES: SettingsCategory[] = ['general', 'layout', 'templates', 'pages', 'server']
 
@@ -25,6 +30,16 @@ describe('the address of Settings', () => {
     expect(parseSettingsPath(afterDay(path))).toEqual({ open: true, category: 'templates', kind })
   })
 
+  it('reads back the layout editor, below the Layout category', () => {
+    const path = layoutEditPath('2026-12-22')
+    expect(path).toBe('/day/2026-12-22/settings/layout/edit')
+    expect(parseSettingsPath(afterDay(path))).toEqual({
+      open: true,
+      category: 'layout',
+      editing: true,
+    })
+  })
+
   it('reads Settings without a category', () => {
     expect(parseSettingsPath(afterDay(settingsPath('2026-12-22')))).toEqual({ open: true })
     expect(parseSettingsPath('settings/')).toEqual({ open: true })
@@ -37,6 +52,8 @@ describe('the address of Settings', () => {
   it.each([
     'settings/nope',
     'settings/layout/more',
+    'settings/layout/edit/more',
+    'settings/general/edit',
     'settings/general/week',
     'settings/templates/month',
     'settings/templates/week/more',

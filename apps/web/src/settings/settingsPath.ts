@@ -11,10 +11,18 @@ export function settingsPath(day: DayKey, category?: SettingsCategory, kind?: No
   return [`/day/${day}/settings`, category, kind].filter((part) => part !== undefined).join('/')
 }
 
+/** The layout editor, below the Layout category. */
+export function layoutEditPath(day: DayKey): string {
+  return `${settingsPath(day, 'layout')}/edit`
+}
+
 /** What the address says after the day; undefined for one that leads nowhere. */
 export function parseSettingsPath(
   rest: string,
-): { open: false } | { open: true; category?: SettingsCategory; kind?: NoteKind } | undefined {
+):
+  | { open: false }
+  | { open: true; category?: SettingsCategory; kind?: NoteKind; editing?: true }
+  | undefined {
   const [first, second, third, ...more] = rest.replace(/\/$/, '').split('/')
   if (first === '' && second === undefined) return { open: false }
   if (first !== 'settings' || more.length > 0) return undefined
@@ -22,6 +30,9 @@ export function parseSettingsPath(
   const category = SETTINGS_CATEGORIES.find((c) => c === second)
   if (category === undefined) return undefined
   if (third === undefined) return { open: true, category }
+  if (category === 'layout') {
+    return third === 'edit' ? { open: true, category, editing: true } : undefined
+  }
   const kind = NoteKind.safeParse(third)
   return category === 'templates' && kind.success
     ? { open: true, category, kind: kind.data }

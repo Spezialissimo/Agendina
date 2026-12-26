@@ -106,23 +106,25 @@ describe('the top bar', () => {
     await screen.findByRole('region', { name: 'Layout' })
     screen.getByRole('button', { name: 'Cancel' }).focus()
     await user.keyboard('{Enter}')
+    // In Settings now, from where the planner is reached.
+    ;(await screen.findByRole('link', { name: 'Back to planner' })).focus()
+    await user.keyboard('{Enter}')
     await screen.findAllByRole('textbox')
 
     expect(weekStrip()).toBeInTheDocument()
     expect(month()).not.toBeInTheDocument()
   })
 
-  it('has only the name while the layout is edited', async () => {
+  it('gives its place to the editor’s own row while the layout is edited', async () => {
     const { user } = await open()
 
     await user.keyboard('{Meta>}k{/Meta}')
     await user.keyboard('Edit layout{Enter}')
     await screen.findByRole('region', { name: 'Layout' })
 
-    const banner = topBarElement()
-    expect(banner).toHaveTextContent('Agendina')
-    expect(within(banner).queryAllByRole('button')).toEqual([])
-    expect(within(banner).queryAllByRole('link')).toEqual([])
+    expect(screen.queryByText('Agendina')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Settings' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Choose a day' })).not.toBeInTheDocument()
   })
 
   it('ignores a key stored for a drawer edge that no longer exists', async () => {

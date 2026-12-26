@@ -50,6 +50,13 @@ describe('named layouts', () => {
     await user.click(page().getByRole('button', { name: `Apply ${name}` }))
   }
   const panel = (name: string) => within(screen.getByRole('group', { name: `${name} panel` }))
+  /** The controls of a page in the layout editor: selects it first, as only that one has them. */
+  const on = async (user: User, name: string) => {
+    await user.click(
+      panel(name).getByRole('button', { name: new RegExp(`^${name}(, selected)?$`) }),
+    )
+    return panel(name)
+  }
   const panelNames = () =>
     screen.queryAllByRole('group', { name: /panel$/ }).map((p) => p.getAttribute('aria-label'))
   const weekPage = () => screen.queryByRole('region', { name: 'Week 44' })
@@ -85,15 +92,26 @@ describe('named layouts', () => {
     await user.click(page().getByRole('button', { name: button }))
     await screen.findByRole('region', { name: 'Layout' })
   }
+  /** Saves, and goes on from Settings to the pages. */
   const saveEditor = async (user: User) => {
     await user.click(screen.getByRole('button', { name: 'Save layout' }))
+    await closeSettingsWhenShown(user)
     // The pages are back (a saved layout may have no week strip to wait for).
     await screen.findAllByRole('textbox')
+  }
+  /** Cancels, and goes on from Settings to the pages. */
+  const cancelEditor = async (user: User) => {
+    await user.click(screen.getByRole('button', { name: 'Cancel' }))
+    await closeSettingsWhenShown(user)
+  }
+  const closeSettingsWhenShown = async (user: User) => {
+    await user.click(await screen.findByRole('link', { name: 'Back to planner' }))
+    await screen.findByRole('button', { name: 'Settings' })
   }
   /** Turns Open planner into a layout with the day page only, as a new custom layout. */
   const dayOnlyLayout = async (user: User) => {
     await openEditor(user, 'Duplicate and edit Open planner')
-    await user.click(panel('Selected week').getByRole('button', { name: 'Delete page' }))
+    await user.click((await on(user, 'Selected week')).getByRole('button', { name: 'Remove' }))
     await user.click(screen.getByRole('switch', { name: 'Week strip' }))
     await saveEditor(user)
   }
@@ -129,7 +147,7 @@ describe('named layouts', () => {
       const { user } = await start()
       await openEditor(user, 'Duplicate and edit Open planner')
 
-      expect(screen.getByRole('textbox', { name: 'Name' })).toHaveValue('Open planner copy')
+      expect(screen.getByRole('textbox', { name: 'Layout' })).toHaveValue('Open planner copy')
     })
 
     it('saves the result as "Open planner copy", leaving Open planner as it was', async () => {
@@ -186,7 +204,7 @@ describe('named layouts', () => {
     it('are not created when the editor is cancelled', async () => {
       const { user } = await start()
       await openEditor(user, 'New layout')
-      await user.click(screen.getByRole('button', { name: 'Cancel' }))
+      await cancelEditor(user)
 
       await openSettings(user)
       expect(listed()).toEqual(['Open planner'])
@@ -196,7 +214,9 @@ describe('named layouts', () => {
       const { user } = await start()
       await dayOnlyLayout(user)
       await openEditor(user, 'Edit Open planner copy')
-      await user.click(panel('Selected day').getByRole('button', { name: 'Add page below' }))
+      await user.click(
+        (await on(user, 'Selected day')).getByRole('button', { name: 'Add a page below' }),
+      )
       await saveEditor(user)
 
       // The page added is the first one the layout did not show: the week.
@@ -213,7 +233,9 @@ describe('named layouts', () => {
       await user.click(page().getByRole('button', { name: 'Edit Open planner copy' }))
 
       expect(panelNames()).toEqual(['Selected day panel'])
-      await user.click(panel('Selected day').getByRole('button', { name: 'Add page below' }))
+      await user.click(
+        (await on(user, 'Selected day')).getByRole('button', { name: 'Add a page below' }),
+      )
       await saveEditor(user)
 
       expect(await screen.findByRole('region', { name: 'Week 44' })).toBeInTheDocument()
@@ -228,7 +250,7 @@ describe('named layouts', () => {
       await dayOnlyLayout(user)
       await openEditor(user, 'Edit Open planner copy')
 
-      const name = screen.getByRole('textbox', { name: 'Name' })
+      const name = screen.getByRole('textbox', { name: 'Layout' })
       expect(name).toHaveValue('Open planner copy')
       await user.clear(name)
       await user.type(name, 'Mornings')
@@ -244,8 +266,8 @@ describe('named layouts', () => {
     it('are named when created', async () => {
       const { user } = await start()
       await openEditor(user, 'New layout')
-      await user.clear(screen.getByRole('textbox', { name: 'Name' }))
-      await user.type(screen.getByRole('textbox', { name: 'Name' }), 'Evenings')
+      await user.clear(screen.getByRole('textbox', { name: 'Layout' }))
+      await user.type(screen.getByRole('textbox', { name: 'Layout' }), 'Evenings')
       await saveEditor(user)
 
       await openSettings(user)
@@ -257,11 +279,11 @@ describe('named layouts', () => {
       await dayOnlyLayout(user)
 
       await openEditor(user, 'Edit Open planner copy')
-      await user.type(screen.getByRole('textbox', { name: 'Name' }), ' and more')
-      await user.click(screen.getByRole('button', { name: 'Cancel' }))
+      await user.type(screen.getByRole('textbox', { name: 'Layout' }), ' and more')
+      await cancelEditor(user)
       await openEditor(user, 'Edit Open planner copy')
-      expect(screen.getByRole('textbox', { name: 'Name' })).toHaveValue('Open planner copy')
-      await user.clear(screen.getByRole('textbox', { name: 'Name' }))
+      expect(screen.getByRole('textbox', { name: 'Layout' })).toHaveValue('Open planner copy')
+      await user.clear(screen.getByRole('textbox', { name: 'Layout' }))
       await saveEditor(user)
 
       await openSettings(user)

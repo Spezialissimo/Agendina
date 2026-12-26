@@ -6,7 +6,7 @@ import {
   type Panel,
 } from '@agendina/core'
 import { drawerTracks } from '../planner/DrawerFrame.tsx'
-import { contentLabel } from '../planner/LayoutEditor.tsx'
+import { contentLabel } from '../layoutEditor/pageChoices.ts'
 
 /**
  * A miniature of a layout: each page a box, in its place and at its size, and each drawer a band

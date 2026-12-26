@@ -1,17 +1,9 @@
 import type { NoteKind, Template } from '@agendina/contract'
 import { merge3, weekStart, type DayKey } from '@agendina/core'
-import {
-  useCallback,
-  useEffect,
-  useEffectEvent,
-  useImperativeHandle,
-  useRef,
-  useState,
-  type ReactNode,
-  type Ref,
-} from 'react'
-import { useBlocker, useLocation, useNavigate, type Blocker } from 'react-router'
+import { useCallback, useImperativeHandle, useState, type ReactNode, type Ref } from 'react'
+import { useLocation, useNavigate } from 'react-router'
 import { ConfirmDialog } from '../app/ConfirmDialog.tsx'
+import { useLeaveGuard } from '../app/useLeaveGuard.ts'
 import { usePlannerContext } from '../planner/PlannerContext.tsx'
 import { TemplateEditor, type TemplatePhase } from '../templates/TemplateEditor.tsx'
 import { useTemplate } from '../templates/useTemplate.ts'
@@ -19,8 +11,6 @@ import { leaveQuestion, type AtStake } from './leaveQuestion.ts'
 import { settingsPath } from './settingsPath.ts'
 
 const KINDS = ['day', 'week'] as const
-
-const ADDRESS_SETTLES_MS = 200
 
 export interface TemplatesHandle {
   /** Does `action`, which leaves the templates, after asking if something would be lost. */
@@ -66,8 +56,6 @@ export function TemplatesSettings({ day, kind, title, ref }: Props) {
   const [states, setStates] = useState(UNTOUCHED)
   // Given up with the drafts, so that an editor left behind reports to nothing.
   const [generation, setGeneration] = useState(0)
-  // Sign out, waiting for an answer.
-  const [pending, setPending] = useState<() => void>()
   // A command asks for the cursor in the editor; choosing the category does not.
   const focusTemplate = (useLocation().state as { focusTemplate?: boolean } | null)?.focusTemplate
   const [focusKind, setFocusKind] = useState(focusTemplate === true ? kind : undefined)
@@ -99,94 +87,8 @@ export function TemplatesSettings({ day, kind, title, ref }: Props) {
       [here, `${here}/day`, `${here}/week`].includes(pathname.replace(/\/$/, '')),
     [here],
   )
-  // Whether a confirmed leave is under way, and the wait for the address to settle.
-  const leaving = useRef(false)
-  const settling = useRef<ReturnType<typeof setTimeout>>(undefined)
-  const blocker = useBlocker(
-    useCallback(
-      ({ nextLocation }: { nextLocation: { pathname: string } }) => {
-        const block = atRisk && !staysHere(nextLocation.pathname)
-        if (block) leaving.current = false
-        return block
-      },
-      [atRisk, staysHere],
-    ),
-  )
-  const blocked = blocker.state === 'blocked'
-  const asking = blocked || pending !== undefined
-
-  // The router takes a render to say it is on its way: a blocked navigation goes ahead only once.
-  const proceeded = useRef<Blocker>(undefined)
-  const goAhead = () => {
-    if (pending !== undefined) pending()
-    else if (blocker.state === 'blocked' && proceeded.current !== blocker) {
-      proceeded.current = blocker
-      // From here on the address is the new page's, also before React has shown it.
-      leaving.current = true
-      clearTimeout(settling.current)
-      blocker.proceed()
-    }
-    setPending(undefined)
-  }
-
-  // A question about signing out stays one: a Back pressed meanwhile is dropped.
-  useEffect(() => {
-    if (pending !== undefined && blocker.state === 'blocked') blocker.reset()
-  }, [pending, blocker])
-
-  // What was saved while the question was open needs no answer any more.
-  const answerItself = useEffectEvent(goAhead)
-  useEffect(() => {
-    // It goes where the user asked to, which is outside React: only the question is cleared.
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    if (asking && !atRisk) answerItself()
-  }, [asking, atRisk])
-
-  // The router undoes a blocked Back or Forward by going the other way again. A second Back that
-  // arrives before that is done can leave the address behind the page, and have the router ignore
-  // the one after: once things are still, the address is put back.
-  const { pathname } = useLocation()
-  useEffect(() => {
-    if (!atRisk) return
-    const onPopState = () => {
-      clearTimeout(settling.current)
-      settling.current = setTimeout(() => {
-        const address = window.location.pathname
-        if (leaving.current || !address.startsWith('/day/') || staysHere(address)) return
-        // Pushed, so that the entry gone back to is there again; it closes the question too.
-        void navigate(pathname)
-      }, ADDRESS_SETTLES_MS)
-    }
-    window.addEventListener('popstate', onPopState, true)
-    return () => {
-      clearTimeout(settling.current)
-      window.removeEventListener('popstate', onPopState, true)
-    }
-  }, [atRisk, staysHere, navigate, pathname])
-
-  useEffect(() => {
-    if (!atRisk) return
-    const beforeUnload = (event: BeforeUnloadEvent) => {
-      event.preventDefault()
-    }
-    window.addEventListener('beforeunload', beforeUnload)
-    return () => {
-      window.removeEventListener('beforeunload', beforeUnload)
-    }
-  }, [atRisk])
-
-  useImperativeHandle(
-    ref,
-    () => ({
-      leave(action) {
-        // An open question stays about what it was asked for.
-        if (asking) return
-        if (atRisk) setPending(() => action)
-        else action()
-      },
-    }),
-    [atRisk, asking],
-  )
+  const guard = useLeaveGuard({ atRisk, staysHere })
+  useImperativeHandle(ref, () => ({ leave: guard.leave }), [guard.leave])
 
   return (
     <div className="templates">
@@ -295,23 +197,20 @@ export function TemplatesSettings({ day, kind, title, ref }: Props) {
           </div>
         )
       })}
-      {asking && question !== undefined && (
+      {guard.asking && question !== undefined && (
         <ConfirmDialog
           {...question}
           onConfirm={() => {
             // After a navigation these templates are gone, drafts and all. A sign out may fail and
             // leave them here, so for that they are reset now. (Not before a navigation: the
             // question would look answered by itself, and go ahead twice.)
-            if (pending !== undefined) {
+            if (guard.aboutAction) {
               setStates(UNTOUCHED)
               setGeneration((n) => n + 1)
             }
-            goAhead()
+            guard.goAhead()
           }}
-          onCancel={() => {
-            if (pending === undefined && blocker.state === 'blocked') blocker.reset()
-            setPending(undefined)
-          }}
+          onCancel={guard.stay}
         />
       )}
     </div>

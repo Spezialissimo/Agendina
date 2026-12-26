@@ -5,11 +5,8 @@ import {
   treesOf,
   addDays,
   canAddLayout,
-  copyName,
   drawerWithPage,
   isDayKey,
-  layoutsFor,
-  nextLayoutName,
   pageInDirection,
   resolveKeymap,
   resizeDrawer,
@@ -20,7 +17,6 @@ import {
   type DayKey,
   type Direction,
   type Edge,
-  type Layout,
   type NoteView,
   type ResolvedLayout,
   type ResolvedNode,
@@ -35,10 +31,11 @@ import { useShortcuts } from '../commands/useShortcuts.ts'
 import { toggleAtCursor } from '../editor/checkboxes.ts'
 import { applyToFocusedEditor, focusedEditor } from '../editor/focusedEditor.ts'
 import { addColumn, addRow } from '../editor/tables.ts'
+import { LayoutEditor } from '../layoutEditor/LayoutEditor.tsx'
+import { useLayoutDraft } from '../layoutEditor/useLayoutDraft.ts'
 import { SettingsPage } from '../settings/SettingsPage.tsx'
 import { parseSettingsPath, settingsPath, type SettingsCategory } from '../settings/settingsPath.ts'
 import { DrawerFrame } from './DrawerFrame.tsx'
-import { LayoutEditor } from './LayoutEditor.tsx'
 import { LayoutView } from './LayoutView.tsx'
 import { TopBar } from './TopBar.tsx'
 import { MonthPopupContext, PlannerContext } from './PlannerContext.tsx'
@@ -141,7 +138,8 @@ export function PlannerPage() {
   return (
     <Planner
       focus={day}
-      settingsOpen={settingsAt.open}
+      settingsOpen={settingsAt.open && settingsAt.editing !== true}
+      editingLayout={settingsAt.open && settingsAt.editing === true}
       settingsCategory={settingsAt.open ? settingsAt.category : undefined}
       templateKind={settingsAt.open ? settingsAt.kind : undefined}
     />
@@ -151,11 +149,14 @@ export function PlannerPage() {
 function Planner({
   focus,
   settingsOpen,
+  editingLayout,
   settingsCategory,
   templateKind,
 }: {
   focus: DayKey
   settingsOpen: boolean
+  /** The address is the layout editor's: it takes the planner's place. */
+  editingLayout: boolean
   settingsCategory: SettingsCategory | undefined
   templateKind: NoteKind | undefined
 }) {
@@ -165,24 +166,10 @@ function Planner({
   const api = useApi()
   const navigate = useNavigate()
   const queryClient = useQueryClient()
-  const { settings, isError, saveFailed, update, flush } = useSettings()
+  const { settings, isError, saveFailed, update, save, flush } = useSettings()
   const live = useLiveUpdates()
   const [paletteOpen, setPaletteOpen] = useState(false)
   const [calendarOpen, setCalendarOpen] = useState(false)
-  // The layout being edited (`editing` is its id, undefined for a new one), until it is saved
-  // or cancelled. Meanwhile the planner shows only the layout editor: no pages, no navigation,
-  // no shortcuts.
-  const [layoutDraft, setLayoutDraft] = useState<
-    { editing: string | undefined; layout: Layout; name: string } | undefined
-  >(undefined)
-  const editingLayout = layoutDraft !== undefined
-  // Stable: the layout editor listens to the pointer with it.
-  const changeLayoutDraft = useCallback((layout: Layout) => {
-    setLayoutDraft((draft) => (draft === undefined ? draft : { ...draft, layout }))
-  }, [])
-  const changeLayoutName = useCallback((name: string) => {
-    setLayoutDraft((draft) => (draft === undefined ? draft : { ...draft, name }))
-  }, [])
   const [signOutFailed, setSignOutFailed] = useState(false)
   const currentDay = useCurrentDay(focus)
   const keymap = useMemo(() => resolveKeymap(COMMANDS, settings?.keymap ?? {}), [settings?.keymap])
@@ -242,29 +229,18 @@ function Planner({
     layouts !== undefined &&
     active !== undefined &&
     (!active.preset || canAddLayout(layouts))
-  /** Opens the layout editor on layout `id`, or on a new layout made from the one on show. */
-  const startLayoutEdit = useCallback(
-    (id: string | undefined) => {
-      if (screen !== 'desktop' || layouts === undefined || active === undefined) return
-      const edited = layoutsFor(layouts, 'desktop').find((l) => l.id === id)
-      setLayoutDraft({
-        editing: id,
-        layout: (edited ?? active).layout,
-        name:
-          edited === undefined
-            ? nextLayoutName(layouts)
-            : edited.preset
-              ? copyName(layouts, edited.name)
-              : edited.name,
-      })
-    },
-    [screen, layouts, active],
-  )
+  const layoutDraft = useLayoutDraft({
+    routeDay: editingLayout ? focus : undefined,
+    currentDay,
+    layouts,
+    active,
+    screen,
+  })
+  const { draft, start: startLayoutEdit } = layoutDraft
   const [pageFocus] = useState(() => new PageFocus())
   useEffect(() => pageFocus.connect(document), [pageFocus])
-  // Settings never covers an editor with unsaved work, and the planner is hidden only when there
-  // is something to show in its place.
-  const settingsShown = settingsOpen && settings !== undefined && !editingLayout
+  // The planner is hidden only when there is something to show in its place.
+  const settingsShown = settingsOpen && settings !== undefined
   const { viewRef, remember, forget } = useReturnFocus(settingsShown, pageFocus)
   // Settings can come up under an open palette (Forward, or settings that were slow to load),
   // which would keep the keyboard: what is typed there must not change a setting.
@@ -576,7 +552,9 @@ function Planner({
           void navigate(settingsPath(currentDay()))
           break
         case 'layout.edit':
-          if (active !== undefined && canEditLayout) startLayoutEdit(active.id)
+          if (active !== undefined && canEditLayout) {
+            startLayoutEdit(active.id, { fromSettings: false })
+          }
           break
         case 'template.editDay':
           editTemplate('day')
@@ -615,11 +593,20 @@ function Planner({
     ],
   )
 
-  /** Closes Settings for something on the day's page, which takes the focus from there. */
-  const leaveSettings = () => {
+  /** From Settings, which the editor takes the place of. */
+  const editFromSettings = (id: string | undefined) => {
+    // The control that had the focus there goes with the planner it was opened from.
     forget()
-    // Replaced, so that Back does not return to Settings from there.
-    void navigate(`/day/${currentDay()}`, { replace: true })
+    startLayoutEdit(id, { fromSettings: true })
+  }
+  /** Saves the layout being edited, and returns its id; undefined when that failed. */
+  const saveLayout = async () => {
+    if (settings === undefined || draft === undefined) return undefined
+    const layouts = saveEditedLayout(settings.layouts, { ...draft, screen: 'desktop' })
+    if (layouts !== settings.layouts && !(await save({ ...settings, layouts }))) return undefined
+    // The saved layout may have other drawers on the same edges: all start closed.
+    if (draft.editing !== undefined) forgetOpenDrawers(draft.editing)
+    return layouts.active.desktop
   }
 
   const busy = paletteOpen || settingsShown || editingLayout
@@ -640,43 +627,30 @@ function Planner({
   return (
     <PageFocusContext value={pageFocusApi}>
       <div className="planner" data-screen={screen}>
-        {/* Back or Forward to Settings while an editor is open leads to the day's page. */}
-        {settingsOpen && editingLayout && <Navigate to={`/day/${focus}`} replace />}
+        {/* Nothing is being edited: after a reload, say, or with Forward. */}
+        {editingLayout && draft === undefined && (
+          <Navigate to={settingsPath(focus, 'layout')} replace />
+        )}
         {/* Kept while Settings is open: editors, choices and scroll positions stay. */}
         <div className="planner-view" ref={viewRef} hidden={settingsShown}>
-          {editingLayout ? (
-            // Nothing leads away from the layout being edited.
-            <header className="topbar">
-              <span className="brand">Agendina</span>
-            </header>
-          ) : (
+          {!editingLayout && (
             <PlannerContext value={live ? plannerContext : undefined}>
               <MonthPopupContext value={monthPopup}>
                 <TopBar focus={focus} weekStrip={layout?.weekStrip === true} onRun={run} />
               </MonthPopupContext>
             </PlannerContext>
           )}
-          <main className="pages">
+          <main className={editingLayout ? 'pages pages-editor' : 'pages'}>
             {!settingsShown && notices}
-            {settings !== undefined && editingLayout && (
+            {settings !== undefined && draft !== undefined && (
               <LayoutEditor
-                layout={layoutDraft.layout}
-                name={layoutDraft.name}
-                onRename={changeLayoutName}
-                onChange={changeLayoutDraft}
-                onCancel={() => {
-                  setLayoutDraft(undefined)
-                }}
-                onSave={() => {
-                  const layouts = saveEditedLayout(settings.layouts, {
-                    ...layoutDraft,
-                    screen: 'desktop',
-                  })
-                  if (layouts !== settings.layouts) update({ ...settings, layouts })
-                  // The saved layout may have other drawers on the same edges: all start closed.
-                  if (layoutDraft.editing !== undefined) forgetOpenDrawers(layoutDraft.editing)
-                  setLayoutDraft(undefined)
-                }}
+                draft={draft}
+                focus={focus}
+                weekRule={settings.weekRule}
+                onRename={layoutDraft.rename}
+                onChange={layoutDraft.change}
+                onSave={saveLayout}
+                onClose={layoutDraft.close}
               />
             )}
             {settings !== undefined && active !== undefined && live && !editingLayout && (
@@ -720,14 +694,12 @@ function Planner({
               notices={notices}
               settings={settings}
               onChange={update}
-              onEditLayout={(id) => {
-                leaveSettings()
-                startLayoutEdit(id)
-              }}
+              onEditLayout={editFromSettings}
               onNewLayout={() => {
-                leaveSettings()
-                startLayoutEdit(undefined)
+                editFromSettings(undefined)
               }}
+              focusLayout={layoutDraft.returnTo}
+              onLayoutFocused={layoutDraft.returned}
               onSignOut={() => void signOut()}
             />
           </PlannerContext>

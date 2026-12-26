@@ -151,6 +151,7 @@ test('settings: by keyboard, a layout is applied, and a deletion kept', async ({
   await page.goto('/day/2027-04-06/settings/layout')
   await page.getByRole('button', { name: 'Duplicate and edit Open planner' }).click()
   await page.getByRole('button', { name: 'Save layout' }).click()
+  await page.getByRole('link', { name: 'Back to planner' }).click()
   const settingsButton = page.getByRole('button', { name: 'Settings' })
   await settingsButton.focus()
   await page.keyboard.press('Enter')
