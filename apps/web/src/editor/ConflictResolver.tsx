@@ -2,6 +2,7 @@ import type { MergeChunk } from '@agendina/core'
 import { type MouseEvent, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { type Choice, conflictViews, type Item, resolvedText, type View } from './conflictViews.ts'
 import { MarkdownView } from './MarkdownView.tsx'
+import type { Answers } from './unresolved.ts'
 
 interface ResolverTexts {
   title: string
@@ -30,6 +31,9 @@ interface Props {
   onDiscard: () => void
   /** Wording for other clashes than two devices editing a page, e.g. a page and its template. */
   texts?: Partial<ResolverTexts>
+  /** The choices to start with, made when the screen was last shown. */
+  answers?: Answers | undefined
+  onAnswer?: (answers: Answers) => void
 }
 
 /** jsdom, unlike a browser, cannot scroll. */
@@ -48,14 +52,23 @@ const choicesLeft = (left: number) =>
  * Shown when this page and another version changed the same lines. The page is shown formatted;
  * each clash is decided separately. "Keep both" is the default, so saving never loses text.
  */
-export function ConflictResolver({ chunks, onResolve, onDiscard, texts: custom = {} }: Props) {
+export function ConflictResolver({
+  chunks,
+  onResolve,
+  onDiscard,
+  texts: custom = {},
+  answers,
+  onAnswer,
+}: Props) {
   const texts = { ...PAGE_TEXTS, ...custom }
   const titleId = useId()
   const items = useMemo(() => conflictViews(chunks), [chunks])
   const total = chunks.filter((c) => c.type === 'conflict').length
-  const [choices, setChoices] = useState<Choice[]>(() => Array<Choice>(total).fill('both'))
+  const [choices, setChoices] = useState<Choice[]>(
+    () => answers?.choices ?? Array<Choice>(total).fill('both'),
+  )
   // The clashes the person has decided, the one chosen from the start included.
-  const [decided, setDecided] = useState<ReadonlySet<number>>(new Set<number>())
+  const [decided, setDecided] = useState<ReadonlySet<number>>(() => new Set(answers?.decided))
 
   const section = useRef<HTMLElement>(null)
   const actions = useRef<HTMLDivElement>(null)
@@ -119,8 +132,11 @@ export function ConflictResolver({ chunks, onResolve, onDiscard, texts: custom =
               texts={texts}
               choice={choices[index] ?? 'both'}
               onChoose={(choice) => {
-                setChoices((current) => current.map((c, j) => (j === index ? choice : c)))
-                setDecided((current) => new Set(current).add(index))
+                const chosen = choices.map((c, j) => (j === index ? choice : c))
+                const made = new Set(decided).add(index)
+                setChoices(chosen)
+                setDecided(made)
+                onAnswer?.({ choices: chosen, decided: [...made] })
               }}
             />
           )
