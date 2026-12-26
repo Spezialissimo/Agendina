@@ -12,6 +12,7 @@ import type { PageFocus } from './pageFocus.ts'
 export function useReturnFocus(hidden: boolean, pageFocus: PageFocus) {
   const viewRef = useRef<HTMLDivElement>(null)
   const target = useRef<HTMLElement | undefined>(undefined)
+  const wasHidden = useRef(false)
 
   // However the planner comes to be hidden, e.g. by the browser's Forward button. An insertion
   // effect, as it runs before what takes the planner's place grabs the focus.
@@ -23,10 +24,21 @@ export function useReturnFocus(hidden: boolean, pageFocus: PageFocus) {
   }, [hidden])
 
   useLayoutEffect(() => {
-    if (hidden) return
+    if (hidden) {
+      wasHidden.current = true
+      return
+    }
     const element = target.current
     target.current = undefined
-    if (element?.isConnected !== true) return
+    const back = wasHidden.current
+    wasHidden.current = false
+    if (element?.isConnected !== true) {
+      // Nothing to go back to (e.g. the layout editor was in between): not left on the body.
+      if (back && document.activeElement === document.body) {
+        viewRef.current?.querySelector<HTMLElement>('button[aria-label="Settings"]')?.focus()
+      }
+      return
+    }
     // Through CodeMirror, which puts its own cursor back where it was.
     const editor = EditorView.findFromDOM(element)
     if (editor === null) element.focus({ preventScroll: true })

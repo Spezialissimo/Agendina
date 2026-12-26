@@ -1,6 +1,6 @@
 import { addDays, compareDays, type DayKey, type NoteView } from '@agendina/core'
 import { useQuery } from '@tanstack/react-query'
-import { useCallback, useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useApi, useLocale, useScreen } from '../app/AppProviders.tsx'
 import { usePlannerContext } from './PlannerContext.tsx'
@@ -145,6 +145,8 @@ function EditablePage({
   const { store } = usePageFocus()
   // Whether the editor that takes the place of the conflict screen takes its focus too.
   const [refocus, setRefocus] = useState(false)
+  // Whether the editor had the focus when the conflict screen took its place.
+  const lostFocus = useRef(false)
   /** For a button of the conflict screen, before the screen goes. */
   const leavingConflict = () => {
     const inScreen = window.document.activeElement?.closest('.conflict') != null
@@ -176,10 +178,18 @@ function EditablePage({
           onSelectionChange={rememberSelection}
           focusRequest={focusRequest}
           autoFocus={refocus}
+          onRemovedWithFocus={() => {
+            lostFocus.current = true
+          }}
         />
       ) : (
         <ConflictResolver
           key={document.conflict.id}
+          takeFocus={() => {
+            const take = lostFocus.current
+            lostFocus.current = false
+            return take
+          }}
           chunks={document.conflict.chunks}
           answers={unresolved.get(kind, key)?.answers}
           onAnswer={(answers) => {

@@ -32,6 +32,18 @@ revision, so the deletion syncs through the changes feed. Deleting from a stale 
 refused (`409 stale_revision`). An edit based on a revision from before a deletion revives the
 note with that edit: the edit wins over the delete, so offline text is never silently dropped.
 
+## Refinement: what is not saved yet
+
+A conflict waiting for the user's choice is kept in memory only, with the choices made so far: it
+survives leaving the page, not closing the tab, which asks first. Nothing of a note is stored on
+the device.
+
+Signing out saves every page first. It asks before dropping a conflict, or text that could not be
+saved, and after it nothing more is written for that account. The web app names the account in each
+request (`x-agendina-user`), and the server refuses it under another account's session: text kept in
+a tab whose session ended is delivered only if the same account signs in again while the tab is
+open.
+
 ## Consequences
 
 - Occasional conflict prompts instead of silent corruption.

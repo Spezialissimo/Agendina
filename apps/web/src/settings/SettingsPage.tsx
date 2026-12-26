@@ -95,8 +95,10 @@ export function SettingsPage(props: Props) {
       className={className}
       // Not `disabled`, which would drop the focus.
       aria-disabled={props.signingOut || undefined}
-      onClick={() => {
+      onClick={(event) => {
         if (props.signingOut) return
+        // Safari does not focus a clicked button, and a question gives the focus back to it.
+        event.currentTarget.focus()
         // Asked before signing out, not after.
         onSignOut((action) => {
           if (templatesRef.current === null) action()

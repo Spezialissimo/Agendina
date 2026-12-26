@@ -1,5 +1,14 @@
 import type { MergeChunk } from '@agendina/core'
-import { type MouseEvent, useEffect, useId, useMemo, useRef, useState } from 'react'
+import {
+  type MouseEvent,
+  useEffect,
+  useEffectEvent,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
 import { type Choice, conflictViews, type Item, resolvedText, type View } from './conflictViews.ts'
 import { MarkdownView } from './MarkdownView.tsx'
 import type { Answers } from './unresolved.ts'
@@ -34,6 +43,8 @@ interface Props {
   /** The choices to start with, made when the screen was last shown. */
   answers?: Answers | undefined
   onAnswer?: (answers: Answers) => void
+  /** Asked as the screen comes up: whether it takes the focus of what it takes the place of. */
+  takeFocus?: () => boolean
 }
 
 /** jsdom, unlike a browser, cannot scroll. */
@@ -59,6 +70,7 @@ export function ConflictResolver({
   texts: custom = {},
   answers,
   onAnswer,
+  takeFocus,
 }: Props) {
   const texts = { ...PAGE_TEXTS, ...custom }
   const titleId = useId()
@@ -72,6 +84,13 @@ export function ConflictResolver({
 
   const section = useRef<HTMLElement>(null)
   const actions = useRef<HTMLDivElement>(null)
+  const notice = useRef<HTMLDivElement>(null)
+  const focusIfAsked = useEffectEvent(() => {
+    if (takeFocus?.() === true) notice.current?.focus()
+  })
+  useLayoutEffect(() => {
+    focusIfAsked()
+  }, [])
   // The bar is higher on a phone and where its parts wrap: a choice is scrolled clear of it.
   useEffect(() => {
     const bar = actions.current
@@ -101,7 +120,7 @@ export function ConflictResolver({
   let conflictIndex = 0
   return (
     <section ref={section} className="conflict" role="group" aria-labelledby={titleId}>
-      <div className="conflict-notice">
+      <div ref={notice} className="conflict-notice" tabIndex={-1}>
         <h3 id={titleId}>{texts.title}</h3>
         <p>{texts.hint}</p>
         {/* What a table that scrolls sideways is called (livePreview.ts). */}
@@ -154,13 +173,23 @@ export function ConflictResolver({
             )}
           </p>
         )}
-        <button type="button" className="button quiet conflict-discard" onClick={onDiscard}>
+        <button
+          type="button"
+          className="button quiet conflict-discard"
+          onClick={(event) => {
+            // Safari does not focus a clicked button, and where the focus was is what tells
+            // whether the editor takes it.
+            event.currentTarget.focus()
+            onDiscard()
+          }}
+        >
           {texts.discard}
         </button>
         <button
           type="button"
           className="button primary conflict-save"
-          onClick={() => {
+          onClick={(event) => {
+            event.currentTarget.focus()
             onResolve(resolvedText(chunks, choices))
           }}
         >

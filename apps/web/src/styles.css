@@ -4070,14 +4070,6 @@ a.button {
   font-size: 1rem;
 }
 
-.planner[data-screen='phone'] .settings-block {
-  padding: 1.125rem;
-}
-
-.planner[data-screen='phone'] .settings-block .settings-lead {
-  margin: 0 0 1rem;
-}
-
 /* The templates on the phone: the text is the page, with the save button below it. */
 .planner[data-screen='phone'] .settings-scroll > .templates {
   flex: 1 0 0;

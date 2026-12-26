@@ -3,7 +3,7 @@ import { autocompletion } from '@codemirror/autocomplete'
 import { defaultKeymap, history, historyKeymap } from '@codemirror/commands'
 import { Annotation, EditorState, Transaction, type TransactionSpec } from '@codemirror/state'
 import { EditorView, keymap, placeholder, type KeyBinding } from '@codemirror/view'
-import { useEffect, useLayoutEffect, useRef } from 'react'
+import { useEffect, useEffectEvent, useLayoutEffect, useRef } from 'react'
 import type { EditorFocusRequest } from '../planner/pageFocus.ts'
 import { focusAfterNavigation, rememberFocus } from './focusedEditor.ts'
 import { nestListItems } from './lists.ts'
@@ -27,6 +27,8 @@ interface Props {
   focusRequest?: EditorFocusRequest | undefined
   /** Puts the cursor in the editor when it appears. */
   autoFocus?: boolean
+  /** Told as the editor goes away while it has the focus. */
+  onRemovedWithFocus?: (() => void) | undefined
   /**
    * A `value` that brings another device's changes into the text typed here: it is applied around
    * the cursor, and undo leaves it in place.
@@ -97,10 +99,21 @@ export function PageEditor({
   onSelectionChange,
   focusRequest,
   autoFocus = false,
+  onRemovedWithFocus,
   mergedValue,
 }: Props) {
   const host = useRef<HTMLDivElement>(null)
   const view = useRef<EditorView | undefined>(undefined)
+  const removed = useEffectEvent(() => {
+    if (host.current?.contains(document.activeElement) === true) onRemovedWithFocus?.()
+  })
+  // A layout effect: its cleanup runs while the editor is still in the document.
+  useLayoutEffect(
+    () => () => {
+      removed()
+    },
+    [],
+  )
   const latestOnChange = useRef(onChange)
   const latestWeekRule = useRef(weekRule)
   const latestOnSelectionChange = useRef(onSelectionChange)

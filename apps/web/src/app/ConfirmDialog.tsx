@@ -1,5 +1,7 @@
 import { useEffect, useEffectEvent, useId, useLayoutEffect, useRef } from 'react'
 import { createPortal } from 'react-dom'
+import { usePageFocus } from '../planner/pageFocus.ts'
+import { focusWritingPlace } from '../planner/writingPlace.ts'
 
 interface Props {
   title: string
@@ -21,6 +23,12 @@ export function ConfirmDialog({ title, text, confirm, cancel, onConfirm, onCance
   const textId = useId()
   const backdrop = useRef<HTMLDivElement>(null)
   const cancelButton = useRef<HTMLButtonElement>(null)
+  const pageFocus = usePageFocus().store
+  const stayed = useRef(false)
+  const stay = () => {
+    stayed.current = true
+    onCancel()
+  }
 
   useLayoutEffect(() => {
     const before = document.activeElement
@@ -34,15 +42,17 @@ export function ConfirmDialog({ title, text, confirm, cancel, onConfirm, onCance
       for (const element of behind) element.removeAttribute('inert')
       if (before instanceof HTMLElement && before !== document.body && before.isConnected) {
         before.focus({ preventScroll: true })
+      } else if (stayed.current) {
+        focusWritingPlace(pageFocus)
       }
     }
-  }, [])
+  }, [pageFocus])
 
   const onKeyDown = useEffectEvent((event: KeyboardEvent) => {
     if (event.key === 'Escape') {
       event.preventDefault()
       event.stopPropagation()
-      onCancel()
+      stay()
     } else if (event.key === 'Tab') {
       event.preventDefault()
       const buttons = [...(backdrop.current?.querySelectorAll('button') ?? [])]
@@ -85,7 +95,7 @@ export function ConfirmDialog({ title, text, confirm, cancel, onConfirm, onCance
           <button type="button" className="button quiet confirm-go" onClick={onConfirm}>
             {confirm}
           </button>
-          <button type="button" ref={cancelButton} className="button primary" onClick={onCancel}>
+          <button type="button" ref={cancelButton} className="button primary" onClick={stay}>
             {cancel}
           </button>
         </div>
