@@ -61,8 +61,9 @@ or installed apps pick up new versions late (ADR 0015).
 Two kinds, both worth having:
 
 - **Your pages as markdown**: **Settings → Your pages → Download all pages** gives a zip with one `.md` file
-  per day, week and template. Readable anywhere, but it holds one account's pages only, without
-  history or settings.
+  per day, week, note and template. Notes are in folders like their tree, named after their titles;
+  `notes/index.json` says which file has the note that a link's address names. Readable anywhere,
+  but it holds one account's pages only, without history or settings.
 - **The whole instance**: every account, page, revision and setting is in the `/data` volume.
   Stop the container while copying, so the database is not changing underneath the copy:
 
