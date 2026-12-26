@@ -3,6 +3,7 @@ import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Api } from '../api/client.ts'
 import { typeInto } from '../test/editor.ts'
+import { holdSaves } from '../test/heldSaves.ts'
 import { renderApp } from '../test/render.tsx'
 import { settingsWithLayout } from '../test/settings.ts'
 import { startTestServer, type TestServer } from '../test/server.ts'
@@ -1053,8 +1054,9 @@ describe('layout editor', () => {
     const inLayoutSettings = async (router: ReturnType<typeof renderApp>['router']) => {
       await waitFor(() => {
         expect(router.state.location.pathname).toBe(inSettings)
+        // The router says so a moment before React has shown it.
+        expect(editor()).not.toBeInTheDocument()
       })
-      expect(editor()).not.toBeInTheDocument()
       return screen.findByRole('list', { name: 'Layouts' })
     }
     const card = (name: string) =>
@@ -1297,6 +1299,218 @@ describe('layout editor', () => {
         expect(router.state.location.pathname).toBe(address)
         expect(panelNames()).toEqual(['Selected day panel'])
       })
+    })
+  })
+
+  describe('keeping the focus', () => {
+    it.each([
+      ['opened from Settings', editLayout],
+      [
+        'opened from the command palette',
+        async () => {
+          const view = renderApp(server, '/day/2026-10-26')
+          await screen.findByRole('navigation', { name: 'Week' })
+          await view.user.keyboard('{Meta>}{k}{/Meta}')
+          await view.user.keyboard('edit layout{Enter}')
+          return view
+        },
+      ],
+    ])('is on the editor when it is %s, with the name next', async (_way, open) => {
+      const { user } = await open()
+
+      await waitFor(() => {
+        expect(editor()).toHaveFocus()
+      })
+      await user.tab()
+      expect(screen.getByRole('textbox', { name: 'Layout' })).toHaveFocus()
+    })
+
+    it('stays on the choice when the group becomes an accordion, and back', async () => {
+      const { user } = await editLayout()
+      const choice = (name: string) => panel('Selected day').getByRole('button', { name })
+      await select(user, 'Selected day')
+
+      for (const name of [
+        'One at a time, side by side',
+        'Stacked',
+        'One at a time, stacked',
+        'Side by side',
+      ]) {
+        choice(name).focus()
+        await user.keyboard('{Enter}')
+
+        expect(choice(name)).toHaveFocus()
+        expect(choice(name)).toHaveAttribute('aria-pressed', 'true')
+      }
+    })
+
+    it('stays on Save while saving, and after the save failed', async () => {
+      const saves = holdSaves(server)
+      const { user } = await editLayout()
+      await remove(user, 'Selected week')
+      const button = screen.getByRole('button', { name: 'Save layout' })
+      button.focus()
+
+      await user.keyboard('{Enter}')
+      expect(button).toHaveFocus()
+      await saves.release(false)
+
+      expect(screen.getByRole('alert')).toHaveTextContent('could not be saved')
+      expect(button).toHaveFocus()
+    })
+
+    it('goes back to the page after Escape stopped its drag', async () => {
+      placePages({
+        'Selected week panel': { left: 0, width: 440 },
+        'Selected day panel': { left: 460, width: 540 },
+      })
+      const { user } = await editLayout()
+      frame('Selected week').focus()
+
+      carryWeekTo(700, 580)
+      await user.keyboard('{Escape}')
+
+      expect(frame('Selected week')).toHaveFocus()
+    })
+  })
+
+  describe('while saving', () => {
+    it('says so, and offers neither Cancel nor Save', async () => {
+      const saves = holdSaves(server)
+      const { user } = await editLayout()
+      await remove(user, 'Selected week')
+
+      await user.click(screen.getByRole('button', { name: 'Save layout' }))
+      const cancel = screen.getByRole('button', { name: 'Cancel' })
+      const again = screen.getByRole('button', { name: 'Save layout' })
+      for (const button of [cancel, again]) {
+        expect(button).toHaveAttribute('aria-disabled', 'true')
+        expect(button).toBeEnabled()
+        await user.click(button)
+      }
+
+      expect(
+        within(screen.getByRole('region', { name: 'Layout' })).getAllByText('Saving your layout…'),
+      ).not.toHaveLength(0)
+      expect(editor()).toBeInTheDocument()
+      expect(saves.sent).toHaveLength(1)
+      await saves.release()
+      await screen.findByRole('link', { name: 'Back to planner' })
+    })
+
+    it('asks on Back, also about a copy nobody changed', async () => {
+      const saves = holdSaves(server)
+      const { user, router } = await editLayout()
+      await user.click(screen.getByRole('button', { name: 'Save layout' }))
+
+      await act(() => router.navigate(-1))
+
+      expect(screen.getByRole('alertdialog', { name: 'Leave without saving?' })).toBeInTheDocument()
+      await saves.release()
+    })
+
+    it('leaves for Settings once the save arrives, after "Keep editing"', async () => {
+      const saves = holdSaves(server)
+      const { user, router } = await editLayout()
+      await remove(user, 'Selected week')
+      await user.click(screen.getByRole('button', { name: 'Save layout' }))
+      await act(() => router.navigate(-1))
+      await user.click(screen.getByRole('button', { name: 'Keep editing' }))
+
+      await saves.release()
+
+      await screen.findByRole('link', { name: 'Back to planner' })
+      expect(editor()).not.toBeInTheDocument()
+      expect((await savedLayout()).type).toBe('panel')
+    })
+
+    it('keeps a setting changed after leaving a save that hangs', async () => {
+      const saves = holdSaves(server)
+      const { user, router } = await editLayout()
+      await remove(user, 'Selected week')
+      await user.click(screen.getByRole('button', { name: 'Save layout' }))
+      await act(() => router.navigate(-1))
+      await user.click(screen.getByRole('button', { name: 'Leave without saving' }))
+
+      await user.click(await screen.findByRole('link', { name: 'General' }))
+      await user.selectOptions(screen.getByRole('combobox', { name: 'Week starts on' }), 'Sunday')
+      // Longer than the change waits before it is sent.
+      await act(() => new Promise((resolve) => setTimeout(resolve, 500)))
+      await saves.release()
+      await saves.release()
+
+      await waitFor(async () => {
+        expect((await api.settings()).weekRule.firstDay).toBe(7)
+      })
+      expect(screen.getByRole('combobox', { name: 'Week starts on' })).toHaveDisplayValue('Sunday')
+    })
+  })
+
+  describe('a second finger', () => {
+    const finger = (pointerId: number, clientX: number, clientY: number) => ({
+      ...at(clientX, clientY),
+      pointerId,
+      isPrimary: pointerId === 1,
+    })
+
+    it('neither takes over the drag nor ends it', async () => {
+      placePages({
+        'Selected week panel': { left: 0, width: 440 },
+        'Selected day panel': { left: 460, width: 540 },
+      })
+      await editLayout()
+      fireEvent.pointerDown(frame('Selected week'), finger(1, 50, 50))
+      fireEvent.pointerMove(window, finger(1, 700, 580))
+      const hint = () => screen.queryByText(/^Moving Selected week\./)
+      expect(hint()).toBeInTheDocument()
+
+      fireEvent.pointerDown(frame('Selected day'), finger(2, 700, 100))
+      fireEvent.pointerMove(window, finger(2, 980, 300))
+      fireEvent.pointerUp(window, finger(2, 980, 300))
+      fireEvent.pointerCancel(window, finger(2, 980, 300))
+
+      expect(hint()).toBeInTheDocument()
+      expect(panel('Selected week').getByText('Below Selected day')).toBeInTheDocument()
+      fireEvent.pointerUp(window, finger(1, 700, 580))
+      expect(hint()).not.toBeInTheDocument()
+    })
+  })
+
+  describe('saying what changed', () => {
+    const said = () =>
+      within(screen.getByRole('region', { name: 'Layout' })).getByRole('status').textContent
+    const moveButton = async (user: User, name: string) =>
+      (await on(user, name)).getByRole('button', { name: /^Move this page/ })
+
+    it('says that a move was kept, with Enter', async () => {
+      const { user } = await editLayout()
+      ;(await moveButton(user, 'Selected week')).focus()
+      await user.keyboard('{Enter}{ArrowDown}{Enter}')
+
+      expect(said()).toBe('Moved')
+    })
+
+    it('forgets "Move cancelled" at the next change', async () => {
+      const { user } = await editLayout()
+      ;(await moveButton(user, 'Selected week')).focus()
+      await user.keyboard('{Enter}{ArrowDown}{Escape}')
+      expect(said()).toBe('Move cancelled')
+
+      await user.click(screen.getByRole('switch', { name: 'Week strip' }))
+
+      expect(said()).toBe('')
+    })
+
+    it('says which page or drawer was added or removed', async () => {
+      const { user } = await editLayout()
+
+      await remove(user, 'Selected week')
+      expect(said()).toBe('Selected week removed')
+      await user.click(screen.getByRole('button', { name: 'Add left drawer' }))
+      expect(said()).toBe('Left drawer added')
+      const drawer = within(screen.getByRole('group', { name: 'Left drawer' }))
+      await user.click(drawer.getByRole('button', { name: 'Remove drawer' }))
+      expect(said()).toBe('Left drawer removed')
     })
   })
 

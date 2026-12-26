@@ -23,27 +23,59 @@ export function useSettings() {
   const latest = useRef<UserSettings | undefined>(undefined)
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
 
+  // The requests run one at a time: of two under way, the older could arrive last and undo the
+  // other.
+  const queue = useRef<Promise<unknown>>(Promise.resolve())
+  const waiting = useRef(0)
+  const inTurn = useCallback(<T>(task: () => Promise<T>): Promise<T> => {
+    waiting.current += 1
+    const run = queue.current.then(task).finally(() => {
+      waiting.current -= 1
+    })
+    queue.current = run.catch(() => undefined)
+    return run
+  }, [])
+
+  /** Sends one version of the settings. A change made meanwhile stays unsaved, for its turn. */
+  const send = useCallback(
+    async (settings: UserSettings, { keepalive = false } = {}): Promise<boolean> => {
+      try {
+        const saved = await api.saveSettings(settings, { keepalive })
+        if (latest.current !== undefined && latest.current !== settings) return true
+        latest.current = undefined
+        queryClient.setQueryData(SETTINGS_QUERY, saved)
+        setUnsaved(undefined)
+        setSaveFailed(false)
+        return true
+      } catch {
+        if (latest.current === settings) setSaveFailed(true)
+        return false
+      }
+    },
+    [api, queryClient],
+  )
+
   /** Saves the unsaved change right away. Never rejects: a failure is retried later. */
   const flush = useCallback(
     async ({ keepalive = false }: { keepalive?: boolean } = {}): Promise<void> => {
       clearTimeout(timer.current)
       timer.current = undefined
       const settings = latest.current
-      if (settings === undefined) return
-      try {
-        const saved = await api.saveSettings(settings, { keepalive })
-        // Changed again meanwhile: that change has its own save coming.
-        if (latest.current !== settings) return
-        latest.current = undefined
-        queryClient.setQueryData(SETTINGS_QUERY, saved)
-        setUnsaved(undefined)
-        setSaveFailed(false)
-      } catch {
-        if (latest.current !== settings) return
-        setSaveFailed(true)
+      // A closing page cannot wait for its turn.
+      if (keepalive && settings !== undefined) {
+        const busy = waiting.current > 0
+        const sent = send(settings, { keepalive })
+        // What is under way may arrive after this one: if the page lives on, send it again.
+        if (busy) void inTurn(async () => ((await sent) ? send(settings) : false))
+        await sent
+        return
       }
+      await inTurn(async () => {
+        // Read at its turn: the newest, or nothing when that has been saved meanwhile.
+        if (latest.current !== undefined) await send(latest.current)
+      })
     },
-    [api, queryClient],
+    [send, inTurn],
   )
 
   // A change made just before leaving the planner or closing the page is still saved.
@@ -78,26 +110,33 @@ export function useSettings() {
   )
 
   /**
-   * Saves `next` now, and shows it only once the server has it. False, with nothing kept to retry,
-   * when that failed: the caller still has the change.
+   * Saves `next` now, after what is under way, and shows it only once the server has it. False,
+   * with nothing of it kept to retry, when that failed: the caller still has the change. A change
+   * made meanwhile is kept and sent after.
    */
   const save = useCallback(
-    async (next: UserSettings): Promise<boolean> => {
-      // First what is waiting, so that it cannot arrive after this and undo it.
-      await flush()
-      try {
-        const saved = await api.saveSettings(next)
-        clearTimeout(timer.current)
-        latest.current = undefined
-        queryClient.setQueryData(SETTINGS_QUERY, saved)
-        setUnsaved(undefined)
-        setSaveFailed(false)
-        return true
-      } catch {
-        return false
-      }
+    (next: UserSettings): Promise<boolean> => {
+      // Part of `next`, which was made from what is on show: replaced by it.
+      const before = latest.current
+      clearTimeout(timer.current)
+      return inTurn(async () => {
+        try {
+          const saved = await api.saveSettings(next)
+          queryClient.setQueryData(SETTINGS_QUERY, saved)
+          if (latest.current === before) {
+            latest.current = undefined
+            setUnsaved(undefined)
+            setSaveFailed(false)
+          }
+          return true
+        } catch {
+          // What waited before is still to be saved.
+          if (before !== undefined && latest.current === before) void flush()
+          return false
+        }
+      })
     },
-    [api, queryClient, flush],
+    [api, queryClient, inTurn, flush],
   )
 
   return {

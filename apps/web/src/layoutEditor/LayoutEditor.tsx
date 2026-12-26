@@ -10,6 +10,7 @@ import {
   resolveNode,
   treesOf,
   type DayKey,
+  type Edge,
   type Layout,
   type LayoutNode,
   type WeekRule,
@@ -33,6 +34,7 @@ import { EditorFrame } from './EditorFrame.tsx'
 import { holds } from './EditorNode.tsx'
 import { contentLabel, newPage, pageName } from './pageChoices.ts'
 import { cardTransform, useDragPage, type Drag } from './useDragPage.ts'
+import { useAnnouncer } from './useAnnouncer.ts'
 import { useKeyboardMove } from './useKeyboardMove.ts'
 import type { LayoutDraft } from './useLayoutDraft.ts'
 
@@ -53,7 +55,8 @@ interface Props {
 /** What the focus is to be put on once the change that was made is on show. */
 interface FocusRequest {
   panelId: string
-  part: 'frame' | 'move'
+  /** Its frame, its Move button, or the arrangement that is pressed. */
+  part: 'frame' | 'move' | 'arrangement'
 }
 
 /**
@@ -89,14 +92,31 @@ export function LayoutEditor(props: Props) {
     setOpened((current) => ({ ...current, ...openings }))
   }
 
-  const move = useKeyboardMove(layout, (next, panelId) => {
-    // The page may be drawn anew elsewhere: the arrows stay with its Move button.
-    focusRequest.current = { panelId, part: 'move' }
+  const { said, say } = useAnnouncer()
+  /** A change to the layout; what was said about the one before is no longer so. */
+  const change = (next: Layout, announcement = '') => {
     onChange(next)
-  })
-  const dragging = useDragPage(pages, layout, (next, panelId) => {
-    reveal(next, panelId)
-    onChange(next)
+    say(announcement)
+  }
+
+  const move = useKeyboardMove(
+    layout,
+    (next, panelId) => {
+      // The page may be drawn anew elsewhere: the arrows stay with its Move button.
+      focusRequest.current = { panelId, part: 'move' }
+      onChange(next)
+    },
+    say,
+  )
+  const dragging = useDragPage(pages, layout, {
+    onDrop: (next, panelId) => {
+      reveal(next, panelId)
+      change(next, 'Moved')
+    },
+    // The page's controls went when it was picked up, and may have had the focus.
+    onEnd: (panelId, part) => {
+      focusRequest.current = { panelId, part }
+    },
   })
   const { drag, shown } = dragging
 
@@ -106,9 +126,9 @@ export function LayoutEditor(props: Props) {
     if (panelId !== move.panelId) move.end()
     if (panelId !== undefined) reveal(next, panelId)
   }
-  const selectAdded = (next: Layout) => {
+  const selectAdded = (next: Layout, announcement?: string) => {
     const added = newPage(layout, next)
-    onChange(next)
+    change(next, announcement)
     select(added, next)
     if (added !== undefined) focusRequest.current = { panelId: added, part: 'frame' }
   }
@@ -122,7 +142,12 @@ export function LayoutEditor(props: Props) {
     drag,
     opened,
     move,
-    change: onChange,
+    change,
+    arrange: (next, panelId) => {
+      // The group is drawn anew, and the pressed choice with it.
+      focusRequest.current = { panelId, part: 'arrangement' }
+      change(next)
+    },
     select: (panelId) => {
       if (panelId !== undefined) {
         // The click that ends a drag is not a press.
@@ -142,17 +167,17 @@ export function LayoutEditor(props: Props) {
       const ids = panelsOf(layout).map((p) => p.id)
       const index = ids.indexOf(panelId)
       const neighbour = ids[index - 1] ?? ids[index + 1]
-      onChange(removePanel(layout, panelId))
       select(undefined)
+      change(removePanel(layout, panelId), `${pageName(layout, panelId)} removed`)
       if (neighbour !== undefined) focusRequest.current = { panelId: neighbour, part: 'frame' }
     },
     addDrawer: (edge) => {
-      selectAdded(addDrawer(layout, edge))
+      selectAdded(addDrawer(layout, edge), `${drawerName(edge)} added`)
     },
     removeDrawer: (edge) => {
       const next = removeDrawer(layout, edge)
-      onChange(next)
       select(undefined)
+      change(next, `${drawerName(edge)} removed`)
       const first = panelsOf(next)[0]
       if (first !== undefined) focusRequest.current = { panelId: first.id, part: 'frame' }
     },
@@ -167,9 +192,12 @@ export function LayoutEditor(props: Props) {
   useLayoutEffect(() => {
     const request = focusRequest.current
     if (request === undefined) return
-    const element = frameOf(request.panelId)?.querySelector<HTMLElement>(
-      `[data-focus="${request.part}"]`,
-    )
+    const frame = frameOf(request.panelId)
+    const element =
+      request.part === 'arrangement'
+        ? frame?.querySelector<HTMLElement>('.editor-arrange [aria-pressed="true"]')
+        : (frame?.querySelector<HTMLElement>(`[data-focus="${request.part}"]`) ??
+          frame?.querySelector<HTMLElement>('[data-focus="frame"]'))
     if (element === undefined || element === null) return
     focusRequest.current = undefined
     element.focus()
@@ -210,7 +238,8 @@ export function LayoutEditor(props: Props) {
     name !== original.name || JSON.stringify(layout) !== JSON.stringify(original.layout)
   const here = layoutEditPath(focus)
   const staysHere = useCallback((path: string) => path.replace(/\/$/, '') === here, [here])
-  const guard = useLeaveGuard({ atRisk: changed && saved === undefined, staysHere })
+  // While saving, leaving asks even about a layout nobody changed: it is not saved yet.
+  const guard = useLeaveGuard({ atRisk: (changed || saving) && saved === undefined, staysHere })
   const leave = (id: string | undefined) => {
     guard.release()
     onClose(id)
@@ -222,7 +251,15 @@ export function LayoutEditor(props: Props) {
   useEffect(() => {
     if (saved !== undefined) afterSave(saved.id)
   }, [saved])
+
+  // On opening, the focus is on the editor itself: a screen reader says where it is, the name is
+  // one Tab on, and no keyboard comes up on a tablet.
+  useEffect(() => {
+    root.current?.focus()
+  }, [])
+  const unusable = layoutProblems(layout).length > 0
   const save = async () => {
+    if (saving || unusable) return
     setSaving(true)
     setSaveFailed(false)
     const id = await onSave()
@@ -248,6 +285,7 @@ export function LayoutEditor(props: Props) {
       ref={root}
       className="layout-editor"
       aria-label="Layout"
+      tabIndex={-1}
       data-dragging={drag !== undefined || undefined}
       onClick={deselectOnEmptySpace}
     >
@@ -266,17 +304,21 @@ export function LayoutEditor(props: Props) {
           />
         </label>
         <p className="layout-editor-hint">
-          {drag !== undefined
-            ? `Moving ${moving}. Drop it in the green area, or press Esc to cancel.`
-            : move.panelId !== undefined
-              ? `Moving ${moving}. Use the arrow keys, then press Enter, or Esc to cancel.`
-              : 'Select a page to change it. Drag it to move it, or press Move and use the arrow keys.'}
+          {saving
+            ? 'Saving your layout…'
+            : drag !== undefined
+              ? `Moving ${moving}. Drop it in the green area, or press Esc to cancel.`
+              : move.panelId !== undefined
+                ? `Moving ${moving}. Use the arrow keys, then press Enter, or Esc to cancel.`
+                : 'Select a page to change it. Drag it to move it, or press Move and use the arrow keys.'}
         </p>
         <button
           type="button"
           className="button quiet"
+          // While saving, the way out is Back, which asks: what is under way cannot be undone.
+          aria-disabled={saving}
           onClick={() => {
-            leave(draft.editing)
+            if (!saving) leave(draft.editing)
           }}
         >
           Cancel
@@ -284,14 +326,15 @@ export function LayoutEditor(props: Props) {
         <button
           type="button"
           className="button primary"
-          disabled={saving || layoutProblems(layout).length > 0}
+          // Not `disabled`, which would drop the focus.
+          aria-disabled={saving || unusable}
           onClick={() => void save()}
         >
           Save layout
         </button>
       </header>
       <p className="visually-hidden" role="status">
-        <span key={move.said.count}>{move.said.text}</span>
+        <span key={said.count}>{saving ? 'Saving your layout…' : said.text}</span>
       </p>
       {saveFailed && (
         <p className="layout-editor-failed" role="alert">
@@ -319,6 +362,8 @@ export function LayoutEditor(props: Props) {
     </section>
   )
 }
+
+const drawerName = (edge: Edge) => (edge === 'left' ? 'Left drawer' : 'Right drawer')
 
 /** The page being carried, under the pointer where it was taken. */
 function DragCard({

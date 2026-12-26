@@ -1496,9 +1496,13 @@ button.week-grid-row[aria-current] {
   background: var(--tint);
 }
 
+/* It gives up width first, so that Move, the list and Remove keep to one row while they fit; never
+   so much that a short name ("Calendar") is cut. */
 .editor-toolbar select {
-  min-width: 0;
-  max-width: 100%;
+  flex: 1 1 100px;
+  min-width: 100px;
+  max-width: 148px;
+  padding-inline: 8px 4px;
 }
 
 .editor-toolbar .editor-move {
@@ -1517,6 +1521,7 @@ button.week-grid-row[aria-current] {
 
 .editor-toolbar .editor-remove {
   margin-left: auto;
+  padding-inline: 8px;
 }
 
 /* On each side of the selected page: add a page there. */
@@ -1661,6 +1666,17 @@ button.week-grid-row[aria-current] {
 .editor-bar-label {
   font-size: 13px;
   white-space: nowrap;
+}
+
+/* A narrow bar has room for the title only; the button is still named by its label. */
+.accordion-column > .editor-bar {
+  container: editor-bar / inline-size;
+}
+
+@container editor-bar (max-width: 259.98px) {
+  .editor-bar-label {
+    display: none;
+  }
 }
 
 .accordion-row > .editor-bar > .accordion-bar {

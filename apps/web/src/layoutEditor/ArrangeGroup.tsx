@@ -1,7 +1,7 @@
 import { arrangeGroup, groupOf, type Arrangement } from '@agendina/core'
 import { useEditor } from './editorContext.ts'
 import { listNames, namesIn } from './placeName.ts'
-import { useKeptInWindow } from './useKeptInWindow.ts'
+import { useArrangePlace } from './useArrangePlace.ts'
 
 /** How a group can be arranged, each with a drawing of it on a 16px grid. */
 const ARRANGEMENTS: { label: string; path: string; arrangement: Arrangement }[] = [
@@ -32,9 +32,9 @@ const ARRANGEMENTS: { label: string; path: string; arrangement: Arrangement }[] 
  * its area has none.
  */
 export function ArrangeGroup({ panelId }: { panelId: string }) {
-  const { layout, change } = useEditor()
+  const { layout, arrange } = useEditor()
   const group = groupOf(layout, panelId)
-  const popup = useKeptInWindow()
+  const popup = useArrangePlace()
 
   if (group === undefined || group.children.length < 2) return null
   const title = `Arrange with ${listNames(namesIn(layout, group, panelId))}`
@@ -57,7 +57,7 @@ export function ArrangeGroup({ panelId }: { panelId: string }) {
                 group.type === arrangement.type && group.direction === arrangement.direction
               }
               onClick={() => {
-                change(arrangeGroup(layout, group.id, arrangement))
+                arrange(arrangeGroup(layout, group.id, arrangement), panelId)
               }}
             >
               <svg

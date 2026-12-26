@@ -68,10 +68,23 @@ function moved(base: Layout, panelId: string, targetId: string, side: PanelSide)
 export function useDragPage(
   pages: RefObject<HTMLElement | null>,
   layout: Layout,
-  /** `panelId` was dropped somewhere else. */
-  onDrop: (layout: Layout, panelId: string) => void,
+  {
+    onDrop,
+    onEnd,
+  }: {
+    /** `panelId` was dropped somewhere else. */
+    onDrop: (layout: Layout, panelId: string) => void
+    /** A drag ended, any way; `part` of the page had the focus when it was picked up. */
+    onEnd: (panelId: string, part: 'frame' | 'move') => void
+  },
 ) {
-  const pressed = useRef<{ panelId: string; x: number; y: number } | undefined>(undefined)
+  const pressed = useRef<{
+    panelId: string
+    pointerId: number
+    x: number
+    y: number
+    focused: 'frame' | 'move' | undefined
+  }>(undefined)
   // The drag as the pointer handlers see it (always current) and as it is rendered.
   const carried = useRef<Drag | undefined>(undefined)
   const [drag, setDrag] = useState<Drag | undefined>(undefined)
@@ -84,12 +97,14 @@ export function useDragPage(
 
   /** Ends the drag, if any, with the page gliding from the card into its place. */
   const end = () => {
+    const focused = pressed.current?.focused
     pressed.current = undefined
     const dropped = carried.current
     if (dropped === undefined) return undefined
     glideFrom(dropped.panelId, cardRect(dropped))
     carried.current = undefined
     setDrag(undefined)
+    if (focused !== undefined) onEnd(dropped.panelId, focused)
     justDropped.current = true
     setTimeout(() => {
       justDropped.current = false
@@ -104,7 +119,7 @@ export function useDragPage(
     }
     const move = (event: PointerEvent) => {
       const start = pressed.current
-      if (start === undefined) return
+      if (start === undefined || event.pointerId !== start.pointerId) return
       const { clientX: x, clientY: y } = event
       let current = carried.current
       if (current === undefined) {
@@ -148,14 +163,15 @@ export function useDragPage(
       }
       update({ ...current, preview, place, over, x, y })
     }
-    const drop = () => {
+    const drop = (event: PointerEvent) => {
+      if (event.pointerId !== pressed.current?.pointerId) return
       const dropped = end()
       if (dropped !== undefined && dropped.preview !== dropped.base) {
         onDrop(dropped.preview, dropped.panelId)
       }
     }
-    const cancel = () => {
-      end()
+    const cancel = (event: PointerEvent) => {
+      if (event.pointerId === pressed.current?.pointerId) end()
     }
     window.addEventListener('pointermove', move)
     window.addEventListener('pointerup', drop)
@@ -173,12 +189,22 @@ export function useDragPage(
     shown,
     grab: (panelId: string, event: ReactPointerEvent) => {
       if (event.button !== 0) return
+      const { pointerId } = event
+      // A second finger neither takes over a drag nor starts one of its own.
+      const other = pressed.current !== undefined && pressed.current.pointerId !== pointerId
+      if (other && (carried.current !== undefined || !event.isPrimary)) return
       // A finger's events would stay with what it touched, which the preview may take away.
       const target = event.target as Element
       if ('hasPointerCapture' in target && target.hasPointerCapture(event.pointerId)) {
         target.releasePointerCapture(event.pointerId)
       }
-      pressed.current = { panelId, x: event.clientX, y: event.clientY }
+      const focus = document.activeElement
+      const focused = event.currentTarget.contains(focus)
+        ? focus?.getAttribute('data-focus') === 'move'
+          ? 'move'
+          : 'frame'
+        : undefined
+      pressed.current = { panelId, pointerId, x: event.clientX, y: event.clientY, focused }
     },
     /** Puts the page back; false when none was being carried. */
     cancel: () => end() !== undefined,

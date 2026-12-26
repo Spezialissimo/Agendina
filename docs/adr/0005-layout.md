@@ -261,4 +261,7 @@ editor refinement above says about placeholders and about controls on every page
 - Leaving with changes asks first, in every way out but Cancel and Save, through the same guard as
   the template editor (`app/useLeaveGuard.ts`).
 - Saving stays in the editor until the server has the layout, so a failed save loses nothing.
+  Cancel and Save are off meanwhile (what is under way cannot be undone); Back asks.
+- Settings are sent one request at a time (`planner/useSettings.ts`), so that an older one never
+  arrives last; a change made meanwhile is sent after.
 - The code is in `apps/web/src/layoutEditor/`.

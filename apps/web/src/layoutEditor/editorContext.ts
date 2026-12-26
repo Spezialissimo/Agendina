@@ -17,6 +17,8 @@ export interface Editor {
   opened: Readonly<Record<string, string>>
   move: ReturnType<typeof useKeyboardMove>
   change: (layout: Layout) => void
+  /** A change of arrangement, chosen in the pop-up of page `panelId`: the focus stays there. */
+  arrange: (layout: Layout, panelId: string) => void
   /** Selects a page; undefined selects none. */
   select: (panelId: string | undefined) => void
   open: (accordionId: string, childId: string) => void

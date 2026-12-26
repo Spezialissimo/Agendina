@@ -1,5 +1,5 @@
 import { shiftPanel, type Layout, type PanelSide } from '@agendina/core'
-import { useEffect, useState, type KeyboardEvent } from 'react'
+import { useEffect, useEffectEvent, useState, type KeyboardEvent } from 'react'
 import { allowed, pageName } from './pageChoices.ts'
 import { placeName } from './placeName.ts'
 
@@ -18,19 +18,23 @@ const ARROWS: Partial<Record<string, PanelSide>> = {
 export function useKeyboardMove(
   layout: Layout,
   onChange: (layout: Layout, panelId: string) => void,
+  /** What to announce. */
+  say: (text: string) => void,
 ) {
   const [moving, setMoving] = useState<{ panelId: string; base: Layout }>()
-  // What is announced; counted, so that the same words are said again.
-  const [said, setSaid] = useState({ count: 0, text: '' })
-  const say = (text: string) => {
-    setSaid((last) => ({ count: last.count + 1, text }))
+  /** Ends the move, keeping the new place. */
+  const end = () => {
+    if (moving === undefined) return
+    setMoving(undefined)
+    say(layout === moving.base ? '' : 'Moved')
   }
+  const endFromElsewhere = useEffectEvent(end)
 
   useEffect(() => {
     if (moving === undefined) return
     const pressed = (event: PointerEvent) => {
       // The Move button itself ends it with its click.
-      if ((event.target as Element).closest('[data-focus="move"]') === null) setMoving(undefined)
+      if ((event.target as Element).closest('[data-focus="move"]') === null) endFromElsewhere()
     }
     window.addEventListener('pointerdown', pressed, true)
     return () => {
@@ -42,14 +46,15 @@ export function useKeyboardMove(
     /** The page being moved, if one is. */
     panelId: moving?.panelId,
     name: moving === undefined ? '' : pageName(layout, moving.panelId),
-    said,
     toggle: (panelId: string) => {
-      setMoving(moving === undefined ? { panelId, base: layout } : undefined)
+      if (moving !== undefined) {
+        end()
+        return
+      }
+      setMoving({ panelId, base: layout })
       say('')
     },
-    end: () => {
-      setMoving(undefined)
-    },
+    end,
     cancel: () => {
       if (moving === undefined) return
       onChange(moving.base, moving.panelId)
