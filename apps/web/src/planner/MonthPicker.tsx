@@ -12,32 +12,36 @@ interface Props {
   onPick: (day: DayKey) => void
 }
 
-/** The calendar button: a month calendar to jump to any day. */
+/** The calendar button: a month calendar to jump to any day. Without `button`, only the calendar. */
 export function MonthPicker({
   focus,
   rule,
   onPick,
+  button = true,
   open,
   setOpen,
 }: Props & {
+  button?: boolean
   open: boolean
   setOpen: (open: boolean) => void
 }) {
   const container = useRef<HTMLDivElement>(null)
   return (
     <div ref={container} className="month-picker">
-      <button
-        type="button"
-        className="icon"
-        aria-label="Choose a day"
-        title="Choose a day"
-        aria-expanded={open}
-        onClick={() => {
-          setOpen(!open)
-        }}
-      >
-        <CalendarIcon />
-      </button>
+      {button && (
+        <button
+          type="button"
+          className="icon"
+          aria-label="Choose a day"
+          title="Choose a day"
+          aria-expanded={open}
+          onClick={() => {
+            setOpen(!open)
+          }}
+        >
+          <CalendarIcon />
+        </button>
+      )}
       {open && (
         <MonthCalendar
           focus={focus}
@@ -71,13 +75,13 @@ function MonthCalendar({
   // A phone has it across the screen, wherever the button is.
   const phone = useScreen() === 'phone'
   const [shift, setShift] = useState(0)
-  // Placed before it is painted, so that it is on the screen. The button is found from here, as
-  // the picker's ref is not set yet when it mounts open.
+  // Placed before it is painted, so that it is on the screen. The picker, as wide as its button, is
+  // found from here, as its ref is not set yet when it mounts open.
   useLayoutEffect(() => {
     const month = ref.current
-    const button = month?.parentElement?.querySelector(':scope > button')
-    if (month === null || button === null || button === undefined) return
-    setShift(popupShift(button.getBoundingClientRect(), month.getBoundingClientRect()))
+    const place = month?.parentElement
+    if (month === null || place === null || place === undefined) return
+    setShift(popupShift(place.getBoundingClientRect(), month.getBoundingClientRect()))
   }, [])
   const [month, setMonth] = useState(monthOf(focus))
   const title = useMonthTitle(month)

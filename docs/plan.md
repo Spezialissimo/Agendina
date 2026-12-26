@@ -256,7 +256,8 @@ settled in review, and any criterion may change with it. Tests pin behaviour, no
 - **One look**: the colours, type and controls of `docs/design/`, in light and dark, on the desktop
   and the phone. Green marks what is applied, selected or focused, and nothing else.
 - **One top bar** holds the name, the week strip, Today, the calendar and Settings. The week strip is
-  a switch of each layout, no longer a page; with it off, the rest of the bar stays.
+  a switch of each layout, no longer a page; Today and the calendar go with it, and stay in the
+  command palette.
 - **Drawers on the left and right only.** A closed one names the pages inside it. Layouts saved with
   a week strip panel, or with top or bottom drawers, are upgraded when read and lose no page.
 - **Quieter pages**: "Saved" and "Aa" show only on the page being written in; a problem saving always

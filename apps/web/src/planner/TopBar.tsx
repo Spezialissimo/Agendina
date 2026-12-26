@@ -12,15 +12,15 @@ import { WeekStrip } from './WeekStrip.tsx'
 
 interface Props {
   focus: DayKey
-  /** The layout's switch: whether the days of the week are in the bar. */
+  /** The layout's switch: whether the days of the week, Today and the calendar are in the bar. */
   weekStrip: boolean
   onRun: (id: CommandId) => void
 }
 
 /**
- * The one bar above the pages: the app's name, the week's days, Today, the calendar and Settings.
- * The days, Today and the calendar come once the planner is ready (`PlannerContext`). On the phone
- * the days are a second row, after the rest in reading order too.
+ * The one bar above the pages: the app's name, the week strip (the days, Today and the calendar) and
+ * Settings. The strip comes once the planner is ready (`PlannerContext`). On the phone its days are a
+ * second row, after the rest in reading order too.
  */
 export function TopBar({ focus, weekStrip, onRun }: Props) {
   const ready = useContext(PlannerContext) !== undefined
@@ -40,10 +40,14 @@ export function TopBar({ focus, weekStrip, onRun }: Props) {
       {icon}
     </button>
   )
+  const { open } = useContext(MonthPopupContext)
   const days = ready && weekStrip && <WeekStrip key="days" focus={focus} />
+  // Without the strip there is still the month that the command palette opens.
+  const day = ready && (weekStrip || open) && (
+    <DayControls key="day" focus={focus} buttons={weekStrip} />
+  )
   const actions = (
     <div key="actions" className="topbar-actions">
-      {ready && <DayControls focus={focus} />}
       {phone && button('palette.open', 'Commands', <CommandIcon />)}
       {button('settings.open', 'Settings', <SettingsIcon />)}
     </div>
@@ -51,13 +55,13 @@ export function TopBar({ focus, weekStrip, onRun }: Props) {
   return (
     <header className="topbar">
       <span className="brand">Agendina</span>
-      {phone ? [actions, days] : [days, actions]}
+      {phone ? [day, actions, days] : [days, day, actions]}
     </header>
   )
 }
 
-/** Today and the calendar, to reach a day whether or not the week's days are shown. */
-function DayControls({ focus }: { focus: DayKey }) {
+/** Today and the calendar, beside the week's days; without `buttons`, only the open month. */
+function DayControls({ focus, buttons }: { focus: DayKey; buttons: boolean }) {
   const { weekRule } = usePlannerContext()
   const { open, setOpen } = useContext(MonthPopupContext)
   const today = useToday()
@@ -67,18 +71,21 @@ function DayControls({ focus }: { focus: DayKey }) {
   return (
     // Like the week arrows, they keep the side the user was writing on.
     <div className="topbar-day" data-keeps-page-side="">
-      <button
-        type="button"
-        className="button quiet"
-        onClick={(event) => {
-          step(event, today)
-        }}
-      >
-        Today
-      </button>
+      {buttons && (
+        <button
+          type="button"
+          className="button quiet"
+          onClick={(event) => {
+            step(event, today)
+          }}
+        >
+          Today
+        </button>
+      )}
       <MonthPicker
         focus={focus}
         rule={weekRule}
+        button={buttons}
         onPick={(day) => {
           focusAfterNavigation(day, 'day')
           void navigate(`/day/${day}`)

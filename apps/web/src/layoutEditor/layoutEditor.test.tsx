@@ -1682,7 +1682,7 @@ describe('layout editor', () => {
       const { user } = await editLayout()
       const toggle = () => screen.getByRole('switch', { name: 'Week strip' })
       const top = () => screen.getByRole('region', { name: 'Top' })
-      const hidden = 'Hidden. The top bar keeps Today and the calendar.'
+      const hidden = 'Hidden, with Today and the calendar.'
       expect(top()).not.toHaveTextContent(hidden)
 
       await user.click(toggle())

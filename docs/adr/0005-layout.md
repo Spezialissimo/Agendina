@@ -235,6 +235,9 @@ refinements above say about the strip panel and about top and bottom drawers.
   Its client sends all settings on every save, so any change saved from an open tab of that
   release turns the switch off in every custom layout. Presets are unaffected and no page is
   lost.
+- Today and the calendar button belong to the strip: they stand beside its days and are hidden with
+  it (amended after trying it; the design kept them in the bar). Without the strip, "Today" and
+  "Choose a day…" are in the command palette, which opens the month in the same bar.
 
 Still to come: more presets (Phase 12).
 

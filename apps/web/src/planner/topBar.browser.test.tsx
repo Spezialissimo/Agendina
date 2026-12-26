@@ -125,15 +125,31 @@ describe('the top bar in a real browser', () => {
     },
   )
 
-  it('centres the days when there is room', async () => {
+  it('centres the days, with Today and the calendar after them, when there is room', async () => {
     await page.viewport(1440, 900)
 
     await show()
 
     const nav = rectOf('.week-strip')
-    expect((nav.left + nav.right) / 2).toBeCloseTo(720, 0)
+    const day = rectOf('.topbar-day')
+    expect((nav.left + day.right) / 2).toBeCloseTo(720, 0)
+    expect(day.left - nav.right).toBeCloseTo(8, 0)
     expect(rectOf('.week-label').width).toBeGreaterThan(0)
   })
+
+  it.each([1440, 700, 360])(
+    'drops the month below the bar without its button, at %ipx',
+    async (w) => {
+      await page.viewport(w, 800)
+
+      await show({ weekStrip: false, monthOpen: true })
+
+      const month = rectOf('.month-calendar')
+      expect(month.left).toBeGreaterThanOrEqual(0)
+      expect(month.right).toBeLessThanOrEqual(w)
+      expect(month.top).toBeGreaterThanOrEqual(rectOf('[aria-label="Settings"]').bottom)
+    },
+  )
 
   it('has the days on a second row on the phone, with 44px for a finger on the arrows', async () => {
     await page.viewport(393, 852)
