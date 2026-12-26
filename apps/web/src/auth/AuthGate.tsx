@@ -1,12 +1,19 @@
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, type QueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 import { Outlet } from 'react-router'
 import { useApi } from '../app/AppProviders.tsx'
 import { AccountForm } from './AccountForm.tsx'
 import { AuthCard } from './AuthCard.tsx'
+import { SignedIn } from './SignedIn.tsx'
 import { SignInScreen } from './SignInScreen.tsx'
 
 export const AUTH_QUERY = ['auth'] as const
+
+/** After signing in or up: what was read for whoever was signed in before is forgotten. */
+export function enterAccount(queryClient: QueryClient) {
+  queryClient.removeQueries({ predicate: (query) => query.queryKey[0] !== AUTH_QUERY[0] })
+  return queryClient.invalidateQueries({ queryKey: AUTH_QUERY })
+}
 
 export function useAuthState() {
   const api = useApi()
@@ -73,5 +80,9 @@ export function AuthGate() {
   if (auth.data === undefined) return <p className="splash">Agendina</p>
   if (auth.data.setupRequired) return <AccountForm mode="setup" />
   if (auth.data.user === null) return <SignInScreen signupOpen={auth.data.signupOpen} />
-  return <Outlet />
+  return (
+    <SignedIn userId={auth.data.user.id}>
+      <Outlet />
+    </SignedIn>
+  )
 }

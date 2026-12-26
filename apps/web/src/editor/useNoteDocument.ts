@@ -3,6 +3,7 @@ import { merge3, type MergeChunk } from '@agendina/core'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { Api } from '../api/client.ts'
+import { type PageSaver, useSession } from '../auth/session.ts'
 import { useApi } from '../app/AppProviders.tsx'
 import { useTemplateFor } from '../templates/useTemplate.ts'
 import { resolvedText } from './conflictViews.ts'
@@ -24,6 +25,10 @@ interface Sync {
   text: string
   loaded: boolean
   inflight: boolean
+  /** Settles when the save under way has. */
+  running: Promise<void>
+  /** Whether the last save failed. */
+  failed: boolean
   conflicted: boolean
   retries: number
   timer: ReturnType<typeof setTimeout> | undefined
@@ -59,6 +64,7 @@ export function useNoteDocument(kind: NoteKind, key: string) {
   const template = useTemplateFor(kind, key)
   const unresolved = useUnresolvedPages()
   const owner = useOwner()
+  const session = useSession()
   // A conflict of this page that another showing of it kept: one left behind, or its last save.
   const kept = useSyncExternalStore(unresolved.subscribe, () => unresolved.get(kind, key))
   const [text, setText] = useState('')
@@ -75,6 +81,8 @@ export function useNoteDocument(kind: NoteKind, key: string) {
     text: '',
     loaded: false,
     inflight: false,
+    running: Promise.resolve(),
+    failed: false,
     conflicted: false,
     retries: 0,
     timer: undefined,
@@ -86,7 +94,28 @@ export function useNoteDocument(kind: NoteKind, key: string) {
   }
 
   // Retries and follow-up saves call the latest `save` through this ref.
-  const saveLater = useRef<() => void>(() => undefined)
+  const saveLater = useRef<() => Promise<void>>(() => Promise.resolve())
+
+  // What signing out saves first. It stays listed when the page is left with text to save.
+  const [saver] = useState<PageSaver>(() => {
+    const unsaved = () => {
+      const s = sync.current
+      return s.inflight || (s.loaded && !s.conflicted && s.text !== s.saved)
+    }
+    return {
+      page: `${kind}/${key}`,
+      unsaved,
+      settle: async () => {
+        const s = sync.current
+        while (unsaved()) {
+          if (session.hasEnded()) return false
+          await (s.inflight ? s.running : saveLater.current())
+          if (s.failed) return false
+        }
+        return true
+      },
+    }
+  })
 
   /** Shows that `mine` and `current`, both changes to `base`, need a decision, or merges them. */
   const merge = (base: Base, mine: string, current: Note, taken?: Unresolved) => {
@@ -164,13 +193,20 @@ export function useNoteDocument(kind: NoteKind, key: string) {
     async ({ keepalive = false }: { keepalive?: boolean } = {}): Promise<void> => {
       const s = sync.current
       clearTimeout(s.timer)
-      if (!s.loaded || s.inflight || s.conflicted) return
+      if (!s.loaded || s.inflight || s.conflicted || session.hasEnded()) return
       if (s.text === s.saved) {
         // Typed and erased again: nothing to save, and the page is clean once more.
+        session.pages.delete(saver)
         setStatus('saved')
         return
       }
       s.inflight = true
+      s.failed = false
+      session.pages.add(saver)
+      let done: () => void = () => undefined
+      s.running = new Promise((resolve) => {
+        done = resolve
+      })
       const sent = s.text
       setStatus('saving')
       try {
@@ -190,26 +226,32 @@ export function useNoteDocument(kind: NoteKind, key: string) {
           if (s.text === sent && result.note.content !== sent) show(result.note.content)
         }
       } catch {
+        s.failed = true
+        if (session.hasEnded()) return
         setStatus('offline')
         const delay = RETRY_DELAYS_MS[Math.min(s.retries, RETRY_DELAYS_MS.length - 1)]
         s.retries += 1
         s.timer = setTimeout(() => {
-          saveLater.current()
+          void saveLater.current()
         }, delay)
         return
       } finally {
         s.inflight = false
+        done()
       }
-      if (s.text !== s.saved) saveLater.current()
-      else setStatus('saved')
+      if (s.text !== s.saved) void saveLater.current()
+      else {
+        session.pages.delete(saver)
+        setStatus('saved')
+      }
     },
     // queryKey is derived from kind and key; `merge` from what does not change.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [api, kind, key, queryClient],
+    [api, kind, key, queryClient, session, saver],
   )
 
   useEffect(() => {
-    saveLater.current = () => void save()
+    saveLater.current = () => save()
   }, [save])
 
   // Takes over a conflict kept for this page, on top of the newest version of the note.
@@ -231,7 +273,7 @@ export function useNoteDocument(kind: NoteKind, key: string) {
     setText(mine)
     if (!merge(kept.base, mine, current, kept)) {
       setStatus('dirty')
-      saveLater.current()
+      void saveLater.current()
     }
     // `merge` is made anew on each render, from what does not change.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -242,11 +284,12 @@ export function useNoteDocument(kind: NoteKind, key: string) {
       const s = sync.current
       show(value)
       if (s.conflicted) return
+      session.pages.add(saver)
       setStatus(s.inflight ? 'saving' : 'dirty')
       clearTimeout(s.timer)
       s.timer = setTimeout(() => void save(), SAVE_DELAY_MS)
     },
-    [save],
+    [save, session, saver],
   )
 
   // Save right away when coming back online, when leaving the page, and warn before closing it.
@@ -280,7 +323,7 @@ export function useNoteDocument(kind: NoteKind, key: string) {
         setStatus('saved')
       } else {
         setStatus('dirty')
-        saveLater.current()
+        void saveLater.current()
       }
     },
     [unresolved, kind, key],

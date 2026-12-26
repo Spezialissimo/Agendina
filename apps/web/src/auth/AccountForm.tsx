@@ -3,7 +3,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useRef, useState, type SubmitEvent } from 'react'
 import { useApi } from '../app/AppProviders.tsx'
 import { AuthCard, FormError } from './AuthCard.tsx'
-import { AUTH_QUERY } from './AuthGate.tsx'
+import { enterAccount } from './AuthGate.tsx'
 import { Field } from './Field.tsx'
 import { authErrorMessage } from './messages.ts'
 
@@ -25,7 +25,7 @@ export function AccountForm({ mode, onCancel }: Props) {
   const repeatField = useRef<HTMLInputElement>(null)
   const signup = useMutation({
     mutationFn: () => api.signup({ email, password }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: AUTH_QUERY }),
+    onSuccess: () => enterAccount(queryClient),
   })
 
   const first = (['email', 'password', 'repeat'] as const).find((f) => errors[f] !== undefined)

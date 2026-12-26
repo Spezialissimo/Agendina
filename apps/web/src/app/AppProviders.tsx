@@ -24,6 +24,8 @@ interface Environment {
 }
 
 const EnvironmentContext = createContext<Environment | undefined>(undefined)
+/** Another API client than the environment's, for a part of the app. */
+export const ApiContext = createContext<Api | undefined>(undefined)
 
 export function AppProviders({
   api = new Api(),
@@ -61,7 +63,10 @@ function useEnvironment(): Environment {
   return environment
 }
 
-export const useApi = () => useEnvironment().api
+export function useApi(): Api {
+  const { api } = useEnvironment()
+  return useContext(ApiContext) ?? api
+}
 export const useLocale = () => useEnvironment().locale
 export const useToday = () => dayKeyFromDate(useEnvironment().now())
 export const usePlatform = () => useEnvironment().platform

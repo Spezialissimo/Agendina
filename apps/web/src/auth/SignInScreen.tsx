@@ -4,7 +4,7 @@ import { ApiError } from '../api/client.ts'
 import { useApi } from '../app/AppProviders.tsx'
 import { AccountForm } from './AccountForm.tsx'
 import { AuthCard, FormError } from './AuthCard.tsx'
-import { AUTH_QUERY } from './AuthGate.tsx'
+import { enterAccount } from './AuthGate.tsx'
 import { Field } from './Field.tsx'
 import { authErrorMessage } from './messages.ts'
 
@@ -31,7 +31,7 @@ export function SignInScreen({ signupOpen }: { signupOpen: boolean }) {
   const passwordField = useRef<HTMLInputElement>(null)
   const login = useMutation({
     mutationFn: (typed: { email: string; password: string }) => api.login(typed),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: AUTH_QUERY }),
+    onSuccess: () => enterAccount(queryClient),
     onError: (error, sent) => {
       if (!turnedDown(error)) return
       // Unless another has been typed while the answer was awaited.
