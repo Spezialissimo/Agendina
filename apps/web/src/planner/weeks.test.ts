@@ -28,6 +28,12 @@ describe('weekTitle', () => {
 })
 
 describe('nodeTitle', () => {
+  it('names the notes browser "Notes"', () => {
+    const browser: ResolvedNode = { type: 'panel', id: 'b', view: { type: 'notesBrowser' } }
+
+    expect(nodeTitle(browser, 'en-US', ISO_WEEK)).toBe('Notes')
+  })
+
   const note = (id: string, kind: 'day' | 'week'): ResolvedNode => ({
     type: 'panel',
     id,

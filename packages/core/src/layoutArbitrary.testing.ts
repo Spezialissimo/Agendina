@@ -2,8 +2,10 @@ import fc from 'fast-check'
 import { DRAWER_EDGES, type Drawers, type Layout, type LayoutNode } from './layout.ts'
 import type { LegacyLayout, LegacyNode } from './upgradeLayout.ts'
 
+type Leaf = 'note' | 'calendar' | 'notesBrowser'
+
 type Shape =
-  | { leaf: 'note' | 'calendar' }
+  | { leaf: Leaf }
   | {
       group: 'split' | 'accordion'
       direction: 'row' | 'column'
@@ -14,7 +16,7 @@ function shapes({ accordions }: { accordions: boolean }): fc.Arbitrary<Shape> {
   return fc.letrec<{ shape: Shape }>((tie) => ({
     shape: fc.oneof(
       { depthSize: 'small', withCrossShrink: true },
-      fc.record({ leaf: fc.constantFrom('note' as const, 'calendar' as const) }),
+      fc.record({ leaf: fc.constantFrom<Leaf>('note', 'calendar', 'notesBrowser') }),
       fc.record({
         group: accordions
           ? fc.constantFrom('split' as const, 'accordion' as const)
@@ -34,17 +36,19 @@ function builder({ valid }: { valid: boolean } = { valid: false }) {
   let nodes = 0
   let pages = 0
   let leaves = 0
-  let calendars = 0
+  const others = new Set<Leaf>()
   const build = (s: Shape): LayoutNode => {
     const id = `n${String(nodes++)}`
     if ('leaf' in s) {
-      // A valid layout writes in day 0 (its first leaf) and shows a calendar at most once.
-      const note = s.leaf === 'note' || (valid && (leaves === 0 || calendars > 0))
-      leaves++
-      if (!note) calendars++
-      return note
-        ? { type: 'panel', id, panel: { type: 'note', kind: 'day', offset: pages++ } }
-        : { type: 'panel', id, panel: { type: 'calendar' } }
+      // A valid layout writes in day 0 (its first leaf) and shows a calendar and a notes browser at
+      // most once each.
+      const { leaf } = s
+      const first = leaves++ === 0
+      if (leaf === 'note' || (valid && (first || others.has(leaf)))) {
+        return { type: 'panel', id, panel: { type: 'note', kind: 'day', offset: pages++ } }
+      }
+      others.add(leaf)
+      return { type: 'panel', id, panel: { type: leaf } }
     }
     return {
       type: s.group,
@@ -57,8 +61,8 @@ function builder({ valid }: { valid: boolean } = { valid: false }) {
 }
 
 /**
- * Random trees for property tests: splits (and accordions, when asked) of day pages and
- * calendars, with unique ids and each day shown once (day `n` is the `n`th page, in order).
+ * Random trees for property tests: splits (and accordions, when asked) of day pages, calendars and
+ * notes browsers, with unique ids and each day shown once (day `n` is the `n`th page, in order).
  */
 export function anyLayout({ accordions }: { accordions: boolean }): fc.Arbitrary<LayoutNode> {
   return shapes({ accordions }).map((root) => builder()(root))
@@ -66,7 +70,7 @@ export function anyLayout({ accordions }: { accordions: boolean }): fc.Arbitrary
 
 /**
  * Random valid layouts with 0 to 2 drawers: ids unique, each page shown once across every area
- * (at most one calendar), and a day 0 to write in.
+ * (at most one calendar and one notes browser), and a day 0 to write in.
  */
 export function anyLayoutWithDrawers({
   accordions,

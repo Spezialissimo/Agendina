@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { placePopup, type Box } from './placePopup.ts'
+import { placeList, placePopup, type Box } from './placePopup.ts'
 
 const box = (left: number, top: number, width: number, height: number): Box => ({
   left,
@@ -67,5 +67,42 @@ describe('placing the arrangement pop-up', () => {
       const middle = box((add.left + add.right) / 2, (add.top + add.bottom) / 2, 0.1, 0.1)
       expect(overlaps(popup, middle)).toBe(false)
     }
+  })
+})
+
+describe('placing the list of a button', () => {
+  const window = box(8, 8, 1000, 800)
+  const list = { width: 290, height: 500 }
+  const place = (button: Box, bounds = window, size = list) => {
+    const { left, top, height } = placeList({ size, button, bounds })
+    return box(left, top, size.width, height)
+  }
+
+  it('is under the button, from its left side', () => {
+    expect(place(box(300, 100, 140, 36))).toEqual(box(300, 142, 290, 500))
+  })
+
+  it('stays inside the window on the right', () => {
+    expect(place(box(900, 100, 100, 36))).toEqual(box(718, 142, 290, 500))
+  })
+
+  it('is above the button where only that side has room for it', () => {
+    expect(place(box(300, 700, 140, 36))).toEqual(box(300, 194, 290, 500))
+  })
+
+  it.each([
+    ['below', box(300, 300, 140, 36), box(300, 342, 290, 466)],
+    ['above', box(300, 450, 140, 36), box(300, 8, 290, 436)],
+  ])('is cut to the larger side when it fits on neither: %s', (_, button, expected) => {
+    expect(place(button)).toEqual(expected)
+  })
+
+  it('covers its button in a window too low for both', () => {
+    const low = box(8, 8, 500, 280)
+
+    expect(place(box(20, 130, 140, 36), low)).toEqual(box(20, 8, 290, 280))
+    expect(place(box(20, 130, 140, 36), low, { width: 290, height: 120 })).toEqual(
+      box(20, 168, 290, 120),
+    )
   })
 })

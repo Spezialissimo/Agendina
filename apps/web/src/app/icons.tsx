@@ -108,6 +108,15 @@ export function ChevronUpIcon() {
   )
 }
 
+/** What marks a field that opens a list: `--chevron` in styles.css, as an element. */
+export function ListIcon() {
+  return (
+    <Icon viewBox="0 0 16 16">
+      <path d="m3 6 5 5 5-5" />
+    </Icon>
+  )
+}
+
 export function ChevronDownIcon() {
   return (
     <Icon>

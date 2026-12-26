@@ -11,20 +11,26 @@ import {
   type PanelContent,
 } from '@agendina/core'
 
-/** The pages offered in a page's list: a few days and weeks around the selected one. */
+/** The pages offered in a page's list: a few days and weeks around the selected one, nearest first. */
 const OFFSETS = {
-  day: [-3, -2, -1, 0, 1, 2, 3],
-  week: [-2, -1, 0, 1, 2],
+  day: [0, -1, 1, -2, 2, -3, 3],
+  week: [0, -1, 1, -2, 2],
 }
 
 export function contentLabel(content: PanelContent): string {
   if (content.kind === 'calendar') return 'Calendar'
+  if (content.kind === 'notesBrowser') return 'Notes browser'
   const { kind, offset } = content
   if (offset === 0) return `Selected ${kind}`
   const side = offset < 0 ? 'before' : 'after'
   const distance = Math.abs(offset)
   if (distance === 1) return `${kind === 'day' ? 'Day' : 'Week'} ${side}`
   return `${String(distance)} ${kind}s ${side}`
+}
+
+/** The line under a choice whose name does not say enough. */
+export function contentExplanation(content: PanelContent): string | undefined {
+  return content.kind === 'notesBrowser' ? 'Any note, with its path to move around' : undefined
 }
 
 /** What the page `panelId` is called: what it shows. */
@@ -42,22 +48,18 @@ export function allowed(change: () => Layout): boolean {
   }
 }
 
-/** The pages a page showing `current` can be set to, grouped as in its list. */
-export function choicesFor(current: PanelContent): { group: string; contents: PanelContent[] }[] {
+/** What a page showing `current` can be set to, in the sections of its list. */
+export function choicesFor(current: PanelContent): PanelContent[][] {
   const pagesOf = (kind: keyof typeof OFFSETS): PanelContent[] => {
     const offsets = OFFSETS[kind]
     // A page set elsewhere (the API) is still shown.
     const all =
       current.kind !== kind || offsets.includes(current.offset)
         ? offsets
-        : [...offsets, current.offset].sort((a, b) => a - b)
+        : [...offsets, current.offset].sort((a, b) => Math.abs(a) - Math.abs(b) || a - b)
     return all.map((offset) => ({ kind, offset }))
   }
-  return [
-    { group: 'Days', contents: pagesOf('day') },
-    { group: 'Weeks', contents: pagesOf('week') },
-    { group: 'Navigation', contents: [{ kind: 'calendar' }] },
-  ]
+  return [[...pagesOf('day'), ...pagesOf('week'), { kind: 'calendar' }], [{ kind: 'notesBrowser' }]]
 }
 
 /** The `contentKey`s of the pages that page `panelId` cannot be set to. */
@@ -67,7 +69,7 @@ export function unavailableFor(layout: Layout, panelId: string): Set<string> {
   const current = contentKey(panelContent(node.panel))
   return new Set(
     choicesFor(panelContent(node.panel))
-      .flatMap(({ contents }) => contents)
+      .flat()
       .filter(
         (content) =>
           contentKey(content) !== current &&

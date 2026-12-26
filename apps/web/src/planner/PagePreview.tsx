@@ -17,6 +17,13 @@ import { pageTitle } from './weeks.ts'
  */
 export function PagePreview({ view, label }: { view: PanelView; label: string }) {
   if (view.type === 'note') return <NotePreview view={view} label={label} />
+  if (view.type === 'notesBrowser') {
+    return (
+      <div className="page page-preview">
+        <PreviewHeader title="Notes" label={label} />
+      </div>
+    )
+  }
   return (
     <div className="page-preview calendar-preview">
       <p className="page-preview-label">{label}</p>
@@ -27,6 +34,17 @@ export function PagePreview({ view, label }: { view: PanelView; label: string })
   )
 }
 
+function PreviewHeader({ title, label }: { title: string; label: string }) {
+  return (
+    <header className="page-header">
+      <div className="page-title" aria-hidden="true" inert>
+        <h2>{title}</h2>
+      </div>
+      <p className="page-preview-label">{label}</p>
+    </header>
+  )
+}
+
 function NotePreview({ view, label }: { view: NoteView; label: string }) {
   const locale = useLocale()
   const { weekRule } = usePlannerContext()
@@ -34,12 +52,7 @@ function NotePreview({ view, label }: { view: NoteView; label: string }) {
   const pageKey = usePageKey(view)
   return (
     <div className="page page-preview" data-text-size={textSize}>
-      <header className="page-header">
-        <div className="page-title" aria-hidden="true" inert>
-          <h2>{pageTitle(view.kind, view.key, locale, weekRule)}</h2>
-        </div>
-        <p className="page-preview-label">{label}</p>
-      </header>
+      <PreviewHeader title={pageTitle(view.kind, view.key, locale, weekRule)} label={label} />
       {pageKey !== undefined && <PreviewText kind={view.kind} pageKey={pageKey} />}
     </div>
   )

@@ -21,6 +21,11 @@ const note = (id: string, kind: 'day' | 'week', offset: number): LayoutNode => (
   panel: { type: 'note', kind, offset },
 })
 const calendar = (id: string): LayoutNode => ({ type: 'panel', id, panel: { type: 'calendar' } })
+const browser = (id: string): LayoutNode => ({
+  type: 'panel',
+  id,
+  panel: { type: 'notesBrowser' },
+})
 const split =
   (direction: 'row' | 'column') =>
   (id: string, ...children: [LayoutNode, number][]): LayoutNode => ({
@@ -95,6 +100,17 @@ describe('pageInDirection', () => {
       'pages',
       [note('week', 'week', 0), 1],
       [calendar('calendar'), 1],
+      [note('day', 'day', 0), 1],
+    )
+    expect(move(layout, WEEK, 'right')).toEqual(TODAY)
+    expect(move(layout, TODAY, 'left')).toEqual(WEEK)
+  })
+
+  it('skips the notes browser', () => {
+    const layout = row(
+      'pages',
+      [note('week', 'week', 0), 1],
+      [browser('browser'), 1],
       [note('day', 'day', 0), 1],
     )
     expect(move(layout, WEEK, 'right')).toEqual(TODAY)

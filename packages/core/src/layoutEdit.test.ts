@@ -80,6 +80,11 @@ const pages = (layout: LayoutNode) =>
   )
 
 const calendar = (id: string): LayoutNode => ({ type: 'panel', id, panel: { type: 'calendar' } })
+const browser = (id: string): LayoutNode => ({
+  type: 'panel',
+  id,
+  panel: { type: 'notesBrowser' },
+})
 /** The week page, then the day page. */
 const WEEK_AND_DAY = split(
   'pages',
@@ -144,6 +149,32 @@ describe('layoutProblems', () => {
     const layout = split('r', 'row', [note('a', 'day', -1), 1], [note('b', 'week', 1), 1])
 
     expect(layoutProblems(layout)).toEqual(['no-editable-page'])
+  })
+
+  it('accepts a notes browser next to a page to write in, also beside a calendar', () => {
+    const layout = split(
+      'r',
+      'row',
+      [browser('b'), 1],
+      [calendar('c'), 1],
+      [note('d', 'day', 0), 1],
+    )
+
+    expect(layoutProblems(layout)).toEqual([])
+  })
+
+  it('needs a page of a day or week, which a notes browser is not', () => {
+    expect(layoutProblems(browser('b'))).toEqual(['no-editable-page'])
+  })
+
+  it('shows at most one notes browser, over every area', () => {
+    const twice = split('r', 'row', [browser('a'), 1], [browser('b'), 1], [note('d', 'day', 0), 1])
+    expect(layoutProblems(twice)).toEqual(['duplicate-page'])
+
+    const inDrawer = layoutOf(split('r', 'row', [browser('a'), 1], [note('d', 'day', 0), 1]), {
+      left: { node: browser('b'), size: 0.3, closeOnBlur: false },
+    })
+    expect(edit.layoutProblems(inDrawer)).toEqual(['duplicate-page'])
   })
 
   it.each([
@@ -325,6 +356,14 @@ describe('setPanelContent', () => {
     expect(setPanelContent(withCalendar, 'week', { kind: 'week', offset: 0 })).toEqual(WEEK_AND_DAY)
   })
 
+  it('shows the notes browser in the panel, and a page again', () => {
+    const withBrowser = setPanelContent(WEEK_AND_DAY, 'week', { kind: 'notesBrowser' })
+
+    expect(panelsOf(withBrowser)[0]).toEqual(browser('week'))
+    expect(layoutProblems(withBrowser)).toEqual([])
+    expect(setPanelContent(withBrowser, 'week', { kind: 'week', offset: 0 })).toEqual(WEEK_AND_DAY)
+  })
+
   it('refuses a panel that does not exist', () => {
     expect(() => setPanelContent(WEEK_AND_DAY, 'nope', { kind: 'day', offset: 1 })).toThrow(
       /no panel "nope"/,
@@ -391,6 +430,12 @@ describe('addPanel', () => {
     const layout = split('r', 'row', [calendar('c'), 0.5], [note('d', 'day', 0), 0.5])
 
     expect(pages(addPanel(layout, 'c', 'right'))).toEqual(['calendar', 'week 0', 'day 0'])
+  })
+
+  it('never adds a notes browser by itself, and counts around one', () => {
+    const layout = split('r', 'row', [browser('b'), 0.5], [note('d', 'day', 0), 0.5])
+
+    expect(pages(addPanel(layout, 'b', 'right'))).toEqual(['notesBrowser', 'week 0', 'day 0'])
   })
 
   it('keeps every page at least the minimum size', () => {
@@ -660,7 +705,7 @@ describe('editing a layout', () => {
     | { op: 'shift'; panel: number; side: 'left' | 'right' | 'top' | 'bottom' }
     | { op: 'remove'; panel: number }
     | { op: 'content'; panel: number; kind: 'day' | 'week'; offset: number }
-    | { op: 'calendar'; panel: number }
+    | { op: 'other'; panel: number; kind: 'calendar' | 'notesBrowser' }
     | { op: 'arrange'; group: number; type: GroupNode['type']; direction: 'row' | 'column' }
     | { op: 'move'; panel: number; target: number; side: 'left' | 'right' | 'top' | 'bottom' }
 
@@ -682,7 +727,11 @@ describe('editing a layout', () => {
       type: fc.constantFrom('split' as const, 'accordion' as const),
       direction,
     }),
-    fc.record({ op: fc.constant('calendar' as const), panel: fc.nat() }),
+    fc.record({
+      op: fc.constant('other' as const),
+      panel: fc.nat(),
+      kind: fc.constantFrom('calendar' as const, 'notesBrowser' as const),
+    }),
     fc.record({
       op: fc.constant('move' as const),
       panel: fc.nat(),
@@ -707,7 +756,7 @@ describe('editing a layout', () => {
     }
     if (s.op === 'remove' && panels.length > 1) next = removePanel(layout, panel)
     if (s.op === 'content') next = setPanelContent(layout, panel, s)
-    if (s.op === 'calendar') next = setPanelContent(layout, panel, { kind: 'calendar' })
+    if (s.op === 'other') next = setPanelContent(layout, panel, { kind: s.kind })
     if (s.op === 'move') {
       const target = panels[s.target % panels.length]?.id ?? ''
       if (target !== panel) {

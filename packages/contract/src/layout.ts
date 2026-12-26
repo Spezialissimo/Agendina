@@ -19,7 +19,13 @@ const NotePanelSchema = z.object({
 
 const CalendarPanelSchema = z.strictObject({ type: z.literal('calendar') })
 
-const PanelSchema = z.discriminatedUnion('type', [NotePanelSchema, CalendarPanelSchema])
+const NotesBrowserPanelSchema = z.strictObject({ type: z.literal('notesBrowser') })
+
+const PanelSchema = z.discriminatedUnion('type', [
+  NotePanelSchema,
+  CalendarPanelSchema,
+  NotesBrowserPanelSchema,
+])
 
 const LegacyPanelSchema = z.discriminatedUnion('type', [
   NotePanelSchema,

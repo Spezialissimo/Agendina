@@ -15,7 +15,12 @@ export interface CalendarPanel {
   type: 'calendar'
 }
 
-export type Panel = NotePanel | CalendarPanel
+/** Any note of the tree, with its path to move around; which one is kept on the device. */
+export interface NotesBrowserPanel {
+  type: 'notesBrowser'
+}
+
+export type Panel = NotePanel | CalendarPanel | NotesBrowserPanel
 
 export interface PanelNode {
   type: 'panel'
@@ -112,7 +117,11 @@ export interface CalendarView {
   focus: DayKey
 }
 
-export type PanelView = NoteView | CalendarView
+export interface NotesBrowserView {
+  type: 'notesBrowser'
+}
+
+export type PanelView = NoteView | CalendarView | NotesBrowserView
 
 export type ResolvedNode =
   | { type: 'panel'; id: string; view: PanelView }
@@ -190,11 +199,7 @@ export function resolveLayout(layout: Layout, focus: DayKey, rule: WeekRule): Re
 
 export function resolveNode(layout: LayoutNode, focus: DayKey, rule: WeekRule): ResolvedNode {
   if (layout.type === 'panel') {
-    const view: PanelView =
-      layout.panel.type === 'note'
-        ? resolveNote(layout.panel, focus, rule)
-        : { type: layout.panel.type, focus }
-    return { type: 'panel', id: layout.id, view }
+    return { type: 'panel', id: layout.id, view: resolvePanel(layout.panel, focus, rule) }
   }
   return {
     ...layout,
@@ -268,6 +273,17 @@ function selectedInNode(node: ResolvedNode, kind: NoteView['kind']): NoteView | 
     if (found !== undefined) return found
   }
   return undefined
+}
+
+function resolvePanel(panel: Panel, focus: DayKey, rule: WeekRule): PanelView {
+  switch (panel.type) {
+    case 'note':
+      return resolveNote(panel, focus, rule)
+    case 'calendar':
+      return { type: 'calendar', focus }
+    case 'notesBrowser':
+      return { type: 'notesBrowser' }
+  }
 }
 
 function resolveNote(panel: NotePanel, focus: DayKey, rule: WeekRule): NoteView {

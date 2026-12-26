@@ -2,7 +2,7 @@ import { panelContent, resolveNode, type PanelNode } from '@agendina/core'
 import type { PointerEvent } from 'react'
 import { useLocale } from '../app/AppProviders.tsx'
 import { PagePreview } from '../planner/PagePreview.tsx'
-import { pageTitle } from '../planner/weeks.ts'
+import { viewTitle } from '../planner/weeks.ts'
 import { useEditor } from './editorContext.ts'
 import { PageControls } from './PageControls.tsx'
 import { contentLabel } from './pageChoices.ts'
@@ -39,7 +39,7 @@ export function EditorPanel({ node, bar = false }: { node: PanelNode; bar?: bool
     const target = event.target as Element
     if (
       target.closest('[data-handle]') === null &&
-      target.closest('select, button, label, [data-control]') !== null
+      target.closest('button, label, [data-control]') !== null
     ) {
       return
     }
@@ -67,13 +67,9 @@ export function EditorPanel({ node, bar = false }: { node: PanelNode; bar?: bool
       {bar ? (
         <button {...cover} className="accordion-bar">
           <span className="accordion-bar-label">
-            <span className="accordion-bar-title">
-              {view.type === 'calendar'
-                ? 'Calendar'
-                : pageTitle(view.kind, view.key, locale, weekRule)}
-            </span>
+            <span className="accordion-bar-title">{viewTitle(view, locale, weekRule)}</span>
           </span>
-          {view.type === 'note' && <span className="editor-bar-label">{label}</span>}
+          {view.type !== 'calendar' && <span className="editor-bar-label">{label}</span>}
         </button>
       ) : (
         // Its own box, so that it keeps its shape while the page glides (layoutDrag.ts).

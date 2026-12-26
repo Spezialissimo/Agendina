@@ -140,6 +140,34 @@ function pathsToPages(
   )
 }
 
+describe('a notes browser among the pages', () => {
+  const browser: LayoutNode = { type: 'panel', id: 'browser', panel: { type: 'notesBrowser' } }
+
+  it('is passed over when a page beside it in an accordion is opened', () => {
+    const layout = resolved(stacked('acc', browser, note('today', 'day', 0)))
+
+    expect(revealPage(layout, TODAY, {})).toEqual({ acc: 'today' })
+    expect(revealPage(layout, TOMORROW, {})).toEqual({})
+  })
+
+  it('shares a drawer with a page that is looked for', () => {
+    const layout = resolveLayout(
+      layoutOf(note('today', 'day', 0), {
+        left: {
+          node: row('side', browser, note('next', 'day', 1)),
+          size: 0.3,
+          closeOnBlur: false,
+        },
+      }),
+      FOCUS,
+      ISO_WEEK,
+    )
+
+    expect(drawerWithPage(layout, TOMORROW)).toBe('left')
+    expect(drawerWithPage(layout, TODAY)).toBeUndefined()
+  })
+})
+
 describe('pages in drawers', () => {
   const withDrawers = resolveLayout(
     layoutOf(note('today', 'day', 0), {

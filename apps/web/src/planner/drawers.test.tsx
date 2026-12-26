@@ -75,6 +75,16 @@ describe('drawers', () => {
     })
   }
 
+  it('names a closed drawer with the notes browser "Notes", and shows it when it opens', async () => {
+    const browser: LayoutNode = { type: 'panel', id: 'b', panel: { type: 'notesBrowser' } }
+    await api.saveSettings(settingsWithLayout(withLeftDrawer(browser)))
+    const { user } = await open()
+
+    await user.click(screen.getByRole('button', { name: 'Show left drawer: Notes' }))
+
+    expect(await screen.findByRole('region', { name: 'Notes' })).toBeInTheDocument()
+  })
+
   it('names the pages inside a closed drawer', async () => {
     await api.saveSettings(
       settingsWithLayout({

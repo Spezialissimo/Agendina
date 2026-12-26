@@ -31,7 +31,7 @@ const EPSILON = 1e-9
 /**
  * The note page next to page `from` in `direction` on screen, if there is one: the nearest page
  * on that side that is level with it, the one overlapping it most when several are as near.
- * Panels without a page to write in (the calendar) are passed over. A closed accordion child counts
+ * Panels without a page of a day or week (the calendar, the notes browser) are passed over. A closed accordion child counts
  * as its bar, so its pages can be reached too; so does a closed drawer (its strip), unless its
  * edge is in `openDrawers`.
  */

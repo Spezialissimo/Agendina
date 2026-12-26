@@ -1,15 +1,10 @@
-import {
-  contentKey,
-  panelContent,
-  setPanelContent,
-  type PanelNode,
-  type PanelSide,
-} from '@agendina/core'
+import { panelContent, setPanelContent, type PanelNode, type PanelSide } from '@agendina/core'
 import { useMemo } from 'react'
 import { GripIcon, PlusIcon } from '../app/icons.tsx'
 import { ArrangeGroup } from './ArrangeGroup.tsx'
 import { useEditor } from './editorContext.ts'
-import { canRemovePage, choicesFor, contentLabel, unavailableFor } from './pageChoices.ts'
+import { canRemovePage, unavailableFor } from './pageChoices.ts'
+import { PageShows } from './PageShows.tsx'
 import { useKeptInWindow } from './useKeptInWindow.ts'
 
 /** The buttons on each side of a page, which add a page there. */
@@ -23,8 +18,6 @@ const SIDES: { side: PanelSide; label: string }[] = [
 /** The controls of the selected page: move, what it shows, remove, add, and arrange. */
 export function PageControls({ node }: { node: PanelNode }) {
   const { layout, move, change, grab, addPage, removePage, arrangeClosed } = useEditor()
-  const current = panelContent(node.panel)
-  const choices = choicesFor(current)
   // Each tries the change on a copy of the layout: once per layout.
   const unavailable = useMemo(() => unavailableFor(layout, node.id), [layout, node.id])
   const canRemove = useMemo(() => canRemovePage(layout, node.id), [layout, node.id])
@@ -55,31 +48,13 @@ export function PageControls({ node }: { node: PanelNode }) {
           <GripIcon />
           Move
         </button>
-        <select
-          className="field-control"
-          aria-label="Page shows"
-          value={contentKey(current)}
-          onChange={(event) => {
-            const chosen = choices
-              .flatMap((choice) => choice.contents)
-              .find((content) => contentKey(content) === event.target.value)
-            if (chosen !== undefined) change(setPanelContent(layout, node.id, chosen))
+        <PageShows
+          current={panelContent(node.panel)}
+          unavailable={unavailable}
+          onChoose={(content) => {
+            change(setPanelContent(layout, node.id, content))
           }}
-        >
-          {choices.map(({ group, contents }) => (
-            <optgroup key={group} label={group}>
-              {contents.map((content) => (
-                <option
-                  key={contentKey(content)}
-                  value={contentKey(content)}
-                  disabled={unavailable.has(contentKey(content))}
-                >
-                  {contentLabel(content)}
-                </option>
-              ))}
-            </optgroup>
-          ))}
-        </select>
+        />
         <button
           type="button"
           className="button quiet editor-remove"

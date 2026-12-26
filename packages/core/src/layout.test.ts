@@ -116,6 +116,24 @@ describe('resolveLayout', () => {
     expect(selectedNote(resolved, 'week')).toBeUndefined()
   })
 
+  it('shows a notes browser on every day alike, as no page to write in', () => {
+    const layout = row(
+      'r',
+      [{ type: 'panel', id: 'b', panel: { type: 'notesBrowser' } }, 1],
+      [note('d', 'day', 0), 1],
+    )
+
+    for (const day of ['2026-10-24', '2027-01-01']) {
+      const resolved = resolveLayout(layout, day, ISO_WEEK)
+
+      expect(resolved).toMatchObject({ children: [{ node: { id: 'b' } }, { node: { id: 'd' } }] })
+      const [first] = resolved.type === 'panel' ? [] : resolved.children
+      expect(first?.node).toEqual({ type: 'panel', id: 'b', view: { type: 'notesBrowser' } })
+      expect(selectedNote(resolved, 'day')).toMatchObject({ key: day })
+      expect(selectedNote(resolved, 'week')).toBeUndefined()
+    }
+  })
+
   it('finds the selected page of a kind among its neighbours', () => {
     const layout = row('r', [note('yesterday', 'day', -1), 1], [note('today', 'day', 0), 1])
 

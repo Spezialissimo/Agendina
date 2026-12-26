@@ -123,6 +123,14 @@ describe('a page in the layout editor', () => {
     expect(container.querySelector('.markdown-view')).toBeNull()
   })
 
+  it('shows the title of the notes browser, with its label', () => {
+    const { container } = show({ type: 'notesBrowser' }, 'Notes browser')
+
+    expect(container.querySelector('h2')?.textContent).toBe('Notes')
+    expect(screen.getByText('Notes browser')).toBeDefined()
+    expect(screen.queryByRole('heading')).toBeNull()
+  })
+
   it('shows the month for the calendar, with nothing in it to reach', () => {
     const { container } = show({ type: 'calendar', focus: '2026-12-22' }, 'Calendar')
 

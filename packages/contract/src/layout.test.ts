@@ -9,6 +9,11 @@ const note = (id: string, kind: 'day' | 'week', offset: number): LayoutNode => (
 })
 
 const calendar = (id: string): LayoutNode => ({ type: 'panel', id, panel: { type: 'calendar' } })
+const browser = (id: string): LayoutNode => ({
+  type: 'panel',
+  id,
+  panel: { type: 'notesBrowser' },
+})
 /** A week strip panel, as the previous release stored it. */
 const strip = (id: string) =>
   ({ type: 'panel', id, panel: { type: 'weekStrip' } }) as unknown as LayoutNode
@@ -61,6 +66,19 @@ describe('LayoutSchema', () => {
         ],
       },
     ],
+    ['only a notes browser', browser('b')],
+    [
+      'two notes browsers',
+      row('r', [browser('a'), 1], [browser('b'), 1], [note('d', 'day', 0), 1]),
+    ],
+    [
+      'a notes browser with a field it does not have',
+      row(
+        'r',
+        [{ type: 'panel', id: 'b', panel: { type: 'notesBrowser', noteKey: 'root' } } as never, 1],
+        [note('d', 'day', 0), 1],
+      ),
+    ],
     ['only a week strip', strip('s')],
     [
       'a week strip with a field it does not have',
@@ -99,6 +117,24 @@ describe('LayoutSchema', () => {
     const layout = row('r', [calendar('c'), 1], [note('d', 'day', 0), 1])
 
     expect(LayoutSchema.parse(layoutOf(layout))).toEqual(layoutOf(layout))
+  })
+
+  it('accepts a notes browser next to a page to write in, and keeps it as it is', () => {
+    const layout = layoutOf(row('r', [browser('b'), 1], [note('d', 'day', 0), 1]), {
+      right: { node: calendar('c'), size: 0.3, closeOnBlur: false },
+    })
+
+    expect(LayoutSchema.parse(layout)).toEqual(layout)
+  })
+
+  it('rejects a second notes browser in a drawer', () => {
+    const layout = layoutOf(row('r', [browser('a'), 1], [note('d', 'day', 0), 1]), {
+      left: { node: browser('b'), size: 0.3, closeOnBlur: false },
+    })
+
+    expect(LayoutSchema.safeParse(layout).error?.issues.map((issue) => issue.message)).toEqual([
+      'Invalid layout: duplicate-page',
+    ])
   })
 
   it('rejects a week strip panel in a layout with the switch', () => {

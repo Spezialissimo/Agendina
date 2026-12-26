@@ -1712,6 +1712,8 @@ button.week-grid-row[aria-current] {
 }
 
 .editor-toolbar {
+  /* Moved by useKeptInWindow. */
+  position: relative;
   display: flex;
   /* Above the page, and after its button in the Tab order. */
   order: -1;
@@ -1730,11 +1732,108 @@ button.week-grid-row[aria-current] {
 
 /* It gives up width first, so that Move, the list and Remove keep to one row while they fit; never
    so much that a short name ("Calendar") is cut. */
-.editor-toolbar select {
-  flex: 1 1 100px;
-  min-width: 100px;
-  max-width: 148px;
-  padding-inline: 8px 4px;
+.page-shows {
+  position: relative;
+  flex: 1 1 112px;
+  min-width: 112px;
+  max-width: max-content;
+}
+
+.page-shows-button {
+  gap: 12px;
+  width: 100%;
+  padding: 0 10px 0 12px;
+}
+
+.page-shows-button span {
+  flex: 1;
+  overflow: hidden;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.page-shows-button svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+}
+
+.page-shows-list {
+  position: absolute;
+  /* Over the page's other controls. */
+  z-index: 7;
+  top: 100%;
+  left: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  width: 290px;
+  max-width: calc(100vw - 16px);
+  margin: 0;
+  padding: 6px;
+  outline: none;
+  list-style: none;
+  cursor: default;
+}
+
+.page-shows-list [role='option'] {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 36px;
+  padding: 0 12px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.page-shows-list [role='option']:has(small) {
+  min-height: 52px;
+  line-height: 17px;
+}
+
+.page-shows-list [role='option'] > span {
+  flex: 1;
+}
+
+.page-shows-list small {
+  display: block;
+  color: var(--soft);
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.page-shows-list [data-active] {
+  background: var(--chip);
+}
+
+.page-shows-list [data-active] small {
+  color: var(--ink);
+}
+
+/* The keys are on this choice; the list itself has the focus. */
+.page-shows-list:focus-visible [data-active] {
+  outline: 2px solid var(--green);
+  outline-offset: -2px;
+}
+
+.page-shows-list [aria-disabled] {
+  color: var(--soft);
+  cursor: default;
+}
+
+.page-shows-list svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  color: var(--green);
+  stroke-width: 2;
+}
+
+/* The line between the pages and the notes. */
+.page-shows-list [role='presentation'] {
+  height: 1px;
+  margin: 6px 0;
+  background: var(--rule);
 }
 
 .editor-toolbar .editor-move {
@@ -1970,7 +2069,8 @@ button.week-grid-row[aria-current] {
 /* A finger: 44px targets, also for the separators' handles. */
 @media (pointer: coarse) {
   .layout-editor-bar :is(.button, input),
-  .editor-toolbar :is(.button, select),
+  .editor-toolbar .button,
+  .page-shows-list [role='option'],
   .editor-drawer-bar .button,
   .editor-arrange-choices button {
     min-height: 44px;

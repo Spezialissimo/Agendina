@@ -1,4 +1,11 @@
-import { addDays, weekNumber, type DayKey, type ResolvedNode, type WeekRule } from '@agendina/core'
+import {
+  addDays,
+  weekNumber,
+  type DayKey,
+  type PanelView,
+  type ResolvedNode,
+  type WeekRule,
+} from '@agendina/core'
 import type { NoteKind } from '@agendina/contract'
 
 const utc = (day: DayKey) => new Date(`${day}T00:00:00Z`)
@@ -45,13 +52,24 @@ export function pageSubtitle(
       )
 }
 
+/** What a panel is called on the bars and strips that stand for it. */
+export function viewTitle(view: PanelView, locale: string, rule: WeekRule): string {
+  switch (view.type) {
+    case 'note':
+      return pageTitle(view.kind, view.key, locale, rule)
+    case 'calendar':
+      return 'Calendar'
+    case 'notesBrowser':
+      return 'Notes'
+  }
+}
+
 /** What names the pages inside a closed drawer: e.g. "Calendar, Week 52". */
 export function nodeTitle(node: ResolvedNode, locale: string, rule: WeekRule): string {
   if (node.type !== 'panel') {
     return node.children.map((c) => nodeTitle(c.node, locale, rule)).join(', ')
   }
-  const { view } = node
-  return view.type === 'calendar' ? 'Calendar' : pageTitle(view.kind, view.key, locale, rule)
+  return viewTitle(node.view, locale, rule)
 }
 
 /** What names a page for assistive technology and conflict lists: the full date for a day. */

@@ -22,6 +22,7 @@ export function LayoutView({ layout, onResize, open, onOpen }: Props) {
   if (layout.type === 'panel') {
     const { view } = layout
     if (view.type === 'calendar') return <CalendarPage view={view} />
+    if (view.type === 'notesBrowser') return <NotesBrowser />
     return <NotePage view={view} />
   }
   const renderChild = (child: ResolvedNode) => (
@@ -34,6 +35,19 @@ export function LayoutView({ layout, onResize, open, onOpen }: Props) {
   }
   return (
     <SplitView split={layout} onResize={onResize} resizable={resizable} renderChild={renderChild} />
+  )
+}
+
+/** The notes browser: its page, still without notes. */
+function NotesBrowser() {
+  return (
+    <section className="page" aria-label="Notes">
+      <header className="page-header">
+        <div className="page-title">
+          <h2>Notes</h2>
+        </div>
+      </header>
+    </section>
   )
 }
 

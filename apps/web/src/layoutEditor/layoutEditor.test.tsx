@@ -81,8 +81,26 @@ describe('layout editor', () => {
     await select(user, name)
     return panel(name)
   }
-  const shows = async (user: User, name: string) =>
-    (await on(user, name)).getByRole('combobox', { name: 'Page shows' })
+  /** The button that says what a page shows, and opens the list of what it can show. */
+  const showsButton = (name: string) => panel(name).getByRole('button', { name: /^Page shows/ })
+  const shows = async (user: User, name: string) => {
+    await select(user, name)
+    return showsButton(name)
+  }
+  const choiceList = () => screen.queryByRole('listbox', { name: 'Page shows' })
+  /** Opens the list of what a page can show: its choices, by name. */
+  const openChoices = async (user: User, name: string) => {
+    await user.click(await shows(user, name))
+    const list = within(screen.getByRole('listbox', { name: 'Page shows' }))
+    return {
+      choice: (label: string) => list.getByRole('option', { name: new RegExp(`^${label}`) }),
+      queryChoice: (label: string) => list.queryByRole('option', { name: new RegExp(`^${label}`) }),
+      all: () => list.getAllByRole('option'),
+    }
+  }
+  /** Has a page show something else, chosen from its list. */
+  const choose = async (user: User, name: string, label: string) =>
+    user.click((await openChoices(user, name)).choice(label))
   const addOn = async (user: User, name: string, button: string) =>
     user.click((await on(user, name)).getByRole('button', { name: button }))
   const remove = async (user: User, name: string) =>
@@ -284,13 +302,11 @@ describe('layout editor', () => {
     it('shows another page in a panel', async () => {
       const { user } = await editLayout()
 
-      await user.selectOptions(await shows(user, 'Selected week'), 'Day before')
+      await choose(user, 'Selected week', 'Day before')
 
       expect(panelNames()).toEqual(['Day before panel', 'Selected day panel'])
       // Still selected, so its controls are still there.
-      expect(panel('Day before').getByRole('combobox', { name: 'Page shows' })).toHaveDisplayValue(
-        'Day before',
-      )
+      expect(showsButton('Day before')).toHaveTextContent(/^Day before$/)
       await save(user)
       expect(await screen.findByRole('region', { name: SUNDAY_BEFORE })).toBeInTheDocument()
       expect(page('Week 44')).not.toBeInTheDocument()
@@ -307,12 +323,10 @@ describe('layout editor', () => {
     it('shows a calendar in a panel', async () => {
       const { user } = await editLayout()
 
-      await user.selectOptions(await shows(user, 'Selected week'), 'Calendar')
+      await choose(user, 'Selected week', 'Calendar')
 
       expect(panelNames()).toEqual(['Calendar panel', 'Selected day panel'])
-      expect(panel('Calendar').getByRole('combobox', { name: 'Page shows' })).toHaveDisplayValue(
-        'Calendar',
-      )
+      expect(showsButton('Calendar')).toHaveTextContent(/^Calendar$/)
       await save(user)
       expect(await screen.findByRole('region', { name: 'Calendar' })).toBeInTheDocument()
       expect(page('Week 44')).not.toBeInTheDocument()
@@ -572,13 +586,13 @@ describe('layout editor', () => {
     it('shows controls only for the selected page', async () => {
       const { user } = await editLayout()
       nothingSelected()
-      expect(screen.queryByRole('combobox')).not.toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: /^Page shows/ })).not.toBeInTheDocument()
 
       for (const name of ['Selected day', 'Selected week']) {
         await select(user, name)
 
         expect(screen.getAllByRole('button', { name: 'Remove' })).toHaveLength(1)
-        expect(screen.getAllByRole('combobox', { name: 'Page shows' })).toHaveLength(1)
+        expect(screen.getAllByRole('button', { name: /^Page shows/ })).toHaveLength(1)
         expect(screen.getAllByRole('button', { name: /^Add a page / })).toHaveLength(4)
         for (const side of sides) {
           expect(panel(name).getByRole('button', { name: side })).toBeInTheDocument()
@@ -841,10 +855,7 @@ describe('layout editor', () => {
       drop(52, 51)
 
       await select(user, 'Selected week')
-      fireEvent.pointerDown(
-        panel('Selected week').getByRole('combobox', { name: 'Page shows' }),
-        at(200, 300),
-      )
+      fireEvent.pointerDown(showsButton('Selected week'), at(200, 300))
       fireEvent.pointerMove(window, at(950, 300))
 
       expect(isEmptyPlace('Selected week')).toBe(false)
@@ -950,9 +961,9 @@ describe('layout editor', () => {
 
     /** The selected day goes into the drawer, and the main area keeps no selected page. */
     const moveSelectedDayIntoDrawer = async (user: User) => {
-      await user.selectOptions(await shows(user, 'Selected day'), 'Day before')
-      await user.selectOptions(await shows(user, 'Day after'), 'Selected day')
-      await user.selectOptions(await shows(user, 'Selected week'), 'Week after')
+      await choose(user, 'Selected day', 'Day before')
+      await choose(user, 'Day after', 'Selected day')
+      await choose(user, 'Selected week', 'Week after')
     }
 
     it('cannot remove a drawer holding the only selected page', async () => {
@@ -1642,7 +1653,7 @@ describe('layout editor', () => {
 
     it('cannot remove the selected page when the others are neighbours', async () => {
       const { user } = await editLayout()
-      await user.selectOptions(await shows(user, 'Selected week'), 'Day before')
+      await choose(user, 'Selected week', 'Day before')
 
       expect(await removeButton(user, 'Selected day')).toBeDisabled()
       expect(await removeButton(user, 'Day before')).toBeEnabled()
@@ -1650,14 +1661,14 @@ describe('layout editor', () => {
 
     it('cannot show a second calendar, nor only a calendar', async () => {
       const { user } = await editLayout()
-      const weekShows = await shows(user, 'Selected week')
-      expect(within(weekShows).getByRole('option', { name: 'Calendar' })).toBeEnabled()
+      const week = await openChoices(user, 'Selected week')
+      expect(week.choice('Calendar')).not.toHaveAttribute('aria-disabled')
 
-      await user.selectOptions(weekShows, 'Calendar')
+      await user.click(week.choice('Calendar'))
 
-      const dayShows = await shows(user, 'Selected day')
+      const day = await openChoices(user, 'Selected day')
       // One calendar is on the screen already, and the day is the only page to write in.
-      expect(within(dayShows).getByRole('option', { name: 'Calendar' })).toBeDisabled()
+      expect(day.choice('Calendar')).toHaveAttribute('aria-disabled', 'true')
       expect(panel('Selected day').getByRole('button', { name: 'Remove' })).toBeDisabled()
     })
 
@@ -1666,8 +1677,8 @@ describe('layout editor', () => {
       const toggle = () => screen.getByRole('switch', { name: 'Week strip' })
       expect(toggle()).toBeChecked()
       expect(panelNames()).toEqual(['Selected week panel', 'Selected day panel'])
-      const list = await shows(user, 'Selected week')
-      expect(within(list).queryByRole('option', { name: 'Week strip' })).not.toBeInTheDocument()
+      const { queryChoice } = await openChoices(user, 'Selected week')
+      expect(queryChoice('Week strip')).not.toBeInTheDocument()
 
       await user.click(toggle())
       expect(toggle()).not.toBeChecked()
@@ -1696,21 +1707,21 @@ describe('layout editor', () => {
 
     it('cannot show the same page twice', async () => {
       const { user } = await editLayout()
-      const list = await shows(user, 'Selected week')
+      const { choice } = await openChoices(user, 'Selected week')
 
-      expect(within(list).getByRole('option', { name: 'Selected day' })).toBeDisabled()
-      expect(within(list).getByRole('option', { name: 'Day before' })).toBeEnabled()
-      expect(within(list).getByRole('option', { name: 'Selected week' })).toBeEnabled()
+      expect(choice('Selected day')).toHaveAttribute('aria-disabled', 'true')
+      expect(choice('Day before')).not.toHaveAttribute('aria-disabled')
+      expect(choice('Selected week')).not.toHaveAttribute('aria-disabled')
     })
 
     it('cannot turn the only page to write in into a read-only one', async () => {
       const { user } = await editLayout()
       await remove(user, 'Selected week')
-      const list = await shows(user, 'Selected day')
+      const { choice } = await openChoices(user, 'Selected day')
 
-      expect(within(list).getByRole('option', { name: 'Day after' })).toBeDisabled()
-      expect(within(list).getByRole('option', { name: 'Week before' })).toBeDisabled()
-      expect(within(list).getByRole('option', { name: 'Selected week' })).toBeEnabled()
+      expect(choice('Day after')).toHaveAttribute('aria-disabled', 'true')
+      expect(choice('Week before')).toHaveAttribute('aria-disabled', 'true')
+      expect(choice('Selected week')).not.toHaveAttribute('aria-disabled')
     })
 
     it('keeps adding pages past six', async () => {
@@ -1746,7 +1757,242 @@ describe('layout editor', () => {
 
       const { user } = await editLayout()
 
-      expect(await shows(user, '5 days after')).toHaveDisplayValue('5 days after')
+      expect(await shows(user, '5 days after')).toHaveTextContent(/^5 days after$/)
+      const { choice } = await openChoices(user, '5 days after')
+      expect(choice('5 days after')).toHaveAttribute('aria-selected', 'true')
+    })
+  })
+
+  describe('the list of what a page shows', () => {
+    const active = () =>
+      document.getElementById(choiceList()?.getAttribute('aria-activedescendant') ?? '')
+    const arrangement = () => screen.queryByRole('group', { name: /^Arrange with / })
+
+    it('says what the page shows, and offers the pages, the calendar and the notes browser', async () => {
+      const { user } = await editLayout()
+      const button = await shows(user, 'Selected day')
+      expect(button).toHaveAccessibleName('Page shows: Selected day')
+      expect(button).toHaveAttribute('aria-haspopup', 'listbox')
+      expect(button).toHaveAttribute('aria-expanded', 'false')
+      expect(choiceList()).not.toBeInTheDocument()
+
+      const { all, choice } = await openChoices(user, 'Selected day')
+
+      expect(button).toHaveAttribute('aria-expanded', 'true')
+      expect(choiceList()).toHaveFocus()
+      expect(all().map((option) => option.textContent)).toEqual([
+        'Selected day',
+        'Day before',
+        'Day after',
+        '2 days before',
+        '2 days after',
+        '3 days before',
+        '3 days after',
+        'Selected week',
+        'Week before',
+        'Week after',
+        '2 weeks before',
+        '2 weeks after',
+        'Calendar',
+        'Notes browserAny note, with its path to move around',
+      ])
+      // The one on show is ticked, and is where the keys start.
+      expect(all().filter((o) => o.getAttribute('aria-selected') === 'true')).toEqual([
+        choice('Selected day'),
+      ])
+      expect(active()).toBe(choice('Selected day'))
+    })
+
+    it('shows the notes browser in a panel', async () => {
+      const { user } = await editLayout()
+
+      await choose(user, 'Selected week', 'Notes browser')
+
+      expect(choiceList()).not.toBeInTheDocument()
+      expect(panelNames()).toEqual(['Notes browser panel', 'Selected day panel'])
+      expect(showsButton('Notes browser')).toHaveTextContent(/^Notes browser$/)
+      expect(showsButton('Notes browser')).toHaveFocus()
+      // As the planner names it.
+      expect(
+        within(frame('Notes browser').parentElement as HTMLElement).getByText('Notes'),
+      ).toBeInTheDocument()
+
+      await save(user)
+      expect(
+        within(await screen.findByRole('region', { name: 'Notes' })).getByRole('heading', {
+          name: 'Notes',
+        }),
+      ).toBeInTheDocument()
+      expect(page('Week 44')).not.toBeInTheDocument()
+      await waitFor(async () => {
+        expect(await savedLayout()).toMatchObject({
+          children: [
+            { size: 0.45, node: { id: 'week', panel: { type: 'notesBrowser' } } },
+            { size: 0.55, node: { id: 'day', panel: { kind: 'day', offset: 0 } } },
+          ],
+        })
+      })
+    })
+
+    it('cannot show a second notes browser, nor only a notes browser', async () => {
+      const { user } = await editLayout()
+      await choose(user, 'Selected week', 'Notes browser')
+      await addOn(user, 'Selected day', 'Add a page on the right')
+
+      const { choice } = await openChoices(user, 'Selected week')
+      expect(choice('Notes browser')).toHaveAttribute('aria-disabled', 'true')
+      await user.click(choice('Notes browser'))
+      // Nothing happens, as with any choice that is not available.
+      expect(choiceList()).toBeInTheDocument()
+      expect(panelNames()).toEqual([
+        'Notes browser panel',
+        'Selected day panel',
+        'Selected week panel',
+      ])
+
+      await remove(user, 'Notes browser')
+      await remove(user, 'Selected week')
+      const only = await openChoices(user, 'Selected day')
+      expect(only.choice('Notes browser')).toHaveAttribute('aria-disabled', 'true')
+    })
+
+    it('names the notes browser "Notes" on its bar', async () => {
+      const { user } = await editLayout()
+      await choose(user, 'Selected day', 'Notes browser')
+      await arrange(user, 'Selected week', 'One at a time, stacked')
+
+      expect(frame('Notes browser')).toHaveTextContent('NotesNotes browser')
+      await save(user)
+
+      expect(screen.getByRole('button', { name: 'Notes', expanded: false })).toBeInTheDocument()
+    })
+
+    it.each(['{Enter}', ' ', '{ArrowDown}', '{ArrowUp}'])('opens with %j', async (key) => {
+      const { user } = await editLayout()
+      const button = await shows(user, 'Selected day')
+      act(() => {
+        button.focus()
+      })
+
+      await user.keyboard(key)
+
+      expect(choiceList()).toHaveFocus()
+      expect(active()).toHaveTextContent('Selected day')
+      expect(panelNames()).toEqual(['Selected week panel', 'Selected day panel'])
+    })
+
+    it('moves with the arrows, Home and End, over what is not available', async () => {
+      const { user } = await editLayout()
+      await openChoices(user, 'Selected week')
+      expect(active()).toHaveTextContent('Selected week')
+
+      await user.keyboard('{ArrowUp}')
+      expect(active()).toHaveTextContent('3 days after')
+      await user.keyboard('{ArrowDown}{ArrowDown}')
+      expect(active()).toHaveTextContent('Week before')
+      await user.keyboard('{End}')
+      expect(active()).toHaveTextContent('Notes browser')
+      await user.keyboard('{ArrowDown}')
+      expect(active()).toHaveTextContent('Notes browser')
+      // The first one, the selected day, is on the screen already.
+      await user.keyboard('{Home}')
+      expect(active()).toHaveTextContent('Day before')
+      await user.keyboard('{ArrowUp}')
+      expect(active()).toHaveTextContent('Day before')
+      // Moving in the list changes nothing yet.
+      expect(panelNames()).toEqual(['Selected week panel', 'Selected day panel'])
+    })
+
+    it('moves to what begins with the letters typed', async () => {
+      const { user } = await editLayout()
+      await openChoices(user, 'Selected week')
+
+      await user.keyboard('n')
+      expect(active()).toHaveTextContent('Notes browser')
+      await user.keyboard('{Escape}')
+
+      // The same letter again goes on to the next one, and around.
+      await openChoices(user, 'Selected week')
+      await user.keyboard('d')
+      expect(active()).toHaveTextContent('Day before')
+      await user.keyboard('d')
+      expect(active()).toHaveTextContent('Day after')
+      await user.keyboard('d')
+      expect(active()).toHaveTextContent('Day before')
+      await user.keyboard('{Escape}')
+
+      // Several in a row are one word.
+      await openChoices(user, 'Selected week')
+      await user.keyboard('CAL')
+      expect(active()).toHaveTextContent('Calendar')
+      await user.keyboard('{Escape}')
+
+      // Not the selected day, which is not available, nor a shortcut.
+      await openChoices(user, 'Selected week')
+      await user.keyboard('s{Meta>}c{/Meta}')
+      expect(active()).toHaveTextContent('Selected week')
+    })
+
+    it.each(['{Enter}', ' '])('chooses with %j, and gives the focus back', async (key) => {
+      const { user } = await editLayout()
+      await openChoices(user, 'Selected week')
+
+      await user.keyboard(`c${key}`)
+
+      expect(choiceList()).not.toBeInTheDocument()
+      expect(panelNames()).toEqual(['Calendar panel', 'Selected day panel'])
+      expect(showsButton('Calendar')).toHaveFocus()
+    })
+
+    it('closes with Escape, which does nothing else', async () => {
+      const { user } = await editLayout()
+      await openChoices(user, 'Selected week')
+      await user.keyboard('{ArrowDown}')
+
+      await user.keyboard('{Escape}')
+
+      expect(choiceList()).not.toBeInTheDocument()
+      expect(showsButton('Selected week')).toHaveFocus()
+      expect(panelNames()).toEqual(['Selected week panel', 'Selected day panel'])
+      expect(arrangement()).toBeInTheDocument()
+
+      await user.keyboard('{Escape}')
+      expect(arrangement()).not.toBeInTheDocument()
+    })
+
+    it('closes with a press on its button or elsewhere, and when the focus goes on', async () => {
+      const { user } = await editLayout()
+      await openChoices(user, 'Selected week')
+      await user.click(showsButton('Selected week'))
+      expect(choiceList()).not.toBeInTheDocument()
+      expect(showsButton('Selected week')).toHaveFocus()
+
+      await openChoices(user, 'Selected week')
+      // A tap where nothing takes the focus.
+      fireEvent.pointerDown(document.body)
+      expect(choiceList()).not.toBeInTheDocument()
+
+      await openChoices(user, 'Selected week')
+      await user.tab()
+      expect(choiceList()).not.toBeInTheDocument()
+      expect(panel('Selected week').getByRole('button', { name: 'Remove' })).toHaveFocus()
+    })
+
+    it('moves no page: neither with the arrows, nor by a drag that starts in the list', async () => {
+      const { user } = await editLayout()
+      await user.click((await on(user, 'Selected week')).getByRole('button', { name: /^Move/ }))
+      await user.click(showsButton('Selected week'))
+      expect(choiceList()).toHaveFocus()
+
+      await user.keyboard('{ArrowRight}{ArrowDown}{ArrowLeft}{ArrowUp}')
+      expect(panelNames()).toEqual(['Selected week panel', 'Selected day panel'])
+      expect(separators()[0]).toHaveAttribute('aria-orientation', 'vertical')
+
+      const option = within(choiceList() as HTMLElement).getByRole('option', { name: 'Calendar' })
+      fireEvent.pointerDown(option, at(50, 50))
+      fireEvent.pointerMove(window, at(700, 580))
+      expect(within(editor() as HTMLElement).queryByText(/^Moving /)).not.toBeInTheDocument()
+      expect(choiceList()).toBeInTheDocument()
     })
   })
 })
