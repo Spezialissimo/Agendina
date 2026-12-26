@@ -2991,10 +2991,15 @@ a.button {
   color: var(--soft);
 }
 
-/* Cells wrap, breaking words if need be, down to about 5em; a table still too wide then scrolls in its
-   own area, which takes the focus (livePreview.ts). */
+/* Cells wrap between words; a table still too wide then scrolls in its own area, which takes the
+   focus (livePreview.ts). */
 .conflict .editor .cm-content {
   min-width: 0;
+}
+
+/* Room for the padding of a mark at the end of a line, where a long address breaks inside it. */
+.conflict .editor .cm-line {
+  padding-inline-end: 3px;
 }
 
 .conflict .editor .cm-table-widget {
@@ -3007,14 +3012,9 @@ a.button {
 
 .conflict .editor .cm-table-widget :is(th, td) {
   padding-inline: clamp(3px, 2cqi, 12px);
-  overflow-wrap: anywhere;
-}
-
-/* What holds a column open: a cell's own minimum width is not heeded in a table. */
-.conflict .editor .cm-table-widget :is(th, td):not(.cm-cell-short)::after {
-  content: '';
-  display: block;
-  width: 5em;
+  /* Both, as CodeMirror's line wrapping sets them to break inside words. */
+  overflow-wrap: break-word;
+  word-break: normal;
 }
 
 .conflict .editor .cm-table-widget .cm-cell-short {
@@ -3078,6 +3078,12 @@ a.button {
   text-decoration: underline;
   text-underline-offset: 3px;
   cursor: pointer;
+}
+
+@media (pointer: coarse) {
+  .conflict-next {
+    min-height: 44px;
+  }
 }
 
 /* The page ends at the bar, and scrolling to a choice leaves it above the bar. The id outweighs

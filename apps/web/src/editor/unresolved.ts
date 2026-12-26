@@ -29,6 +29,9 @@ export interface Unresolved {
  * The pages whose conflict still needs a decision, kept while their editors are not on screen. In
  * memory only: nothing is stored on the device, and it goes with the signed-in planner that holds
  * it, so that another account never sees it.
+ *
+ * A page is on screen at most once (the contract refuses a layout with a page twice). Two showings
+ * of one conflicted page would take it over from each other without end.
  */
 export class UnresolvedPages {
   private readonly pages = new Map<string, Unresolved>()

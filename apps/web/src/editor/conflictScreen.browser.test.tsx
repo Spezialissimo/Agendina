@@ -1,6 +1,6 @@
 import { merge3 } from '@agendina/core'
 import { describe, expect, it, vi } from 'vitest'
-import { page, userEvent } from 'vitest/browser'
+import { cdp, page, userEvent } from 'vitest/browser'
 import { render } from 'vitest-browser-react'
 import '../styles.css'
 import { ConflictResolver } from './ConflictResolver.tsx'
@@ -219,7 +219,22 @@ describe('the conflict screen, drawn', () => {
       '|---|---|---|---|---|---|---|',
       `| ${first} | a long remark here | another long remark | unbreakableunbreakable | stretching | swimming | resting |`,
     )
-  const cellsOf = () => all('th:not(.cm-cell-short), td:not(.cm-cell-short)')
+  /** The words of the tables' cells that stand on more than one line. */
+  const brokenWords = () =>
+    all('th, td').flatMap((cell) => {
+      const walker = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT)
+      const broken: string[] = []
+      for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
+        for (const match of (node.textContent ?? '').matchAll(/\S+/g)) {
+          const range = document.createRange()
+          range.setStart(node, match.index)
+          range.setEnd(node, match.index + match[0].length)
+          const tops = new Set([...range.getClientRects()].map((box) => Math.round(box.top)))
+          if (tops.size > 1) broken.push(match[0])
+        }
+      }
+      return broken
+    })
 
   it.each([393, 700])(
     'scrolls a table of seven columns sideways in its own area, at %ipx',
@@ -227,12 +242,7 @@ describe('the conflict screen, drawn', () => {
       await screen(columns('Squat'), columns('Front squat'), columns('Back squat'), { width })
       await expect.poll(() => all('.cm-table-widget[tabindex="0"]').length).toBeGreaterThan(2)
 
-      // No narrower than about 5em, padding aside: below that, words break.
-      for (const cell of cellsOf()) {
-        const style = getComputedStyle(cell)
-        const inside = cell.clientWidth - parseFloat(style.paddingLeft) * 2
-        expect(inside).toBeGreaterThanOrEqual(5 * parseFloat(style.fontSize) - 1)
-      }
+      expect(brokenWords()).toEqual([])
       for (const element of all('.cm-scroller, .page')) {
         expect(element.scrollWidth).toBeLessThanOrEqual(element.clientWidth)
       }
@@ -249,6 +259,49 @@ describe('the conflict screen, drawn', () => {
       await expect.poll(() => area.scrollLeft).toBeGreaterThan(0)
     },
   )
+
+  it.each([393, 700])(
+    'keeps a very long word or address from making the page scroll sideways, at %ipx',
+    async (width) => {
+      const long = `https://example.com/${'averylongpieceofanaddress'.repeat(6)}`
+      const page1 = (first: string) =>
+        lines(
+          '| Exercise | Where |',
+          '|---|---|',
+          `| ${first} | ${long} |`,
+          '',
+          `${first} at ${long} and [the plan](${long}/${first})`,
+        )
+      await screen(page1('Squat'), page1('Front'), page1('Back'), { width })
+      await expect.poll(() => all('.cm-link-address').length).toBeGreaterThan(0)
+      await expect.poll(() => all('.cm-table-widget[tabindex="0"]').length).toBeGreaterThan(0)
+
+      expect(brokenWords()).toEqual([])
+      for (const element of all('.cm-scroller, .page')) {
+        expect(element.scrollWidth).toBeLessThanOrEqual(element.clientWidth)
+      }
+    },
+  )
+
+  it('gives the count, as a button, a finger’s height', async () => {
+    const session = cdp() as unknown as {
+      send: (method: string, params: object) => Promise<unknown>
+    }
+    const touch = async (enabled: boolean) => {
+      await session.send('Emulation.setTouchEmulationEnabled', { enabled })
+      expect(window.matchMedia('(pointer: coarse)').matches).toBe(enabled)
+    }
+    await touch(true)
+    try {
+      for (const device of ['phone', 'desktop']) {
+        await screen('a', 'b', 'c', { width: 390, device })
+        const count = () => all('.conflict-next').at(-1) as HTMLElement
+        await expect.poll(() => count().getBoundingClientRect().height).toBeGreaterThanOrEqual(44)
+      }
+    } finally {
+      await touch(false)
+    }
+  })
 
   it('gives a table that fits no tab stop, and takes it back when it comes to fit', async () => {
     const rows = (squat: string) =>

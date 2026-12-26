@@ -27,7 +27,8 @@ interface Props {
   /** The layout whose card gets the focus, coming back from the layout editor. */
   focusLayout?: string | undefined
   onLayoutFocused?: () => void
-  onSignOut: () => void
+  /** Signs out; `leave` asks about what would be lost here, when it is this page's turn. */
+  onSignOut: (leave: TemplatesHandle['leave']) => void
   /** The planner's error messages, hidden with it. */
   notices: ReactNode
 }
@@ -92,8 +93,10 @@ export function SettingsPage(props: Props) {
       className={className}
       onClick={() => {
         // Asked before signing out, not after.
-        if (templatesRef.current === null) onSignOut()
-        else templatesRef.current.leave(onSignOut)
+        onSignOut((action) => {
+          if (templatesRef.current === null) action()
+          else templatesRef.current.leave(action)
+        })
       }}
     >
       Sign out

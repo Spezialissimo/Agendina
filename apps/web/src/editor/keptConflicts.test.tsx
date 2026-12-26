@@ -374,6 +374,66 @@ describe('leaving a page with an unresolved conflict', () => {
       await expectBothVersions()
     })
 
+    describe('with a template not saved as well', () => {
+      const DRAFT = 'Template as typed'
+      const TEMPLATES = '/day/2026-10-26/settings/templates/day'
+      const templateEditor = () => screen.findByRole('textbox', { name: 'Day template' })
+      const dialog = (name: string) => screen.getByRole('alertdialog', { name })
+      const answer = (view: View, question: string, button: string) =>
+        view.user.click(within(dialog(question)).getByRole('button', { name: button }))
+      const CONFLICT = 'Sign out without deciding?'
+      const TEMPLATE = 'Leave without saving?'
+
+      /** A conflict left behind, then a template typed in, then Sign out. */
+      const both = async () => {
+        const view = await conflict()
+        await view.router.navigate(TEMPLATES)
+        replaceText(await templateEditor(), DRAFT)
+        await view.user.click(screen.getByRole('button', { name: 'Sign out' }))
+        return view
+      }
+
+      const expectBothKept = async (view: View) => {
+        expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+        expect((await api.authState()).user).not.toBeNull()
+        expect(editorText(await templateEditor())).toBe(DRAFT)
+        await view.router.navigate('/day/2026-10-26')
+        // Settings asks about the template on the way out.
+        await screen.findByRole('alertdialog', { name: TEMPLATE })
+        await answer(view, TEMPLATE, 'Leave without saving')
+        await expectBothVersions()
+      }
+
+      it('asks about the conflict first, and leaves the template alone on Stay', async () => {
+        const view = await both()
+
+        expect(screen.getAllByRole('alertdialog')).toHaveLength(1)
+        await answer(view, CONFLICT, 'Stay')
+
+        await expectBothKept(view)
+      })
+
+      it('then asks about the template, and keeps both when editing goes on', async () => {
+        const view = await both()
+        await answer(view, CONFLICT, 'Sign out')
+
+        expect(screen.getAllByRole('alertdialog')).toHaveLength(1)
+        await answer(view, TEMPLATE, 'Keep editing')
+
+        await expectBothKept(view)
+      })
+
+      it('signs out when both are answered so', async () => {
+        const view = await both()
+        await answer(view, CONFLICT, 'Sign out')
+
+        await answer(view, TEMPLATE, 'Leave without saving')
+
+        expect(await screen.findByRole('button', { name: 'Sign in' })).toBeInTheDocument()
+        expect((await api.authState()).user).toBeNull()
+      })
+    })
+
     it('never shows the conflict to the next account in the same tab', async () => {
       await server.fetch('/api/admin/settings', {
         method: 'PUT',

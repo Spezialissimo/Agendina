@@ -57,6 +57,9 @@ import {
 import { slide } from './slide.ts'
 import { nextTextSize, readTextSize, writeTextSize, type PageKind } from './textSize.ts'
 
+/** Does `action`, which leaves, after asking if something on screen would be lost. */
+type Leave = (action: () => void) => void
+
 /** The page being typed in (or last typed in), else the day page. Read when a command runs. */
 function targetPageKind(): PageKind {
   const kind = focusedEditor()?.dom.closest('[data-page-kind]')?.getAttribute('data-page-kind')
@@ -175,8 +178,8 @@ function Planner({
   const [signOutFailed, setSignOutFailed] = useState(false)
   // Conflicts left undecided, kept while the planner is: signing out ends them.
   const [unresolved] = useState(() => new UnresolvedPages())
-  /** Asked before signing out would drop this many of them. */
-  const [dropping, setDropping] = useState(0)
+  /** Asked before signing out would drop this many of them; `leave` asks what else is at stake. */
+  const [dropping, setDropping] = useState<{ count: number; leave: Leave }>()
   const currentDay = useCurrentDay(focus)
   const keymap = useMemo(() => resolveKeymap(COMMANDS, settings?.keymap ?? {}), [settings?.keymap])
 
@@ -485,7 +488,6 @@ function Planner({
   }, [unresolved])
 
   const signOutNow = useCallback(async () => {
-    setDropping(0)
     setSignOutFailed(false)
     try {
       // First, while still signed in: a setting changed a moment ago is not saved yet.
@@ -496,10 +498,18 @@ function Planner({
       setSignOutFailed(true)
     }
   }, [api, queryClient, flush])
-  const signOut = useCallback(() => {
-    if (unresolved.size > 0) setDropping(unresolved.size)
-    else void signOutNow()
-  }, [unresolved, signOutNow])
+  // The conflicts are asked about first, so that staying leaves the rest as it was.
+  const signOut = useCallback(
+    (
+      leave: Leave = (action) => {
+        action()
+      },
+    ) => {
+      if (unresolved.size > 0) setDropping({ count: unresolved.size, leave })
+      else leave(() => void signOutNow())
+    },
+    [unresolved, signOutNow],
+  )
 
   const plannerContext = useMemo<ContextType<typeof PlannerContext>>(
     () => (weekRule === undefined ? undefined : { weekRule }),
@@ -631,7 +641,7 @@ function Planner({
     return layouts.active.desktop
   }
 
-  const busy = paletteOpen || settingsShown || editingLayout || dropping > 0
+  const busy = paletteOpen || settingsShown || editingLayout || dropping !== undefined
   useShortcuts(keymap, run, !busy)
 
   const notices = (
@@ -743,15 +753,18 @@ function Planner({
             />
           )}
         </div>
-        {dropping > 0 && (
+        {dropping !== undefined && (
           <ConfirmDialog
             title="Sign out without deciding?"
-            text={`${dropping === 1 ? '1 page' : `${String(dropping)} pages`} changed on two devices and still ${dropping === 1 ? 'needs' : 'need'} your choice. If you sign out, your version of ${dropping === 1 ? 'it' : 'them'} will be lost.`}
+            text={`${dropping.count === 1 ? '1 page' : `${String(dropping.count)} pages`} changed on two devices and still ${dropping.count === 1 ? 'needs' : 'need'} your choice. If you sign out, your version of ${dropping.count === 1 ? 'it' : 'them'} will be lost.`}
             confirm="Sign out"
             cancel="Stay"
-            onConfirm={() => void signOutNow()}
+            onConfirm={() => {
+              setDropping(undefined)
+              dropping.leave(() => void signOutNow())
+            }}
             onCancel={() => {
-              setDropping(0)
+              setDropping(undefined)
             }}
           />
         )}
