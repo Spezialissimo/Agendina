@@ -73,6 +73,8 @@ describe('editing a template', () => {
 
   /** The texts sent to be saved as a template. */
   let sent: string[]
+  /** Run once, at the first request the app makes after a save was answered. */
+  let afterSave: (() => void) | undefined
 
   /** Holds saves back until the returned function is called. */
   function holdSaves() {
@@ -82,10 +84,20 @@ describe('editing a template', () => {
       release = resolve
     })
     sent = []
+    afterSave = undefined
+    let answered = false
     server.fetch = async (input, init) => {
       if (init?.method === 'PUT') {
         sent.push((JSON.parse(init.body as string) as { content: string }).content)
         await held
+        const response = await fetch(input, init)
+        answered = true
+        return response
+      }
+      if (answered) {
+        const run = afterSave
+        afterSave = undefined
+        run?.()
       }
       return fetch(input, init)
     }
@@ -817,6 +829,29 @@ describe('editing a template', () => {
       })
 
       expect(editorText(template)).toBe(BASE.replace('gamma', 'gamma theirs'))
+    })
+
+    it('keeps the other device’s text when a key comes as the save is answered', async () => {
+      const { user, template, release } = await sending(BASE.replace('gamma', 'gamma theirs'))
+      typeAfter(template, 'alpha mine', ' more')
+      let typed = false
+      // Straight into the editor, outside `act`: before React has had its turn.
+      afterSave = () => {
+        const at = editorText(template).indexOf(' more') + ' more'.length
+        view(template).dispatch({ changes: { from: at, insert: '!' }, userEvent: 'input.type' })
+        typed = true
+      }
+      await release()
+      await waitFor(() => {
+        expect(typed).toBe(true)
+      })
+
+      await user.click(saveButton())
+
+      await saved()
+      expect(await api.template('week')).toMatchObject({
+        content: lines('alpha mine more!', '', 'beta', '', 'gamma theirs'),
+      })
     })
 
     it('keeps the cursor and undo when the other device wrote above and below', async () => {

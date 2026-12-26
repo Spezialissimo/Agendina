@@ -4,6 +4,7 @@ import { completionStatus } from '@codemirror/autocomplete'
 import { EditorView } from '@codemirror/view'
 import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
+import { flushSync } from 'react-dom'
 import { useApi, useLocale, useScreen } from '../app/AppProviders.tsx'
 import { ChevronDownIcon } from '../app/icons.tsx'
 import { ConflictResolver } from '../editor/ConflictResolver.tsx'
@@ -122,7 +123,11 @@ export function TemplateEditor(props: Props) {
       const next = result.template
       stored = true
       queryClient.setQueryData(templateQueryKey(kind), next)
-      onSaved(next, content)
+      // At once: this may move the draft to the new base, and the editor has to have the text that
+      // goes with it before the next key, which would otherwise delete another device's lines.
+      flushSync(() => {
+        onSaved(next, content)
+      })
       onPhase(() => ({ type: 'saving' }))
       // Live updates skip a revision this tab already has: the pages nobody wrote are reloaded here.
       await queryClient.invalidateQueries({ queryKey: templateForQueryKey(kind) })
