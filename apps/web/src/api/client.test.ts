@@ -55,6 +55,103 @@ describe('Api against the real server', () => {
       new ApiError(400, 'invalid_base_revision'),
     )
   })
+
+  describe('notes in the tree', () => {
+    const APPS = '3f2a0000-0000-4000-8000-000000000001'
+    const PLAN = '3f2a0000-0000-4000-8000-000000000002'
+
+    beforeEach(async () => {
+      await api.createNote({ key: APPS, title: 'Apps', parentKey: 'root' })
+    })
+
+    it('makes, changes and lists them', async () => {
+      const made = await api.createNote({ key: PLAN, title: 'Plan', parentKey: 'root' })
+      expect(made).toMatchObject({ kind: 'note', key: PLAN, title: 'Plan', revision: 1 })
+
+      const changed = await api.updateNote(PLAN, { title: 'Plan B', parentKey: APPS })
+
+      expect(changed).toMatchObject({ title: 'Plan B', parentKey: APPS, revision: 2 })
+      expect(await api.noteTree()).toMatchObject([
+        { key: APPS, title: 'Apps', parentKey: 'root' },
+        { key: PLAN, title: 'Plan B', parentKey: APPS },
+      ])
+      expect(await api.noteChildren(APPS)).toEqual([changed])
+    })
+
+    it('deletes a note with what is inside it, if that is as many as agreed to', async () => {
+      await api.createNote({ key: PLAN, title: 'Plan', parentKey: APPS })
+
+      await expect(api.deleteNotes(APPS, 1)).rejects.toEqual(new ApiError(409, 'count_changed'))
+      expect(await api.noteTree()).toHaveLength(2)
+      await api.deleteNotes(APPS, 2)
+
+      expect(await api.noteTree()).toEqual([])
+      expect(await api.getNote('note', APPS)).toBeNull()
+    })
+
+    it('brings a note back with the title and place sent with its text', async () => {
+      await api.deleteNotes(APPS, 1)
+
+      await expect(api.saveNote('note', APPS, 'text', 1)).rejects.toEqual(
+        new ApiError(404, 'not_found'),
+      )
+      const saved = await api.saveNote('note', APPS, 'text', 1, {
+        title: 'Apps',
+        parentKey: 'root',
+      })
+
+      expect(saved).toMatchObject({ note: { title: 'Apps', parentKey: 'root', content: 'text' } })
+    })
+
+    it('reads notes in the changes feed, but nothing of a kind it does not know', async () => {
+      const { changes, cursor } = await api.changes(0)
+      expect(changes).toMatchObject([{ kind: 'note', key: APPS }])
+
+      const newer = new Api(async (input, init) => {
+        const feed = (await (await server.fetch(input, init)).json()) as { changes: object[] }
+        return Response.json({ ...feed, changes: [{ kind: 'drawing' }, ...feed.changes] })
+      })
+      expect(await newer.changes(0)).toEqual({ changes, cursor, hasMore: false })
+    })
+  })
+
+  describe('for an account that has begun to sign out', () => {
+    let open: boolean
+    let own: Api
+    let sent: string[]
+
+    beforeEach(async () => {
+      const { user } = await api.authState()
+      open = true
+      sent = []
+      own = new Api((input, init) => {
+        sent.push(`${init?.method ?? 'GET'} ${input}`)
+        return server.fetch(input, init)
+      }).forAccount(user?.id ?? '', () => open)
+    })
+
+    const KEY = '3f2a0000-0000-4000-8000-000000000001'
+    it.each<[string, (own: Api) => Promise<unknown>]>([
+      ['a page', (own) => own.saveNote('day', '2026-10-26', 'x', 0)],
+      ['a new note', (own) => own.createNote({ key: KEY, title: 'x', parentKey: 'root' })],
+      ['a changed note', (own) => own.updateNote(KEY, { title: 'x' })],
+      ['a deletion', (own) => own.deleteNotes(KEY, 1)],
+    ])('sends nothing: %s', async (_, write) => {
+      open = false
+
+      await expect(write(own)).rejects.toThrow('Signed out')
+
+      expect(sent).toEqual([])
+    })
+
+    it('still signs out', async () => {
+      open = false
+
+      await own.logout()
+
+      expect((await api.authState()).user).toBeNull()
+    })
+  })
 })
 
 describe('Api error handling', () => {

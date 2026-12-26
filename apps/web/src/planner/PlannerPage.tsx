@@ -1,4 +1,4 @@
-import { type NoteKind } from '@agendina/contract'
+import { PageKind, type NoteKind } from '@agendina/contract'
 import {
   DRAWER_EDGES,
   activeLayout,
@@ -65,7 +65,7 @@ import {
   writeOpenDrawers,
 } from './openDrawers.ts'
 import { slide } from './slide.ts'
-import { nextTextSize, readTextSize, writeTextSize, type PageKind } from './textSize.ts'
+import { nextTextSize, readTextSize, writeTextSize } from './textSize.ts'
 
 /** Does `action`, which leaves, after asking if something on screen would be lost. */
 type Leave = (action: () => void) => void
@@ -95,7 +95,7 @@ const unsavedText = (count: number) =>
 /** The page being typed in (or last typed in), else the day page. Read when a command runs. */
 function targetPageKind(): PageKind {
   const kind = focusedEditor()?.dom.closest('[data-page-kind]')?.getAttribute('data-page-kind')
-  return kind === 'week' ? 'week' : 'day'
+  return PageKind.safeParse(kind).data ?? 'day'
 }
 
 /** The child `childId` of accordion `accordionId` in `layout`, if there is one. */

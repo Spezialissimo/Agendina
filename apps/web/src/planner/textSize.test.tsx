@@ -4,7 +4,7 @@ import { COMMANDS } from '../commands/registry.ts'
 import { placeCursor } from '../test/editor.ts'
 import { renderApp } from '../test/render.tsx'
 import { startTestServer, type TestServer } from '../test/server.ts'
-import { forgetUnsavedTextSizes } from './textSize.ts'
+import { forgetUnsavedTextSizes, readTextSize, writeTextSize } from './textSize.ts'
 
 // Text size is a per-device preference: it lives in localStorage, one entry per page kind.
 const DAY_KEY = 'agendina.textSize.day'
@@ -78,6 +78,15 @@ describe('text size', () => {
     await user.click(button(WEEK))
     expect(size(WEEK)).toBe('small')
     expect(size(DAY)).toBe('large')
+  })
+
+  it('keeps a size of its own for notes', () => {
+    writeTextSize('note', 'large')
+
+    expect(readTextSize('note')).toBe('large')
+    expect(readTextSize('day')).toBe('medium')
+    expect(readTextSize('week')).toBe('medium')
+    expect(localStorage.getItem('agendina.textSize.note')).toBe('large')
   })
 
   it('keeps a size while navigating between dates and weeks', async () => {

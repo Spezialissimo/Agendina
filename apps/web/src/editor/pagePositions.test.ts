@@ -1,4 +1,4 @@
-import type { DayKey } from '@agendina/core'
+import type { DayKey, PageRef } from '@agendina/core'
 import fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
 import {
@@ -11,11 +11,11 @@ import {
   rememberPosition,
   savePositions,
   type PagePositions,
-  type PageRef,
 } from './pagePositions.ts'
 
 const day = (key: DayKey): PageRef => ({ kind: 'day', key })
 const week = (key: DayKey): PageRef => ({ kind: 'week', key })
+const note = (key: string): PageRef => ({ kind: 'note', key })
 const at = (anchor: number, head = anchor) => ({ anchor, head })
 
 const remembering = (...entries: [PageRef, number][]): PagePositions =>
@@ -182,7 +182,32 @@ describe('storing positions on this device', () => {
     expect(JSON.parse(items.get(POSITIONS_STORAGE_KEY) ?? 'null')).toEqual({
       day: [{ key: '2026-10-26', anchor: 3, head: 3 }],
       week: [],
+      note: [],
     })
+  })
+
+  it('still reads what was stored before there were notes', () => {
+    const { storage } = fakeStorage({
+      [POSITIONS_STORAGE_KEY]: JSON.stringify({
+        day: [{ key: '2026-10-26', anchor: 3, head: 4 }],
+        week: [],
+      }),
+    })
+
+    const positions = loadPositions(storage)
+
+    expect(recallPosition(positions, day('2026-10-26'))).toEqual(at(3, 4))
+    expect(recallPosition(positions, note('root'))).toBeUndefined()
+  })
+
+  it('reads back the positions in notes', () => {
+    const { storage } = fakeStorage()
+    const key = '3f2a0000-0000-4000-8000-000000000001'
+
+    savePositions(storage, remembering([note('root'), 2], [note(key), 6]))
+
+    expect(recallPosition(loadPositions(storage), note('root'))).toEqual(at(2))
+    expect(recallPosition(loadPositions(storage), note(key))).toEqual(at(6))
   })
 
   it('starts empty when nothing was stored', () => {
@@ -195,6 +220,10 @@ describe('storing positions on this device', () => {
     ['missing a kind', '{"day":[]}'],
     ['a negative position', '{"day":[{"key":"2026-10-26","anchor":-1,"head":0}],"week":[]}'],
     ['a fractional position', '{"day":[{"key":"2026-10-26","anchor":1.5,"head":0}],"week":[]}'],
+    [
+      'a key that is not a note',
+      '{"day":[],"week":[],"note":[{"key":"2026-10-26","anchor":1,"head":1}]}',
+    ],
     ['a key that is not a day', '{"day":[{"key":"tomorrow","anchor":1,"head":1}],"week":[]}'],
   ])('ignores stored data that is %s', (_, stored) => {
     const { storage } = fakeStorage({ [POSITIONS_STORAGE_KEY]: stored })

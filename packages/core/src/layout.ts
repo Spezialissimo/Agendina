@@ -1,5 +1,11 @@
 import { addDays, weekStart, type DayKey, type WeekRule } from './calendar.ts'
 
+/** Which page: a day, a week (by its first day) or a note without a date (by its key). */
+export interface PageRef {
+  kind: 'day' | 'week' | 'note'
+  key: string
+}
+
 /**
  * What a panel shows, relative to the focused day: `note(day, -1)` is the day before,
  * `note(week, 0)` the week containing the focused day.

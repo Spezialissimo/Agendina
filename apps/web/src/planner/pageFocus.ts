@@ -1,27 +1,28 @@
-import type { NoteKind } from '@agendina/contract'
+import type { NoteKind, PageKind } from '@agendina/contract'
 import {
   treesOf,
   type DayKey,
   type NoteView,
+  type PageRef,
   type ResolvedLayout,
   type ResolvedNode,
 } from '@agendina/core'
 import { createContext, useContext, useLayoutEffect, useSyncExternalStore } from 'react'
 
 /** The page whose editor should get keyboard focus once it is ready. */
-export interface FocusRequest {
+export interface FocusRequest extends PageRef {
   id: number
-  kind: NoteKind
-  /** The page's view key: the day, or the first day of the week. */
-  key: DayKey
   /** The day navigated to; the request lapses when another day is opened. */
   day: DayKey
 }
 
 /** A page on screen, for telling which one is being written in. */
-type ShownPage = Pick<NoteView, 'kind' | 'key' | 'selected'>
+type ShownPage = PageRef & {
+  /** Whether it is the page of the selected day or week. */
+  selected: boolean
+}
 
-const pageId = ({ kind, key }: Pick<NoteView, 'kind' | 'key'>) => `${kind}/${key}`
+const pageId = ({ kind, key }: PageRef) => `${kind}/${key}`
 
 /**
  * The selected page of the kind asked for in `layout`, or else the first selected page; only
@@ -81,7 +82,7 @@ export class PageFocus {
     }
   }
 
-  wroteIn(page: Pick<NoteView, 'kind' | 'key'>): void {
+  wroteIn(page: PageRef): void {
     this.lastWritten = pageId(page)
     this.notify()
   }
@@ -105,7 +106,7 @@ export class PageFocus {
     return () => this.listeners.delete(listener)
   }
 
-  request(kind: NoteKind, key: DayKey, day: DayKey): void {
+  request(kind: PageKind, key: string, day: DayKey): void {
     this.set({ id: this.nextId++, kind, key, day })
   }
 
@@ -191,12 +192,12 @@ export function usePageFocus(): PageFocusApi {
   return context
 }
 
-/** Whether `view` is the page being written in; counts it as on screen while mounted. */
-export function useWritingPage(view: NoteView): boolean {
+/** Whether `page` is the one being written in; counts it as on screen while mounted. */
+export function useWritingPage(page: ShownPage): boolean {
   const { store } = usePageFocus()
-  const { kind, key, selected } = view
+  const { kind, key, selected } = page
   useLayoutEffect(() => store.show({ kind, key, selected }), [store, kind, key, selected])
-  return useSyncExternalStore(store.subscribe, store.writingPage) === pageId(view)
+  return useSyncExternalStore(store.subscribe, store.writingPage) === pageId(page)
 }
 
 /** A focus request as the editor it is for sees it. */
@@ -207,11 +208,11 @@ export interface EditorFocusRequest {
   done: () => void
 }
 
-/** The pending focus request for `view`, with a function to end it once fulfilled. */
-export function useFocusRequest(view: NoteView): EditorFocusRequest | undefined {
+/** The pending focus request for `page`, with a function to end it once fulfilled. */
+export function useFocusRequest(page: PageRef): EditorFocusRequest | undefined {
   const { store } = usePageFocus()
   const request = useSyncExternalStore(store.subscribe, store.get)
-  if (request === undefined || request.kind !== view.kind || request.key !== view.key)
+  if (request === undefined || request.kind !== page.kind || request.key !== page.key)
     return undefined
   const { id } = request
   return {

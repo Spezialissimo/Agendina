@@ -3,8 +3,10 @@ import {
   AuthState,
   ChangesResponse,
   InstanceSettings,
+  NoteChange,
   NoteConflict,
   NoteResponse,
+  NoteTreeResponse,
   NotesResponse,
   SaveNoteResponse,
   SaveTemplateResponse,
@@ -16,12 +18,15 @@ import {
   UserResponse,
   type Credentials,
   type Note,
+  type CreateNoteRequest,
   type NoteKind,
+  type PageKind,
   type Template,
+  type UpdateNoteRequest,
   type UserSettings,
 } from '@agendina/contract'
 import type { DayKey, MergeChunk } from '@agendina/core'
-import type { z } from 'zod'
+import { z } from 'zod'
 
 export type FetchFn = (input: string, init?: RequestInit) => Promise<Response>
 
@@ -50,6 +55,16 @@ type SaveTemplateResult =
  */
 const SETTINGS_LIMIT_MS = 10_000
 
+/** The feed without changes of a kind this version does not know: they must not stop it. */
+const KnownChanges = ChangesResponse.extend({
+  changes: z
+    .array(z.looseObject({ kind: z.string() }))
+    .transform((changes) =>
+      changes.filter(({ kind }) => NoteChange.shape.kind.safeParse(kind).success),
+    )
+    .pipe(ChangesResponse.shape.changes),
+})
+
 /** Typed access to the Agendina API. Every response is validated against the shared contract. */
 export class Api {
   constructor(private readonly fetchFn: FetchFn = (input, init) => fetch(input, init)) {}
@@ -61,7 +76,9 @@ export class Api {
   forAccount(userId: string, mayWrite: () => boolean): Api {
     return new Api((input, init = {}) => {
       const method = init.method ?? 'GET'
-      if ((method === 'PUT' || method === 'DELETE') && !mayWrite()) {
+      // Signing out is itself a POST.
+      const isWrite = method !== 'GET' && !input.startsWith('/api/auth/')
+      if (isWrite && !mayWrite()) {
         return Promise.reject(new Error('Signed out: not sent'))
       }
       const headers = new Headers(init.headers)
@@ -91,7 +108,7 @@ export class Api {
   }
 
   /** The note, or null if nobody wrote that page yet. */
-  async getNote(kind: NoteKind, key: string): Promise<Note | null> {
+  async getNote(kind: PageKind, key: string): Promise<Note | null> {
     const res = await this.send('GET', `/api/notes/${kind}/${key}`, undefined, [404])
     if (res.status === 404) return null
     return (await this.parse(res, NoteResponse)).note
@@ -102,24 +119,63 @@ export class Api {
     return (await this.call('GET', `/api/notes?${query.toString()}`, NotesResponse)).notes
   }
 
+  /** Every note without its text, for `buildNoteTree`; the top one only once it is written. */
+  async noteTree(): Promise<NoteTreeResponse['notes']> {
+    return (await this.call('GET', '/api/notes/tree', NoteTreeResponse)).notes
+  }
+
+  /** The notes directly inside note `key`, in tree order, with their text. */
+  async noteChildren(key: string): Promise<Note[]> {
+    return (await this.call('GET', `/api/notes/note/${key}/children`, NotesResponse)).notes
+  }
+
+  /** Makes an empty note. May be sent again after a lost answer. */
+  async createNote(note: CreateNoteRequest): Promise<Note> {
+    return (await this.call('POST', '/api/notes/note', NoteResponse, note)).note
+  }
+
+  /** Changes a note's title, place or both; the last change wins. `keepalive` as in `saveNote`. */
+  async updateNote(
+    key: string,
+    change: UpdateNoteRequest,
+    { keepalive = false }: { keepalive?: boolean } = {},
+  ): Promise<Note> {
+    const res = await this.send('PATCH', `/api/notes/note/${key}`, change, [], keepalive)
+    return (await this.parse(res, NoteResponse)).note
+  }
+
+  /**
+   * Deletes a note and everything inside it: `count` notes, as the user agreed to. Rejects with
+   * `count_changed` when it is another number by now.
+   */
+  async deleteNotes(key: string, count: number): Promise<void> {
+    await this.send('DELETE', `/api/notes/note/${key}?count=${String(count)}`)
+  }
+
   /**
    * Saves on top of `baseRevision`; a conflict is a normal result, not an error. `keepalive` lets
    * the request finish even if the page is being closed. `templateRevision` records the template
-   * revision the page is based on.
+   * revision the page is based on. `title` and `parentKey` are what a note that was deleted comes
+   * back with; one that is there keeps its own.
    */
   async saveNote(
-    kind: NoteKind,
+    kind: PageKind,
     key: string,
     content: string,
     baseRevision: number,
     {
       keepalive = false,
-      templateRevision,
-    }: { keepalive?: boolean; templateRevision?: number | undefined } = {},
+      ...details
+    }: {
+      keepalive?: boolean
+      templateRevision?: number | undefined
+      title?: string | undefined
+      parentKey?: string | undefined
+    } = {},
   ): Promise<SaveResult> {
     return this.saveOrConflict(
       `/api/notes/${kind}/${key}`,
-      { content, baseRevision, ...(templateRevision === undefined ? {} : { templateRevision }) },
+      { content, baseRevision, ...details },
       SaveNoteResponse,
       NoteConflict,
       keepalive,
@@ -176,8 +232,8 @@ export class Api {
    * where to follow the feed from.
    */
   changes(since?: number): Promise<ChangesResponse> {
-    const query = since === undefined ? '' : `?since=${String(since)}`
-    return this.call('GET', `/api/changes${query}`, ChangesResponse)
+    const query = since === undefined ? '' : `?since=${String(since)}&notes=true`
+    return this.call('GET', `/api/changes${query}`, KnownChanges)
   }
 
   async settings(): Promise<UserSettings> {

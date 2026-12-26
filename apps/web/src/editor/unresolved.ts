@@ -1,4 +1,4 @@
-import type { Note, NoteKind } from '@agendina/contract'
+import type { Note, PageKind } from '@agendina/contract'
 import { createContext, useContext, useState } from 'react'
 import type { Choice } from './conflictViews.ts'
 
@@ -41,22 +41,22 @@ export class UnresolvedPages {
     return this.pages.size
   }
 
-  get(kind: NoteKind, key: string): Unresolved | undefined {
+  get(kind: PageKind, key: string): Unresolved | undefined {
     return this.pages.get(`${kind}/${key}`)
   }
 
-  set(kind: NoteKind, key: string, page: Unresolved): void {
+  set(kind: PageKind, key: string, page: Unresolved): void {
     this.pages.set(`${kind}/${key}`, page)
     this.notify()
   }
 
   /** Keeps the choices made so far; nothing on screen depends on them. */
-  answer(kind: NoteKind, key: string, answers: Answers): void {
+  answer(kind: PageKind, key: string, answers: Answers): void {
     const page = this.get(kind, key)
     if (page !== undefined) page.answers = answers
   }
 
-  delete(kind: NoteKind, key: string): void {
+  delete(kind: PageKind, key: string): void {
     if (this.pages.delete(`${kind}/${key}`)) this.notify()
   }
 
