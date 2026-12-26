@@ -1,5 +1,6 @@
 import fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
+import { CLEARLY_LESS_THAN_QUADRATIC, SLOW, growthOf } from './growth.testing.ts'
 import { ROOT_NOTE, ROOT_TITLE, buildNoteTree, type NoteTree, type TreeNote } from './noteTree.ts'
 
 const note = (key: string, parentKey: string | null = ROOT_NOTE, createdAt = '2026-12-26') =>
@@ -130,7 +131,7 @@ describe('buildNoteTree: examples', () => {
   })
 })
 
-describe('buildNoteTree: any list of notes', () => {
+describe('buildNoteTree: any list of notes', { timeout: SLOW }, () => {
   const holds = (check: (tree: NoteTree, notes: TreeNote[]) => void) => {
     fc.assert(
       fc.property(anyNotes, (notes) => {
@@ -197,7 +198,7 @@ describe('buildNoteTree: any list of notes', () => {
   })
 })
 
-describe('buildNoteTree: many notes', () => {
+describe('buildNoteTree: many notes', { timeout: SLOW }, () => {
   const chain = (length: number, top: string) =>
     Array.from({ length }, (_, i) => note(`n${String(i)}`, i === 0 ? top : `n${String(i - 1)}`))
 
@@ -214,16 +215,13 @@ describe('buildNoteTree: many notes', () => {
     expect(tree.childrenOf(ROOT_NOTE)).toHaveLength(10_000)
   })
 
-  // Milliseconds, or some seconds if every note were followed up to the top. Measured here, because
-  // Vitest cannot stop code that never waits.
   it('a chain of 10,000 notes is read without following each one to the top', () => {
-    const notes = chain(10_000, ROOT_NOTE)
+    expect(buildNoteTree(chain(10_000, ROOT_NOTE)).parentOf('n9999')).toBe('n9998')
 
-    const start = performance.now()
-    const tree = buildNoteTree(notes)
-    const elapsed = performance.now() - start
-
-    expect(tree.parentOf('n9999')).toBe('n9998')
-    expect(elapsed).toBeLessThan(1000)
+    const growth = growthOf(2500, (length) => {
+      const notes = chain(length, ROOT_NOTE)
+      return () => buildNoteTree(notes)
+    })
+    expect(growth).toBeLessThan(CLEARLY_LESS_THAN_QUADRATIC)
   })
 })

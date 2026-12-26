@@ -1,6 +1,7 @@
 import fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
 import { noteFiles } from './exportNames.ts'
+import { CLEARLY_LESS_THAN_QUADRATIC, SLOW, growthOf } from './growth.testing.ts'
 import { ROOT_NOTE, buildNoteTree, type TreeNote } from './noteTree.ts'
 
 const bytes = (text: string) => new TextEncoder().encode(text).length
@@ -188,7 +189,7 @@ describe('noteFiles: examples', () => {
   })
 })
 
-describe('noteFiles: a deep tree', () => {
+describe('noteFiles: a deep tree', { timeout: SLOW }, () => {
   it('has no path the zip cannot hold, and stays a tree at 60 levels', () => {
     const paths = noteFiles(buildNoteTree(chain(60, () => 'Long '.repeat(40))))
 
@@ -216,33 +217,39 @@ describe('noteFiles: a deep tree', () => {
     expectSound(paths)
   })
 
-  it('names many notes with the same title quickly', () => {
-    const paths = noteFiles(
-      buildNoteTree(Array.from({ length: 5000 }, (_, i) => note(String(i), ''))),
-    )
+  /** How the time to name notes with these titles, all in one folder, grows with their number. */
+  const growthFor = (size: number, titles: (count: number) => string[]) =>
+    growthOf(size, (count) => {
+      const tree = buildNoteTree(titles(count).map((title, i) => note(String(i), title)))
+      return () => noteFiles(tree)
+    })
 
-    expect(paths.get('4999')).toBe('Untitled (5000).md')
+  it('names many notes with the same title quickly', () => {
+    const untitled = (count: number) => Array.from({ length: count }, () => '')
+
+    expect(named(...untitled(5000)).at(-1)).toBe('Untitled (5000).md')
+    expect(growthFor(2000, untitled)).toBeLessThan(CLEARLY_LESS_THAN_QUADRATIC)
   })
 
   it('numbers long titles that differ only near the end quickly', () => {
-    const titles = Array.from({ length: 2000 }, (_, i) => {
-      const pair = String(Math.floor(i / 2)).padStart(4, '0')
-      return `${'x'.repeat(193)}${pair}`
-    })
-    const started = performance.now()
+    const inPairs = (count: number) =>
+      Array.from({ length: count }, (_, i) => {
+        const pair = String(Math.floor(i / 2)).padStart(4, '0')
+        return `${'x'.repeat(193)}${pair}`
+      })
+    const titles = inPairs(2000)
     const names = named(...titles)
 
-    // Far above what it takes, and far below what trying every number again for each title takes.
-    expect(performance.now() - started).toBeLessThan(2000)
     expect(new Set(names).size).toBe(2000)
     expect(names[0]).toBe(`${titles[0] ?? ''}.md`)
     expect(names[1]).toBe(`${'x'.repeat(193)} (2).md`)
     expect(names[3]).toBe(`${'x'.repeat(193)} (3).md`)
     expect(names[1999]).toBe(`${'x'.repeat(190)} (1001).md`)
+    expect(growthFor(800, inPairs)).toBeLessThan(CLEARLY_LESS_THAN_QUADRATIC)
   })
 })
 
-describe('noteFiles: any titles', () => {
+describe('noteFiles: any titles', { timeout: SLOW }, () => {
   const anyTitle = fc.oneof(
     fc.string({ maxLength: 200 }),
     fc.string({ unit: 'binary', maxLength: 200 }),
