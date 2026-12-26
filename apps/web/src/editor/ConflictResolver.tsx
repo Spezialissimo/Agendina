@@ -262,6 +262,8 @@ function Option({ name, value, label, view, warning, checked, onChoose }: Option
         onClick={choose}
         onKeyUp={(event) => {
           if (event.key === ' ') choose()
+          // WebKit can leave the radio an arrow key went to partly out of view.
+          if (event.key.startsWith('Arrow')) bringIntoView(event.currentTarget)
         }}
       />
       <div className="clash-body">

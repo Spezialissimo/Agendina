@@ -284,13 +284,6 @@ describe('the conflict screen, drawn', () => {
   )
 
   it('gives the count, as a button, a finger’s height', async () => {
-    const session = cdp() as unknown as {
-      send: (method: string, params: object) => Promise<unknown>
-    }
-    const touch = async (enabled: boolean) => {
-      await session.send('Emulation.setTouchEmulationEnabled', { enabled })
-      expect(window.matchMedia('(pointer: coarse)').matches).toBe(enabled)
-    }
     await touch(true)
     try {
       for (const device of ['phone', 'desktop']) {
@@ -389,6 +382,105 @@ describe('the conflict screen, drawn', () => {
     expect(document.activeElement).toBe(radio)
     expect(radio.getBoundingClientRect().bottom).toBeLessThanOrEqual(box('.conflict-actions').top)
     expect(radio.getBoundingClientRect().top).toBeGreaterThanOrEqual(box('.page').top)
+  })
+
+  /** Makes the browser say its pointer is a finger (`pointer: coarse`), or a mouse again. */
+  const touch = async (enabled: boolean) => {
+    const session = cdp() as unknown as {
+      send: (method: string, params: object) => Promise<unknown>
+    }
+    await session.send('Emulation.setTouchEmulationEnabled', { enabled })
+    expect(window.matchMedia('(pointer: coarse)').matches).toBe(enabled)
+  }
+
+  /** A phone on its side; `room` is what its planner leaves the page, under the bars above it. */
+  const sideways = async (width: number, height: number) => {
+    await page.viewport(width, height)
+    const room = height - 191
+    const long = (last: string) =>
+      lines(...Array.from({ length: 30 }, (_, i) => `line ${String(i)}`), last, 'more', 'end')
+    await screen(long('old'), long('mine'), long('theirs'), {
+      width,
+      height: room,
+      device: 'phone',
+    })
+    await expect.poll(() => shown(option('both')).length).toBe(2)
+    const scroller = all('.page')[0] as HTMLElement
+    const box = (selector: string) => (all(selector)[0] as HTMLElement).getBoundingClientRect()
+    return { room, scroller, box }
+  }
+
+  it.each([
+    [844, 390],
+    [568, 320],
+  ])('keeps the count and the buttons on one line on a phone at %ix%i', async (width, height) => {
+    try {
+      await touch(true)
+      const { scroller, box } = await sideways(width, height)
+      await userEvent.click(page.getByRole('button', { name: '1 choice to make on this page' }))
+      const radio = all('input', option('both'))[0] as HTMLElement
+      expect(document.activeElement).toBe(radio)
+      scroller.scrollTop = scroller.scrollHeight
+
+      const parts = ['.conflict-next', '.conflict-discard', '.conflict-save'].map(box)
+      const middle = (part: DOMRect) => (part.top + part.bottom) / 2
+      parts.forEach((part, i) => {
+        expect(Math.abs(middle(part) - middle(parts[0] as DOMRect))).toBeLessThanOrEqual(2)
+        expect(part.height).toBeGreaterThanOrEqual(44)
+        expect(part.left).toBeGreaterThanOrEqual(0)
+        expect(part.right).toBeLessThanOrEqual(width)
+        expect(part.left).toBeGreaterThanOrEqual(parts[i - 1]?.right ?? 0)
+      })
+
+      // From the start of the page, the keyboard brings the focused choice clear of the bar.
+      scroller.scrollTop = 0
+      all('button')[0]?.focus({ preventScroll: true })
+      await userEvent.tab()
+      for (const key of ['{ArrowUp}', '{ArrowUp}', '{ArrowDown}', '{ArrowDown}']) {
+        await userEvent.keyboard(key)
+        const focused = (document.activeElement as HTMLElement).getBoundingClientRect()
+        const bar = box('.conflict-actions')
+        expect(focused.top).toBeGreaterThanOrEqual(box('.page').top)
+        expect(focused.bottom).toBeLessThanOrEqual(Math.min(box('.page').bottom, bar.top))
+      }
+    } finally {
+      await touch(false)
+      await page.viewport(414, 896)
+    }
+  })
+
+  it('lets the bar go after the last choice on a screen too short to share', async () => {
+    try {
+      const { scroller, box } = await sideways(568, 320)
+      const bar = () => box('.conflict-actions')
+
+      // The whole page is room for the choices; the bar waits at its end.
+      expect(bar().top).toBeGreaterThanOrEqual(box('.page').bottom)
+      scroller.scrollTop = scroller.scrollHeight
+      expect(Math.abs(bar().bottom - box('.page').bottom)).toBeLessThanOrEqual(2)
+      expect(option('both').getBoundingClientRect().bottom).toBeLessThanOrEqual(bar().top)
+    } finally {
+      await page.viewport(414, 896)
+    }
+  })
+
+  it('brings the radio an arrow key went to into view, which WebKit does only in part', async () => {
+    const long = (last: string) =>
+      lines(...Array.from({ length: 30 }, (_, i) => `line ${String(i)}`), last)
+    await screen(long('old'), long('mine'), long('theirs'), { height: 300 })
+    await expect.poll(() => shown(option('both')).length).toBe(2)
+    const scroller = all('.page')[0] as HTMLElement
+    const radio = all('input', option('mine'))[0] as HTMLElement
+    radio.focus()
+    // As a browser that did not scroll far enough leaves it: partly above the page.
+    scroller.scrollTop +=
+      radio.getBoundingClientRect().top - scroller.getBoundingClientRect().top + 8
+
+    radio.dispatchEvent(new KeyboardEvent('keyup', { key: 'ArrowUp', bubbles: true }))
+
+    expect(radio.getBoundingClientRect().top).toBeGreaterThanOrEqual(
+      scroller.getBoundingClientRect().top - 1,
+    )
   })
 
   it('rings the focused radio however the focus came there', async () => {

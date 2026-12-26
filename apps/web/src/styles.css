@@ -3091,7 +3091,7 @@ a.button {
 #root .page:has(.conflict),
 .page:has(.conflict) {
   padding-bottom: 0;
-  scroll-padding-bottom: 76px;
+  scroll-padding-bottom: var(--bar-room, 76px);
 }
 
 .planner[data-screen='phone'] .conflict-count {
@@ -3103,6 +3103,35 @@ a.button {
   flex: 1;
   min-height: 48px;
   font-size: 1rem;
+}
+
+/* A phone on its side has no height for a row of its own for the count. */
+@media (max-height: 500px) {
+  .planner[data-screen='phone'] .conflict-count {
+    flex-basis: auto;
+    text-align: start;
+  }
+
+  .planner[data-screen='phone'] .conflict-save {
+    flex: none;
+  }
+}
+
+/* On the smallest, a bar that stays would leave a line or two of the choices: it comes after the
+   last one instead. */
+@media (max-height: 360px) {
+  .planner[data-screen='phone'] .conflict-actions {
+    position: static;
+  }
+
+  /* Nothing is over the page's end, so nothing is to be kept clear of it. */
+  .planner[data-screen='phone'] {
+    --bar-room: 0px;
+  }
+
+  .planner[data-screen='phone'] .clash-option > input {
+    scroll-margin-bottom: 0;
+  }
 }
 
 /* Live preview */
