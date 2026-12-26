@@ -11,6 +11,7 @@ import {
   resolveKeymap,
   resizeDrawer,
   resizeLayout,
+  panelsOf,
   resolveLayout,
   revealPage,
   saveEditedLayout,
@@ -264,7 +265,15 @@ function Planner({
     },
     [openEdgesNow, setOpenEdges],
   )
-  useOpenNotesHistory()
+  useOpenNotesHistory(
+    useMemo(
+      () =>
+        layout !== undefined && panelsOf(layout).some(({ panel }) => panel.type === 'notesBrowser')
+          ? activeId
+          : undefined,
+      [layout, activeId],
+    ),
+  )
   const openNotes = useOpenNotes(activeId ?? '')
   const openNotesHere = useMemo<ContextType<typeof OpenNotesContext>>(() => {
     if (active === undefined || weekRule === undefined) return undefined

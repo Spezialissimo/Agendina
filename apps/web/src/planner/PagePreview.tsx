@@ -18,17 +18,7 @@ import { pageTitle } from './weeks.ts'
  */
 export function PagePreview({ view, label }: { view: PanelView; label: string }) {
   if (view.type === 'note') return <NotePreview view={view} label={label} />
-  if (view.type === 'notesBrowser') {
-    return (
-      <div className="page page-preview note-page">
-        <PreviewHeader title={ROOT_TITLE} label={label} />
-        <PreviewText kind="note" pageKey={ROOT_NOTE} />
-        <div aria-hidden="true" inert>
-          <NoteCards noteKey={ROOT_NOTE} onOpen={() => undefined} />
-        </div>
-      </div>
-    )
-  }
+  if (view.type === 'notesBrowser') return <BrowserPreview label={label} />
   return (
     <div className="page-preview calendar-preview">
       <p className="page-preview-label">{label}</p>
@@ -59,6 +49,20 @@ function NotePreview({ view, label }: { view: NoteView; label: string }) {
     <div className="page page-preview" data-text-size={textSize}>
       <PreviewHeader title={pageTitle(view.kind, view.key, locale, weekRule)} label={label} />
       {pageKey !== undefined && <PreviewText kind={view.kind} pageKey={pageKey} />}
+    </div>
+  )
+}
+
+/** The notes browser, on the top note. */
+function BrowserPreview({ label }: { label: string }) {
+  const textSize = useTextSize('note')
+  return (
+    <div className="page page-preview note-page" data-text-size={textSize}>
+      <PreviewHeader title={ROOT_TITLE} label={label} />
+      <PreviewText kind="note" pageKey={ROOT_NOTE} />
+      <div aria-hidden="true" inert>
+        <NoteCards noteKey={ROOT_NOTE} onOpen={() => undefined} />
+      </div>
     </div>
   )
 }

@@ -1,7 +1,7 @@
 import type { Note } from '@agendina/contract'
 import { ROOT_NOTE, buildNoteTree, type NoteTree, type TreeNote } from '@agendina/core'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ApiError } from '../api/client.ts'
 import { useApi } from '../app/AppProviders.tsx'
 import { useSession } from '../auth/session.ts'
@@ -54,12 +54,15 @@ export function NotesBrowser({ panelId }: { panelId: string }) {
     rememberPlace(key, levels)
   }, [key, levels])
 
-  const open = (to: string) => {
-    setMade(undefined)
-    browse(to)
-    // By touch, a cursor in the note would bring up the on-screen keyboard.
-    if (store.mayMoveFocus()) store.request('note', to, currentDay())
-  }
+  const open = useCallback(
+    (to: string) => {
+      setMade(undefined)
+      browse(to)
+      // By touch, a cursor in the note would bring up the on-screen keyboard.
+      if (store.mayMoveFocus()) store.request('note', to, currentDay())
+    },
+    [browse, store, currentDay],
+  )
 
   const newNote = async () => {
     const parent = key

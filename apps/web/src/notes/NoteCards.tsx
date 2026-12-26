@@ -1,6 +1,6 @@
 import type { Note } from '@agendina/contract'
 import { useQuery } from '@tanstack/react-query'
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { memo, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useApi } from '../app/AppProviders.tsx'
 import { MarkdownView } from '../editor/MarkdownView.tsx'
 import { titleOf, UNTITLED } from './titleOf.ts'
@@ -12,7 +12,10 @@ const PREVIEW_LENGTH = 1500
 /** How far outside the page a card is drawn already. */
 const AHEAD = '600px'
 
-/** The notes directly inside note `noteKey`, each as a card that opens it. */
+/**
+ * The notes directly inside note `noteKey`, each as a card that opens it. `onOpen` must be stable:
+ * the cards are not drawn again while the note around them is written in.
+ */
 export function NoteCards({ noteKey, onOpen }: { noteKey: string; onOpen: (key: string) => void }) {
   const headingId = useId()
   const { data: notes, isError } = useQuery(noteChildrenQuery(useApi(), noteKey))
@@ -22,9 +25,10 @@ export function NoteCards({ noteKey, onOpen }: { noteKey: string; onOpen: (key: 
   }
   if (notes.length === 0) return null
   return (
-    <section className="note-cards" aria-label="Notes inside">
-      <h3 id={headingId}>
-        Notes inside <span>{notes.length}</span>
+    <section className="note-cards" aria-labelledby={headingId}>
+      <h3>
+        <span id={headingId}>Notes inside</span>{' '}
+        <span className="note-cards-count">{notes.length}</span>
       </h3>
       <div className="note-cards-grid">
         {notes.map((note) => (
@@ -32,9 +36,7 @@ export function NoteCards({ noteKey, onOpen }: { noteKey: string; onOpen: (key: 
             key={note.key}
             note={note}
             inside={tree?.childrenOf(note.key).length ?? 0}
-            onOpen={() => {
-              onOpen(note.key)
-            }}
+            onOpen={onOpen}
           />
         ))}
       </div>
@@ -42,7 +44,15 @@ export function NoteCards({ noteKey, onOpen }: { noteKey: string; onOpen: (key: 
   )
 }
 
-function Card({ note, inside, onOpen }: { note: Note; inside: number; onOpen: () => void }) {
+const Card = memo(function Card({
+  note,
+  inside,
+  onOpen,
+}: {
+  note: Note
+  inside: number
+  onOpen: (key: string) => void
+}) {
   const title = titleOf(note)
   return (
     <button
@@ -51,7 +61,7 @@ function Card({ note, inside, onOpen }: { note: Note; inside: number; onOpen: ()
       data-holds-notes={inside > 0 || undefined}
       onClick={(event) => {
         // The second click of a double click may land on a card of the note that the first opened.
-        if (event.detail <= 1) onOpen()
+        if (event.detail <= 1) onOpen(note.key)
       }}
     >
       <strong data-untitled={title === UNTITLED || undefined}>{title}</strong>{' '}
@@ -67,7 +77,7 @@ function Card({ note, inside, onOpen }: { note: Note; inside: number; onOpen: ()
       )}
     </button>
   )
-}
+})
 
 /** The beginning of `text`, from its first line with something on it, and whether there is more. */
 function beginning(text: string): { start: string; more: boolean } {

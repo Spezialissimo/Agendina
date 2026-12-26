@@ -57,9 +57,14 @@ export function NoteView(props: Props) {
   const title = useNoteTitle(noteKey)
   const draft = isDraft(saved.data)
 
-  const loading = title.status === 'loading' && !draft
-  const shownTitle = loading ? (tree?.get(noteKey)?.title ?? '') : title.title
-  const label = loading && shownTitle === '' ? 'Note' : titleOf({ title: shownTitle })
+  // Only once the note is loaded: a title typed before would take the place of the stored one,
+  // which the tree may have as it was. One typed already is there, whatever became of the note.
+  const ready = saved.data != null || title.status !== 'loading'
+  const shownTitle =
+    title.status === 'loading'
+      ? (saved.data?.title ?? tree?.get(noteKey)?.title ?? '')
+      : title.title
+  const label = !ready && shownTitle === '' ? 'Note' : titleOf({ title: shownTitle })
 
   // The focus was in the note shown before: it stays in the panel, but not in what can be typed in.
   const hadFocus = useRef(false)
@@ -93,7 +98,7 @@ export function NoteView(props: Props) {
         {...props}
         title={{ ...title, title: shownTitle }}
         label={label}
-        hint={loading ? '' : UNTITLED}
+        titleReady={ready}
         draft={draft}
         writing={writing}
         section={section}
@@ -115,7 +120,7 @@ function NoteContent({
   onGone,
   title,
   label,
-  hint,
+  titleReady,
   draft,
   writing,
   section,
@@ -123,8 +128,8 @@ function NoteContent({
 }: Props & {
   title: ReturnType<typeof useNoteTitle>
   label: string
-  /** The hint in an empty title. */
-  hint: string
+  /** Whether the title can be written in. */
+  titleReady: boolean
   draft: boolean
   writing: boolean
   section: RefObject<HTMLElement | null>
@@ -164,7 +169,7 @@ function NoteContent({
         ) : (
           <TitleField
             title={title.title}
-            hint={hint}
+            ready={titleReady}
             autoFocus={startsInTitle}
             onChange={title.edit}
             onEnter={() => {
@@ -200,20 +205,28 @@ function NoteContent({
   )
 }
 
+/** Whether a key belongs to an input method, such as the Enter that ends a word in one. */
+const endsComposition = (event: globalThis.KeyboardEvent) =>
+  // Safari ends the composition before the key: only this code tells.
+  // eslint-disable-next-line @typescript-eslint/no-deprecated
+  event.isComposing || event.keyCode === 229
+
 /** A title to write in. It is one line of text, and wraps: a copy under it gives it its height. */
 function TitleField({
   title,
-  hint,
+  ready,
   autoFocus,
   onChange,
   onEnter,
 }: {
   title: string
-  hint: string
+  /** False until it is loaded: it can hold the cursor, but not be changed. */
+  ready: boolean
   autoFocus: boolean
   onChange: (title: string) => void
   onEnter: () => void
 }) {
+  const hint = ready ? UNTITLED : ''
   const field = useRef<HTMLTextAreaElement>(null)
   // Where the cursor goes after a title that is not kept as typed, which would move it to the end.
   const cursor = useRef<number>(undefined)
@@ -232,6 +245,9 @@ function TitleField({
         ref={field}
         aria-label="Title"
         placeholder={hint}
+        // Not `disabled`, which would drop the focus.
+        readOnly={!ready}
+        aria-busy={!ready}
         rows={1}
         enterKeyHint="next"
         value={title}
@@ -243,8 +259,7 @@ function TitleField({
           onChange(value)
         }}
         onKeyDown={(event) => {
-          // Not the Enter that ends a word in an input method.
-          if (event.key !== 'Enter' || event.nativeEvent.isComposing) return
+          if (event.key !== 'Enter' || endsComposition(event.nativeEvent)) return
           event.preventDefault()
           onEnter()
         }}

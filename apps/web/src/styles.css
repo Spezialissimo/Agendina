@@ -2462,6 +2462,11 @@ button.week-grid-row[aria-current] {
   outline: none;
 }
 
+/* Not loaded yet. */
+.note-title textarea:read-only {
+  color: var(--soft);
+}
+
 .note-title-copy {
   display: block;
   visibility: hidden;
@@ -2583,7 +2588,7 @@ button.week-grid-row[aria-current] {
   line-height: 20px;
 }
 
-.note-cards h3 > span {
+.note-cards-count {
   color: var(--soft);
   font-weight: 400;
 }

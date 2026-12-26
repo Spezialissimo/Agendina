@@ -36,6 +36,7 @@ export function renderApp(
       screen={screen}
       currentPath={() => router.state.location.pathname}
       currentState={() => router.state.location.state as unknown}
+      onNavigation={(listener) => router.subscribe(listener)}
     >
       <RouterProvider router={router} />
     </AppProviders>,

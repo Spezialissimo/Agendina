@@ -1,9 +1,16 @@
 import { NoteId } from '@agendina/contract'
 import { ROOT_NOTE, type DayKey, type OpenNotes, type ShownNote } from '@agendina/core'
-import { createContext, useContext, useLayoutEffect, useMemo, useSyncExternalStore } from 'react'
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useSyncExternalStore,
+} from 'react'
 import { NavigationType, useLocation, useNavigate, useNavigationType } from 'react-router'
 import { z } from 'zod'
-import { useCurrentPath, useCurrentState } from '../app/AppProviders.tsx'
+import { useCurrentPath, useCurrentState, useOnNavigation } from '../app/AppProviders.tsx'
 
 const STORAGE_KEY = 'agendina.notes'
 
@@ -66,6 +73,8 @@ const EntryState = z.object({
     layout: z.string(),
     browser: NoteId,
     covers: z.record(z.string(), z.object({ note: NoteId, over: z.string() })),
+    /** This entry was added to show `browser`, right after the one it was opened from. */
+    added: z.literal(true).optional(),
   }),
 })
 
@@ -79,8 +88,12 @@ function entryWith(state: unknown, layout: string, { browser, covers }: OpenNote
 /** Whether `takeBack` is going back: the browser stands where it should before it arrives. */
 let takingBack = false
 
-/** Opens again what was open whenever Back, Forward or a reload arrives at a history entry. */
-export function useOpenNotesHistory(): void {
+/**
+ * Opens again what was open whenever Back, Forward or a reload arrives at a history entry. Every
+ * entry holds what the browser of layout `layoutId` showed there, also one made by a change of day;
+ * without a browser in the layout (`undefined`) entries are left as they are.
+ */
+export function useOpenNotesHistory(layoutId: string | undefined): void {
   const location = useLocation()
   const arrivedBy = useNavigationType()
   const navigate = useNavigate()
@@ -100,6 +113,25 @@ export function useOpenNotesHistory(): void {
     const state = entryWith(location.state, found.layout, open)
     void navigate(location.pathname, { replace: true, state })
   }, [location, arrivedBy, navigate])
+
+  const currentPath = useCurrentPath()
+  const currentState = useCurrentState()
+  const onNavigation = useOnNavigation()
+  useEffect(() => {
+    if (layoutId === undefined) return
+    const fill = () => {
+      const state = currentState()
+      if (notesInEntry(state) !== undefined) return
+      const filled = entryWith(state, layoutId, readOpenNotes(layoutId))
+      void navigate(currentPath(), { replace: true, state: filled })
+    }
+    fill()
+    // Not from the rendered location: of two quick changes of day, only the last is rendered.
+    // After the router is done with the navigation it tells about.
+    return onNavigation(() => {
+      queueMicrotask(fill)
+    })
+  }, [layoutId, navigate, currentPath, currentState, onNavigation])
 }
 
 /** Note → the note it was in when it was last seen: where to go once it is gone. */
@@ -162,7 +194,8 @@ export function useOpenNotesActions() {
         const next = { ...open, browser }
         replaceEntry(open)
         writeOpenNotes(layoutId, next)
-        void navigate(currentPath(), { state: entryWith(undefined, layoutId, next) })
+        const { openNotes } = entryWith(undefined, layoutId, next)
+        void navigate(currentPath(), { state: { openNotes: { ...openNotes, added: true } } })
       },
       /**
        * Moves the browser from `note`, which is gone, to the nearest place above for which
@@ -182,10 +215,13 @@ export function useOpenNotesActions() {
         const open = readOpenNotes(layoutId)
         if (open.browser !== note) return open.browser
         writeOpenNotes(layoutId, { ...open, browser: before })
-        // The entry that `browse` added comes right after the one it left.
-        if (inEntry()?.browser === note) {
+        const entry = inEntry()
+        if (entry?.browser === note && entry.added === true) {
           takingBack = true
           void navigate(-1)
+        } else {
+          // Another day was opened meanwhile.
+          replaceEntry({ ...open, browser: before })
         }
         return before
       },

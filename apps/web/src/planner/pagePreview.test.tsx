@@ -8,6 +8,7 @@ import { startTestServer, type TestServer } from '../test/server.ts'
 import { PagePreview } from './PagePreview.tsx'
 import { PageFocus, PageFocusContext } from './pageFocus.ts'
 import { PlannerContext } from './PlannerContext.tsx'
+import { writeTextSize } from './textSize.ts'
 
 let server: TestServer
 
@@ -17,6 +18,7 @@ beforeEach(async () => {
 })
 
 afterEach(async () => {
+  localStorage.clear()
   await server.close()
 })
 
@@ -144,6 +146,14 @@ describe('a page in the layout editor', () => {
     expect(screen.queryByRole('button')).toBeNull()
     expect(screen.queryByRole('heading')).toBeNull()
     expect(container.querySelector('.note-card')?.closest('[inert]')).not.toBeNull()
+  })
+
+  it('shows the notes browser in the text size chosen for notes', () => {
+    writeTextSize('note', 'large')
+
+    const { container } = show({ type: 'notesBrowser' }, 'Notes browser')
+
+    expect(container.querySelector('.page')).toHaveAttribute('data-text-size', 'large')
   })
 
   it('shows the month for the calendar, with nothing in it to reach', () => {

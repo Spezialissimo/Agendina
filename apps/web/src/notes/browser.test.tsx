@@ -176,6 +176,19 @@ describe('the notes browser', () => {
       expect(editorText(await textOf('Plan'))).toBe('')
     })
 
+    it('stays in the title for the Enter that ends a word in an input method', async () => {
+      const { user } = await openPlan()
+      await user.click(titleField())
+
+      // Chrome and Firefox; then Safari, which ends the composition before the key.
+      fireEvent.keyDown(titleField(), { key: 'Enter', isComposing: true })
+      expect(titleField()).toHaveFocus()
+      fireEvent.keyDown(titleField(), { key: 'Enter', keyCode: 229 })
+      expect(titleField()).toHaveFocus()
+      fireEvent.keyDown(titleField(), { key: 'Enter', keyCode: 13 })
+      expect(await textOf('Plan')).toHaveFocus()
+    })
+
     it('keeps the cursor where it was when the end of a full title is cut', async () => {
       await api.updateNote(PLAN, { title: 'x'.repeat(200) })
       const { user } = await open()
@@ -189,6 +202,84 @@ describe('the notes browser', () => {
 
       expect(titleField().value).toBe(`xxab${'x'.repeat(196)}`)
       expect(titleField().selectionStart).toBe(4)
+    })
+  })
+
+  describe('the title of a note that is not loaded yet', () => {
+    const stored = { title: 'Plan', content: '' }
+    /** The app opened again on Plan, with the reads that match held back. */
+    const reopenOnPlan = async (held: RegExp) => {
+      localStorage.setItem(
+        STORAGE_KEY,
+        JSON.stringify({ [settingsWithLayout(dayAndBrowser).layouts.active.desktop]: PLAN }),
+      )
+      const reading = holdRequests(server, held)
+      const view = renderApp(server, '/day/2026-10-26')
+      await textOf(DAY)
+      return { ...view, reading }
+    }
+    const NOTE = new RegExp(`^GET /api/notes/note/${PLAN}$`)
+
+    it('cannot be typed in while the note and the tree are read', async () => {
+      const { user, reading } = await reopenOnPlan(
+        new RegExp(`^GET /api/notes/(tree|note/${PLAN})$`),
+      )
+      await user.click(titleField())
+      await user.keyboard('x')
+
+      expect(titleField()).toHaveValue('')
+      expect(titleField()).toHaveAttribute('readonly')
+      expect(titleField()).toHaveAttribute('aria-busy', 'true')
+      await reading.release()
+
+      await waitFor(() => {
+        expect(titleField()).toHaveValue('Plan')
+      })
+      expect(titleField()).not.toHaveAttribute('readonly')
+      expect(titleField()).not.toHaveAttribute('aria-busy', 'true')
+      // The cursor that was put in it is still there.
+      expect(titleField()).toHaveFocus()
+      await user.keyboard('{End} B')
+      await waitFor(async () => {
+        expect(await api.getNote('note', PLAN)).toMatchObject({ title: 'Plan B' })
+      })
+    })
+
+    it('shows as the tree has it, but cannot be changed: that may be out of date', async () => {
+      const { user, reading } = await reopenOnPlan(NOTE)
+      await waitFor(() => {
+        expect(titleField()).toHaveValue('Plan')
+      })
+      await api.updateNote(PLAN, { title: 'Newer' })
+
+      await user.click(titleField())
+      await user.keyboard('x')
+      expect(titleField()).toHaveValue('Plan')
+      await reading.release()
+
+      await waitFor(() => {
+        expect(titleField()).toHaveValue('Newer')
+      })
+      await user.keyboard('{End}!')
+      await waitFor(async () => {
+        expect(await api.getNote('note', PLAN)).toMatchObject({ title: 'Newer!' })
+      })
+    })
+
+    it('cannot be typed in when the note cannot be read, until it is', async () => {
+      const { user, reading } = await reopenOnPlan(NOTE)
+      await reading.fail()
+      expect(await inBrowser().findByRole('alert')).toHaveTextContent(/could not be loaded/)
+
+      await user.click(titleField())
+      await user.keyboard('x')
+      await act(async () => {
+        window.dispatchEvent(new Event('online'))
+        await rest()
+      })
+      await news()
+
+      expect(await api.getNote('note', PLAN)).toMatchObject(stored)
     })
   })
 
@@ -409,6 +500,48 @@ describe('the notes browser', () => {
       })
     })
 
+    it('leaves the day alone when it fails after a change of day', async () => {
+      const { user, router } = await openPlan()
+      const post = holdRequests(server, /^POST /)
+      await user.click(newNote())
+      await waitFor(() => {
+        expect(post.count()).toBe(1)
+      })
+      await user.click(screen.getByRole('button', { name: 'Next week' }))
+      await textOf('Monday, November 2, 2026')
+
+      await post.fail()
+
+      await screen.findByText(FAILED)
+      await standsOn('Plan')
+      expect(router.state.location.pathname).toBe('/day/2026-11-02')
+      // Past the entry of the note that was not made.
+      await back(router)
+      await textOf(DAY)
+      await standsOn('Plan')
+    })
+
+    it('stands on the note it was made in also after a reload on another day', async () => {
+      const { user, router, unmount } = await openPlan()
+      const post = holdRequests(server, /^POST /)
+      await user.click(newNote())
+      await waitFor(() => {
+        expect(post.count()).toBe(1)
+      })
+      await user.click(screen.getByRole('button', { name: 'Next week' }))
+      await textOf('Monday, November 2, 2026')
+      await post.fail()
+      await screen.findByText(FAILED)
+      const at = router.state.location
+      unmount()
+      forgetOpenNotes()
+
+      renderApp(server, [at])
+      await textOf('Monday, November 2, 2026')
+
+      await standsOn('Plan')
+    })
+
     it('goes to the place above when the note it was made in is gone', async () => {
       const { user } = await openPlan()
       await api.deleteNotes(PLAN, 2)
@@ -421,6 +554,104 @@ describe('the notes browser', () => {
   })
 
   describe('Back and Forward', () => {
+    /** Notes → Apps → Plan → next week. */
+    const planThenNextWeek = async () => {
+      const view = await openPlan()
+      await view.user.click(screen.getByRole('button', { name: 'Next week' }))
+      await textOf('Monday, November 2, 2026')
+      return view
+    }
+
+    it('go to what the browser showed over several entries at once', async () => {
+      const { router } = await planThenNextWeek()
+
+      await back(router, -3)
+      await standsOn('Notes')
+      await back(router, 3)
+
+      await textOf('Monday, November 2, 2026')
+      await standsOn('Plan')
+    })
+
+    it('go to it also where days were changed faster than they are shown', async () => {
+      const { user, router } = await openPlan()
+      const next = screen.getByRole('button', { name: 'Next week' })
+      // Rendered only after both, but two events: what the first one queued is done by then.
+      await act(async () => {
+        next.click()
+        await Promise.resolve()
+        next.click()
+      })
+      await user.click(level('Notes'))
+      await standsOn('Notes')
+
+      // To the day in between, which was never shown.
+      await back(router, -2)
+
+      await textOf('Monday, November 2, 2026')
+      await standsOn('Plan')
+    })
+
+    it('go to it from the first entry, which was there before anything was opened', async () => {
+      const { user, router } = await open().then(async (view) => {
+        await standsOn('Notes')
+        return view
+      })
+      await user.click(screen.getByRole('button', { name: 'Next week' }))
+      await textOf('Monday, November 2, 2026')
+      await user.click(await card(/^Home/))
+      await standsOn('Home')
+
+      await back(router, -2)
+
+      await textOf(DAY)
+      await standsOn('Notes')
+    })
+
+    it('stand after a reload on what this tab showed, wherever another tab went', async () => {
+      const first = await planThenNextWeek()
+      const at = first.router.state.location
+      first.unmount()
+      forgetOpenNotes()
+      const [layout] = Object.keys(JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '{}') as object)
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({ [layout ?? '']: HOME }))
+
+      renderApp(server, [at])
+      await textOf('Monday, November 2, 2026')
+
+      await standsOn('Plan')
+    })
+
+    it('have one entry for each change of day, as without a browser', async () => {
+      const { router } = await planThenNextWeek()
+
+      await back(router)
+
+      await textOf(DAY)
+      await standsOn('Plan')
+      await back(router)
+      await standsOn('Apps')
+    })
+
+    it('hold nothing of the notes in a layout without a browser', async () => {
+      await api.saveSettings(
+        settingsWithLayout({
+          type: 'panel',
+          id: 'day',
+          panel: { type: 'note', kind: 'day', offset: 0 },
+        }),
+      )
+      const { user, router } = await open()
+      const key = router.state.location.key
+      await rest()
+      expect(router.state.location.key).toBe(key)
+
+      await user.click(screen.getByRole('button', { name: 'Next week' }))
+      await textOf('Monday, November 2, 2026')
+
+      expect(router.state.location.state).toBeNull()
+    })
+
     it('go through what the browser showed', async () => {
       const { router } = await openPlan()
 
@@ -642,6 +873,22 @@ describe('the notes browser', () => {
       await standsOn('Plan')
     })
 
+    it('can still be given another title while its text is not saved', async () => {
+      const { user } = await openPlan()
+      const put = holdRequests(server, /^PUT /)
+      typeInto(await textOf('Plan'), 'one')
+      await api.deleteNotes(PLAN, 2)
+      await news()
+
+      await user.type(titleField(), ' B')
+
+      expect(titleField()).toHaveValue('Plan B')
+      await put.release()
+      await waitFor(async () => {
+        expect(await api.getNote('note', PLAN)).toMatchObject({ title: 'Plan B', content: 'one' })
+      })
+    })
+
     it.each(['text', 'title'])('leaves no cursor of its %s in the other note', async (where) => {
       const { user } = await openPlan()
       if (where === 'text') placeCursor(await textOf('Plan'), 0)
@@ -703,7 +950,7 @@ describe('the notes browser', () => {
 
     it('never shows the title of another note meanwhile', async () => {
       const { user } = await openPlan()
-      const reading = holdRequests(server, new RegExp(`^GET /api/notes/note/${APPS}$`))
+      const reading = holdRequests(server, new RegExp(`^GET /api/notes/note/${HOME}$`))
       await user.click(level('Notes'))
       await standsOn('Notes')
 
