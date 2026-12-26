@@ -11,5 +11,8 @@
   "dependencies": {
     "@agendina/core": "workspace:*",
     "zod": "catalog:"
+  },
+  "devDependencies": {
+    "fast-check": "catalog:"
   }
 }

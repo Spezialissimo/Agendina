@@ -189,7 +189,6 @@ test('layout: pages in an accordion, the open one kept after a reload', async ({
     await page.getByRole('button', { name: 'Settings' }).click()
     await page.getByRole('button', { name: 'Duplicate and edit Open planner' }).click()
     await expect(page.getByRole('region', { name: 'Layout' })).toBeVisible()
-    // The last group is the pages split, inside the one with the week strip.
     await page
       .getByRole('combobox', { name: 'Arrange pages' })
       .last()

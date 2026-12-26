@@ -2,7 +2,8 @@ import { dayKey, monthGrid, weekNumber, type DayKey, type WeekRule } from '@agen
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { useLocale, useToday } from '../app/AppProviders.tsx'
 import { CalendarIcon, ChevronLeftIcon, ChevronRightIcon } from '../app/icons.tsx'
-import { placePopup, type Placement } from './popupPlacement.ts'
+import { focusedEditor } from '../editor/focusedEditor.ts'
+import { popupShift } from './popupPlacement.ts'
 import { format, formatRange, weekTitle } from './weeks.ts'
 
 interface Props {
@@ -18,39 +19,30 @@ export function MonthPicker({
   onPick,
   open,
   setOpen,
-  strip,
-  button = true,
 }: Props & {
   open: boolean
   setOpen: (open: boolean) => void
-  /** False: no button, the month pops up only when opened otherwise (the command palette). */
-  button?: boolean
-  /** How the week strip with the button lies: the month pops up below or beside it. */
-  strip: 'across' | 'standing'
 }) {
   const container = useRef<HTMLDivElement>(null)
   return (
     <div ref={container} className="month-picker">
-      {button && (
-        <button
-          type="button"
-          className="icon"
-          aria-label="Choose a day"
-          title="Choose a day"
-          aria-expanded={open}
-          onClick={() => {
-            setOpen(!open)
-          }}
-        >
-          <CalendarIcon />
-        </button>
-      )}
+      <button
+        type="button"
+        className="icon"
+        aria-label="Choose a day"
+        title="Choose a day"
+        aria-expanded={open}
+        onClick={() => {
+          setOpen(!open)
+        }}
+      >
+        <CalendarIcon />
+      </button>
       {open && (
         <MonthCalendar
           focus={focus}
           rule={rule}
           picker={container}
-          strip={strip}
           onPick={(day) => {
             setOpen(false)
             onPick(day)
@@ -68,42 +60,44 @@ function MonthCalendar({
   focus,
   rule,
   picker,
-  strip,
   onPick,
   onClose,
 }: Props & {
   /** The calendar with its button: a press on the button is the button's to handle. */
   picker: RefObject<HTMLElement | null>
-  strip: 'across' | 'standing'
   onClose: () => void
 }) {
   const ref = useRef<HTMLDivElement>(null)
-  const [placement, setPlacement] = useState<Placement | undefined>(undefined)
-  // Placed before it is painted, on the side with room for it. The button is found from here, as
+  const [shift, setShift] = useState(0)
+  // Placed before it is painted, so that it is on the screen. The button is found from here, as
   // the picker's ref is not set yet when it mounts open.
   useLayoutEffect(() => {
     const month = ref.current
     const button = month?.parentElement?.querySelector(':scope > button')
     if (month === null || button === null || button === undefined) return
-    const viewport = { width: window.innerWidth, height: window.innerHeight }
-    setPlacement(
-      placePopup(button.getBoundingClientRect(), month.getBoundingClientRect(), viewport, strip),
-    )
-  }, [strip])
+    setShift(popupShift(button.getBoundingClientRect(), month.getBoundingClientRect()))
+  }, [])
   const [month, setMonth] = useState(monthOf(focus))
   const title = useMonthTitle(month)
 
   const close = useEffectEvent(onClose)
   useEffect(() => {
-    // The keyboard moves into the calendar, and Escape gives it back to where it was. Picking a
-    // day or pressing elsewhere puts focus where the user went instead.
+    // The keyboard moves into the calendar, and Escape gives it back to where it was. Opened from
+    // the command palette, that place is gone: back to the page being written in, or else to the
+    // calendar's button. Picking a day or pressing elsewhere puts focus where the user went.
     const before = document.activeElement
     const current = ref.current?.querySelector<HTMLElement>('[aria-current="date"]')
     ;(current ?? ref.current?.querySelector('button'))?.focus()
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return
       close()
-      if (before instanceof HTMLElement && before.isConnected) before.focus()
+      if (before instanceof HTMLElement && before !== document.body && before.isConnected) {
+        before.focus()
+        return
+      }
+      const editor = focusedEditor()
+      if (editor !== undefined) editor.focus()
+      else picker.current?.querySelector('button')?.focus()
     }
     const onPointerDown = (event: PointerEvent) => {
       if (!picker.current?.contains(event.target as Node)) close()
@@ -122,8 +116,7 @@ function MonthCalendar({
       className="popup month-calendar"
       role="dialog"
       aria-label={title}
-      data-side={placement?.side}
-      data-align={placement?.align}
+      style={{ right: -shift }}
     >
       <MonthGrid focus={focus} rule={rule} month={month} setMonth={setMonth} onPick={onPick} />
     </div>

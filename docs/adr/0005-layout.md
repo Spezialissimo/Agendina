@@ -214,6 +214,28 @@ behind a » strip that pushes the other pages aside (same design document).
   only, the shortcuts added later): a tap never puts the cursor in a page, nor does a reload, so
   the side the desktop would keep is unknown there. Today and picking a day are unchanged. Picking a day opens the day page.
 
+Refinement (week strip switch and two drawers, redesign, 2026-12): the week strip is no longer a
+panel but a switch of the layout, and drawers are only at the sides. This replaces what the
+refinements above say about the strip panel and about top and bottom drawers.
+
+- A layout is `{ weekStrip, main, drawers }`, `drawers` having at most `left` and `right`. A panel
+  is a page or the calendar. `OPEN_PLANNER` is the `pages` split (keeping its id, so the splitter
+  sizes saved for it still apply) and `PHONE_JOURNAL` the `phone-pages` accordion, both with the
+  switch on. `MIN_STRIP_SIZE` is gone: every pane has the same least size.
+- Stored layouts are upgraded when read (`upgradeLayout` in `core`, from `LayoutSchema`), also
+  those a tab of the previous release saves. A boolean `weekStrip` marks the new shape; anything
+  without it is read as the previous one. A strip panel anywhere turns the switch on and goes,
+  and a group or drawer left empty goes with it. The pages of a top drawer go above the main area
+  and those of a bottom drawer below it, in a column split sized like the drawers, the main area
+  keeping at least `MIN_PANE_SIZE`. A main area left empty takes the top and bottom pages, else
+  the left drawer, else the right one. No page is added or lost, so every layout the previous
+  release accepted is still accepted: a rejected one would reset all of the user's settings.
+- The previous release (ADR 0012) can read what is written now, as `closeOnBlur` is still there.
+  A tab or server of that release ignores the switch and shows such a layout without its strip.
+  Its client sends all settings on every save, so any change saved from an open tab of that
+  release turns the switch off in every custom layout. Presets are unaffected and no page is
+  lost.
+
 Still to come: more presets (Phase 12).
 
 ## Consequences

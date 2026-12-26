@@ -26,18 +26,15 @@ interface Props {
   resizable: boolean
   /** Called with a drawer's new size when the user finishes resizing it. */
   onResizeDrawer: (edge: Edge, size: number) => void
-  /** `parent`: how a drawer lies beside the main area (left and right in a row); none for it. */
-  renderNode: (node: ResolvedNode, parent?: 'row' | 'column') => ReactNode
+  renderNode: (node: ResolvedNode) => ReactNode
 }
 
-/** Along a row for the left and right drawers; which way their size grows on screen. */
-const ROW: Record<Edge, boolean> = { top: false, left: true, right: true, bottom: false }
-const GROWS: Record<Edge, 1 | -1> = { top: 1, left: 1, right: -1, bottom: -1 }
+/** Which way a drawer's size grows on screen, along the row. */
+const GROWS: Record<Edge, 1 | -1> = { left: 1, right: -1 }
 
 /**
- * The main area with the layout's drawers around it, each pushing it aside when open: top and
- * bottom ones across the whole width, left and right ones between them. A closed drawer is a strip
- * with its button; its pages are not rendered. A drawer stays open or closed as the user left it.
+ * The main area with the layout's drawers on its left and right, each pushing it aside when open.
+ * A closed drawer is a strip with its button; its pages are not rendered. A drawer stays open or closed as the user left it.
  */
 export function DrawerFrame({
   layout,
@@ -58,20 +55,15 @@ export function DrawerFrame({
   const sizeOf = (edge: Edge) =>
     dragged?.edge === edge ? dragged.size : (layout.drawers[edge]?.size ?? 0)
 
-  /** The length of the pages area along the drawer's axis, which its size is a share of. */
-  const extent = (edge: Edge) => {
-    const rect = frame.current?.getBoundingClientRect()
-    const length = (ROW[edge] ? rect?.width : rect?.height) ?? 0
+  /** The width of the pages area, which a drawer's size is a share of. */
+  const extent = () => {
+    const length = frame.current?.getBoundingClientRect().width ?? 0
     return length > 0 ? length : 1
   }
 
   const hasDrawers = DRAWER_EDGES.some((edge) => layout.drawers[edge] !== undefined)
   const style = drawerTracks(
     Object.fromEntries(DRAWER_EDGES.filter(isOpen).map((edge) => [edge, sizeOf(edge)])),
-    DRAWER_EDGES.filter((edge) => {
-      const node = layout.drawers[edge]?.node
-      return node?.type === 'panel' && node.view.type === 'weekStrip'
-    }),
   )
 
   return (
@@ -97,7 +89,7 @@ export function DrawerFrame({
           >
             {open && (
               <div id={pagesId} className="drawer-pages">
-                {renderNode(drawer.node, ROW[edge] ? 'row' : 'column')}
+                {renderNode(drawer.node)}
               </div>
             )}
             <button
@@ -119,7 +111,7 @@ export function DrawerFrame({
               <DrawerSeparator
                 edge={edge}
                 size={sizeOf(edge)}
-                extent={() => extent(edge)}
+                extent={extent}
                 onDrag={(size) => {
                   setDragged(size === undefined ? undefined : { key, edge, size })
                 }}
@@ -137,23 +129,17 @@ export function DrawerFrame({
 }
 
 /**
- * The tracks of a `.drawer-frame` grid: each drawer in `open` takes its share of the room, the main
- * area what is left; the other edges take only what they need (a closed strip, or nothing).
+ * The columns of a `.drawer-frame` grid: each drawer in `open` takes its share of the room, the
+ * main area what is left; the other edges take only what they need (a closed strip, or nothing).
  */
-export function drawerTracks(
-  open: Partial<Record<Edge, number>>,
-  /** Edges whose drawer is never smaller than its content (a week strip, which must not be cut). */
-  fitContent: readonly Edge[] = [],
-): CSSProperties {
+export function drawerTracks(open: Partial<Record<Edge, number>>): CSSProperties {
   const track = (edge: Edge) => {
     const size = open[edge]
-    if (size === undefined) return 'auto'
-    return `minmax(${fitContent.includes(edge) ? 'min-content' : '0'}, ${String(size)}fr)`
+    return size === undefined ? 'auto' : `minmax(0, ${String(size)}fr)`
   }
-  const rest = (a: Edge, b: Edge) => `minmax(0, ${String(1 - (open[a] ?? 0) - (open[b] ?? 0))}fr)`
+  const rest = 1 - (open.left ?? 0) - (open.right ?? 0)
   return {
-    gridTemplateColumns: `${track('left')} ${rest('left', 'right')} ${track('right')}`,
-    gridTemplateRows: `${track('top')} ${rest('top', 'bottom')} ${track('bottom')}`,
+    gridTemplateColumns: `${track('left')} minmax(0, ${String(rest)}fr) ${track('right')}`,
   }
 }
 
@@ -173,10 +159,9 @@ export function DrawerSeparator({
   onDrag: (size: number | undefined) => void
   onCommit: (size: number) => void
 }) {
-  const row = ROW[edge]
   const resized = (from: number, distance: number, length: number) =>
     clamp(from + (GROWS[edge] * distance) / length)
-  const drag = useSeparatorDrag<{ from: number; length: number }>(row, {
+  const drag = useSeparatorDrag<{ from: number; length: number }>(true, {
     move: ({ from, length }, distance) => {
       onDrag(resized(from, distance, length))
     },
@@ -188,7 +173,7 @@ export function DrawerSeparator({
     },
   })
   const onKeyDown = (event: KeyboardEvent) => {
-    const step = arrowStep(event, row)
+    const step = arrowStep(event, true)
     if (step === 0) return
     event.preventDefault()
     onCommit(clamp(size + GROWS[edge] * step * KEYBOARD_STEP))
@@ -197,7 +182,7 @@ export function DrawerSeparator({
     <div
       role="separator"
       aria-label={`Resize ${edge} drawer`}
-      aria-orientation={row ? 'vertical' : 'horizontal'}
+      aria-orientation="vertical"
       aria-valuenow={Math.round(size * 100)}
       aria-valuemin={Math.round(MIN_DRAWER_SIZE * 100)}
       aria-valuemax={Math.round(MAX_DRAWER_SIZE * 100)}

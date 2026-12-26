@@ -4,6 +4,7 @@ import {
   MAX_CUSTOM_LAYOUTS,
   OPEN_PLANNER,
   activeLayout,
+  setWeekStrip,
   layoutsFor,
 } from '@agendina/core'
 import { screen, waitFor, within } from '@testing-library/react'
@@ -43,7 +44,7 @@ describe('named layouts', () => {
   const panelNames = () =>
     screen.queryAllByRole('group', { name: /panel$/ }).map((p) => p.getAttribute('aria-label'))
   const weekPage = () => screen.queryByRole('region', { name: 'Week 44' })
-  /** The splitter between the week and the day (in Open planner, the other is below the strip). */
+  /** The splitter between the week and the day. */
   const separator = () => {
     const found = screen
       .getAllByRole('separator', { name: 'Resize pages' })
@@ -83,7 +84,7 @@ describe('named layouts', () => {
   const dayOnlyLayout = async (user: User) => {
     await openEditor(user, 'Duplicate and edit Open planner')
     await user.click(panel('Selected week').getByRole('button', { name: 'Delete page' }))
-    await user.click(panel('Week strip').getByRole('button', { name: 'Delete page' }))
+    await user.click(screen.getByRole('switch', { name: 'Week strip' }))
     await saveEditor(user)
   }
 
@@ -333,6 +334,7 @@ describe('named layouts', () => {
   it('draws the drawers on the layout card', async () => {
     await api.saveSettings(
       settingsWithLayout({
+        weekStrip: true,
         main: OPEN_PLANNER.main,
         drawers: {
           left: {
@@ -356,6 +358,17 @@ describe('named layouts', () => {
       'Day after',
     )
     expect(card('Open planner')?.querySelector('[data-drawer]')).toBeNull()
+  })
+
+  it('draws the week strip along the top of a layout card when its switch is on', async () => {
+    await api.saveSettings(settingsWithLayout(setWeekStrip(OPEN_PLANNER, false)))
+    const { user } = await start()
+    await openSettings(user)
+
+    const preview = (name: string) =>
+      list().getByRole('radio', { name }).closest('.layout-card')?.querySelector('.layout-preview')
+    expect(preview('Open planner')?.firstElementChild).toHaveClass('layout-preview-strip')
+    expect(preview('Custom layout 1')?.querySelector('.layout-preview-strip')).toBeNull()
   })
 
   describe(`with ${String(MAX_CUSTOM_LAYOUTS)} custom layouts`, () => {

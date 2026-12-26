@@ -1,6 +1,6 @@
 import {
   DRAWER_EDGES,
-  minimumSize,
+  MIN_PANE_SIZE,
   setNodeSplitSizes,
   treesOf,
   type Edge,
@@ -15,12 +15,8 @@ import {
 
 export type LayoutProblem = 'no-editable-page' | 'duplicate-page'
 
-/**
- * What a panel shows: a page (its kind and distance from the focused day), the calendar or the
- * week strip.
- */
-export type PanelContent =
-  Pick<NotePanel, 'kind' | 'offset'> | { kind: 'calendar' } | { kind: 'weekStrip' }
+/** What a panel shows: a page (its kind and distance from the focused day) or the calendar. */
+export type PanelContent = Pick<NotePanel, 'kind' | 'offset'> | { kind: 'calendar' }
 
 export function panelContent(panel: Panel): PanelContent {
   return panel.type === 'note' ? { kind: panel.kind, offset: panel.offset } : { kind: panel.type }
@@ -318,11 +314,11 @@ function pair(
 function withMinimumSizes(group: GroupNode): GroupNode {
   if (group.type === 'accordion') return group
   const sizes = group.children.map((c) => c.size)
-  if (group.children.every(({ node, size }) => size >= minimumSize(node))) return group
+  if (group.children.every(({ size }) => size >= MIN_PANE_SIZE)) return group
   return setNodeSplitSizes(group, group.id, sizes) as SplitNode
 }
 
-/** The page a new panel shows: never the calendar or the week strip, chosen on purpose. */
+/** The page a new panel shows: never the calendar, chosen on purpose. */
 function freeContent(trees: LayoutNode[]): Pick<NotePanel, 'kind' | 'offset'> {
   const shown = new Set(trees.flatMap(panelsIn).map(({ panel }) => contentKey(panelContent(panel))))
   const free = (content: PanelContent) => !shown.has(contentKey(content))
@@ -339,7 +335,8 @@ function freeContent(trees: LayoutNode[]): Pick<NotePanel, 'kind' | 'offset'> {
   }
 }
 
-function freeId(trees: LayoutNode[], prefix: 'panel' | 'split'): string {
+/** The first `prefix-n` that no node of `trees` has. */
+export function freeId(trees: LayoutNode[], prefix: 'panel' | 'split'): string {
   const used = new Set(trees.flatMap(idsOf))
   for (let n = 1; ; n++) {
     const id = `${prefix}-${String(n)}`
@@ -460,6 +457,11 @@ export function removePanel(layout: Layout, panelId: string): Layout {
     }
   }
   return inAreaOfPanel(layout, panelId, (tree) => removePanelIn(tree, panelId))
+}
+
+/** Returns a copy of `layout` with the week strip switched on or off. */
+export function setWeekStrip(layout: Layout, shown: boolean): Layout {
+  return { ...layout, weekStrip: shown }
 }
 
 /** `layout` without the drawer on `edge`. */

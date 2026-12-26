@@ -36,36 +36,19 @@ export function revealPage(
 
 const isPage = (page: Pick<NoteView, 'kind' | 'key'>) => (view: PanelView) =>
   view.type === 'note' && view.kind === page.kind && view.key === page.key
-const isWeekStrip = (view: PanelView) => view.type === 'weekStrip'
 
 /** The drawer whose tree holds `page`; none when it is in the main area or not shown. */
 export function drawerWithPage(
   layout: ResolvedLayout,
   page: Pick<NoteView, 'kind' | 'key'>,
 ): Edge | undefined {
-  return drawerWith(layout, isPage(page))
-}
-
-/** The drawer holding the first week strip; none when it is in the main area or not shown. */
-export function drawerWithWeekStrip(layout: ResolvedLayout): Edge | undefined {
-  return drawerWith(layout, isWeekStrip)
-}
-
-function drawerWith(
-  layout: ResolvedLayout,
-  matches: (view: PanelView) => boolean,
-): Edge | undefined {
+  const matches = isPage(page)
   // The main area comes first, as in `revealView`: a view in both is "in" the main area.
   if (accordionsAround(layout.main, matches) !== undefined) return undefined
   return DRAWER_EDGES.find((edge) => {
     const drawer = layout.drawers[edge]
     return drawer !== undefined && accordionsAround(drawer.node, matches) !== undefined
   })
-}
-
-/** `open` changed so that the first week strip is in an open child, as `revealPage` does. */
-export function revealWeekStrip(layout: ResolvedLayout, open: OpenChildren): OpenChildren {
-  return revealView(layout, isWeekStrip, open)
 }
 
 function revealView(

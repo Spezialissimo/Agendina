@@ -15,12 +15,7 @@ export interface CalendarPanel {
   type: 'calendar'
 }
 
-/** The days of the focused week, to pick one, with the week arrows and the month pop-up. */
-export interface WeekStripPanel {
-  type: 'weekStrip'
-}
-
-export type Panel = NotePanel | CalendarPanel | WeekStripPanel
+export type Panel = NotePanel | CalendarPanel
 
 export interface PanelNode {
   type: 'panel'
@@ -51,10 +46,10 @@ export type GroupNode = SplitNode | AccordionNode
 /** A tree of groups whose leaves are panels. */
 export type LayoutNode = PanelNode | GroupNode
 
-export type Edge = 'top' | 'left' | 'right' | 'bottom'
+export type Edge = 'left' | 'right'
 
 /** Reading order of the drawers. */
-export const DRAWER_EDGES: readonly Edge[] = ['top', 'left', 'right', 'bottom']
+export const DRAWER_EDGES: readonly Edge[] = ['left', 'right']
 
 /** A tree of pages kept behind a strip at one edge of the pages area. */
 export interface Drawer {
@@ -71,14 +66,18 @@ export const MIN_DRAWER_SIZE = 0.1
 export const MAX_DRAWER_SIZE = 0.45
 export const DEFAULT_DRAWER_SIZE = 0.3
 
-/** The pages area below the top bar: the main area, and up to one drawer on each edge. */
+/**
+ * What a screen shows: in the pages area, the main area and up to one drawer on each side; and
+ * whether the week strip (the days of the focused week) is on.
+ */
 export interface Layout {
+  weekStrip: boolean
   main: LayoutNode
   drawers: Drawers
 }
 
-export function layoutOf(main: LayoutNode, drawers: Drawers = {}): Layout {
-  return { main, drawers }
+export function layoutOf(main: LayoutNode, drawers: Drawers = {}, weekStrip = true): Layout {
+  return { weekStrip, main, drawers }
 }
 
 /**
@@ -113,13 +112,7 @@ export interface CalendarView {
   focus: DayKey
 }
 
-export interface WeekStripView {
-  type: 'weekStrip'
-  /** The focused day: the strip shows its week and marks it. */
-  focus: DayKey
-}
-
-export type PanelView = NoteView | CalendarView | WeekStripView
+export type PanelView = NoteView | CalendarView
 
 export type ResolvedNode =
   | { type: 'panel'; id: string; view: PanelView }
@@ -143,75 +136,43 @@ export interface ResolvedDrawer {
 }
 
 export interface ResolvedLayout {
+  weekStrip: boolean
   main: ResolvedNode
   drawers: Partial<Record<Edge, ResolvedDrawer>>
 }
 
 export const MIN_PANE_SIZE = 0.15
 
-/**
- * The least share of a week strip: the page keeps it no smaller than its content, which is
- * readable at any share, so it only needs to stay above 0.
- */
-export const MIN_STRIP_SIZE = 0.02
-
-/**
- * The phone's layout: the week strip on top, always there, and below it the day and the week
- * folded into an accordion, one open at a time.
- */
+/** The phone's layout: the day and the week folded into an accordion, one open at a time. */
 export const PHONE_JOURNAL: Layout = layoutOf({
-  type: 'split',
-  id: 'phone-journal',
+  type: 'accordion',
+  id: 'phone-pages',
   direction: 'column',
   children: [
-    // As low as it can be: its content keeps it as tall as it needs.
-    { size: MIN_STRIP_SIZE, node: { type: 'panel', id: 'strip', panel: { type: 'weekStrip' } } },
     {
-      size: 1 - MIN_STRIP_SIZE,
-      node: {
-        type: 'accordion',
-        id: 'phone-pages',
-        direction: 'column',
-        children: [
-          {
-            size: 0.5,
-            node: { type: 'panel', id: 'day', panel: { type: 'note', kind: 'day', offset: 0 } },
-          },
-          {
-            size: 0.5,
-            node: { type: 'panel', id: 'week', panel: { type: 'note', kind: 'week', offset: 0 } },
-          },
-        ],
-      },
+      size: 0.5,
+      node: { type: 'panel', id: 'day', panel: { type: 'note', kind: 'day', offset: 0 } },
+    },
+    {
+      size: 0.5,
+      node: { type: 'panel', id: 'week', panel: { type: 'note', kind: 'week', offset: 0 } },
     },
   ],
 })
 
-/** The default layout: the week strip on top, the week page on the left, the day on the right. */
+/** The default layout: the week page on the left, the day on the right. */
 export const OPEN_PLANNER: Layout = layoutOf({
   type: 'split',
-  id: 'planner',
-  direction: 'column',
+  id: 'pages',
+  direction: 'row',
   children: [
-    // A low strip: its content keeps it as tall as it needs.
-    { size: 0.1, node: { type: 'panel', id: 'strip', panel: { type: 'weekStrip' } } },
     {
-      size: 0.9,
-      node: {
-        type: 'split',
-        id: 'pages',
-        direction: 'row',
-        children: [
-          {
-            size: 0.45,
-            node: { type: 'panel', id: 'week', panel: { type: 'note', kind: 'week', offset: 0 } },
-          },
-          {
-            size: 0.55,
-            node: { type: 'panel', id: 'day', panel: { type: 'note', kind: 'day', offset: 0 } },
-          },
-        ],
-      },
+      size: 0.45,
+      node: { type: 'panel', id: 'week', panel: { type: 'note', kind: 'week', offset: 0 } },
+    },
+    {
+      size: 0.55,
+      node: { type: 'panel', id: 'day', panel: { type: 'note', kind: 'day', offset: 0 } },
     },
   ],
 })
@@ -224,7 +185,7 @@ export function resolveLayout(layout: Layout, focus: DayKey, rule: WeekRule): Re
       drawers[edge] = { ...drawer, node: resolveNode(drawer.node, focus, rule) }
     }
   }
-  return { main: resolveNode(layout.main, focus, rule), drawers }
+  return { weekStrip: layout.weekStrip, main: resolveNode(layout.main, focus, rule), drawers }
 }
 
 export function resolveNode(layout: LayoutNode, focus: DayKey, rule: WeekRule): ResolvedNode {
@@ -246,8 +207,8 @@ export function resolveNode(layout: LayoutNode, focus: DayKey, rule: WeekRule): 
 
 /**
  * Returns a copy of `layout` where the split `splitId` has the given sizes, as fractions that
- * add up to 1 and are at least `MIN_PANE_SIZE` each (`MIN_STRIP_SIZE` for a week strip). When
- * those minimums do not fit (7 pages or more), each is lowered to at most 1 / (2 × panes). Panes
+ * add up to 1 and are at least `MIN_PANE_SIZE` each. When those minimums do not fit (7 pages or
+ * more), each is lowered to at most 1 / (2 × panes). Panes
  * above that floor keep the proportions asked for.
  */
 export function setSplitSizes(layout: Layout, splitId: string, sizes: number[]): Layout {
@@ -260,7 +221,7 @@ export function setSplitSizes(layout: Layout, splitId: string, sizes: number[]):
     const drawer = layout.drawers[edge]
     if (drawer !== undefined) drawers[edge] = { ...drawer, node: resize(drawer.node) }
   }
-  return { main: resize(layout.main), drawers }
+  return { ...layout, main: resize(layout.main), drawers }
 }
 
 /** `setSplitSizes` for one tree. */
@@ -279,10 +240,7 @@ export function setNodeSplitSizes(tree: LayoutNode, splitId: string, sizes: numb
     if (sizes.length !== node.children.length) {
       throw new Error(`Split "${splitId}" needs ${node.children.length} sizes, got ${sizes.length}`)
     }
-    const fractions = clampFractions(
-      sizes,
-      node.children.map((child) => minimumSize(child.node)),
-    )
+    const fractions = clampFractions(sizes)
     return {
       ...node,
       children: node.children.map((child, i) => ({ ...child, size: fractions[i] as number })),
@@ -319,40 +277,29 @@ function resolveNote(panel: NotePanel, focus: DayKey, rule: WeekRule): NoteView 
   return { type: 'note', kind: panel.kind, key, selected: panel.offset === 0 }
 }
 
-/** The least share of a split a node may have. */
-export function minimumSize(node: LayoutNode): number {
-  return node.type === 'panel' && node.panel.type === 'weekStrip' ? MIN_STRIP_SIZE : MIN_PANE_SIZE
-}
-
 /**
- * The least share each child of a split gets: its minimum size, or, when the minimums of all
- * children add up to 1 or more, at most 1 / (2 × children), so they always fit.
+ * Normalizes sizes to fractions of 1, raising any pane below the floor to it; the others keep the
+ * proportions asked for. The floor is `MIN_PANE_SIZE`, or, when that many minimums add up to 1 or
+ * more, at most 1 / (2 × panes), so they always fit.
  */
-function splitFloors(minimums: number[]): number[] {
-  if (minimums.reduce((a, b) => a + b, 0) < 1) return minimums
-  return minimums.map((minimum) => Math.min(minimum, 1 / (2 * minimums.length)))
-}
-
-/**
- * Normalizes sizes to fractions of 1, raising any pane below its floor (see `splitFloors`) to
- * that floor; the others keep the proportions asked for.
- */
-function clampFractions(sizes: number[], minimums: number[]): number[] {
-  const floors = splitFloors(minimums)
-  const least = (i: number) => floors[i] ?? MIN_PANE_SIZE
+function clampFractions(sizes: number[]): number[] {
+  const least =
+    sizes.length * MIN_PANE_SIZE < 1
+      ? MIN_PANE_SIZE
+      : Math.min(MIN_PANE_SIZE, 1 / (2 * sizes.length))
 
   const clamped = new Set<number>()
   for (;;) {
     const free = sizes.reduce((sum, s, i) => (clamped.has(i) ? sum : sum + Math.max(s, 0)), 0)
-    const remaining = 1 - [...clamped].reduce((sum, i) => sum + least(i), 0)
+    const remaining = 1 - clamped.size * least
     const fractions = sizes.map((s, i) =>
       clamped.has(i)
-        ? least(i)
+        ? least
         : free > 0
           ? (Math.max(s, 0) / free) * remaining
           : remaining / (sizes.length - clamped.size),
     )
-    const tooSmall = fractions.findIndex((f, i) => !clamped.has(i) && f < least(i))
+    const tooSmall = fractions.findIndex((f, i) => !clamped.has(i) && f < least)
     if (tooSmall === -1) return fractions
     clamped.add(tooSmall)
   }

@@ -67,17 +67,10 @@ export const COMMANDS = [
     context: 'global',
     defaultBindings: ['Mod+Backslash'],
   },
-  { id: 'drawer.toggleTop', title: 'Toggle top drawer', context: 'global', defaultBindings: [] },
   { id: 'drawer.toggleLeft', title: 'Toggle left drawer', context: 'global', defaultBindings: [] },
   {
     id: 'drawer.toggleRight',
     title: 'Toggle right drawer',
-    context: 'global',
-    defaultBindings: [],
-  },
-  {
-    id: 'drawer.toggleBottom',
-    title: 'Toggle bottom drawer',
     context: 'global',
     defaultBindings: [],
   },

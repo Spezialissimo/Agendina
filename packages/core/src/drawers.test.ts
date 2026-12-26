@@ -17,14 +17,14 @@ describe('drawers', () => {
   })
 
   it('refuses a second drawer on the same edge', () => {
-    expect(() => addDrawer(addDrawer(OPEN_PLANNER, 'top'), 'top')).toThrow()
+    expect(() => addDrawer(addDrawer(OPEN_PLANNER, 'left'), 'left')).toThrow()
   })
 
   it('removes a drawer with its pages, and refuses when there is none', () => {
-    const removed = removeDrawer(addDrawer(OPEN_PLANNER, 'top'), 'top')
+    const removed = removeDrawer(addDrawer(OPEN_PLANNER, 'right'), 'right')
 
     expect(removed.drawers).toEqual({})
-    expect(() => removeDrawer(OPEN_PLANNER, 'top')).toThrow()
+    expect(() => removeDrawer(OPEN_PLANNER, 'right')).toThrow()
   })
 
   it('keeps a drawer between 0.1 and 0.45 of the screen', () => {

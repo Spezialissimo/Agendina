@@ -44,7 +44,7 @@ export function checkbox(page: Page, label: string) {
 
 /**
  * The first page of the planner. Pages render only once the settings and live updates are ready,
- * so this tells a ready planner on every screen (the phone's week strip is in a closed drawer).
+ * so this tells a ready planner on every screen.
  */
 function plannerReady(page: Page) {
   return page.locator('.planner [data-page-kind]').first()

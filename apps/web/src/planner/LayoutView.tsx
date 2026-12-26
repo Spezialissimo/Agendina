@@ -5,7 +5,6 @@ import { AccordionView } from './AccordionView.tsx'
 import { CalendarPage } from './CalendarPage.tsx'
 import { NotePage } from './NotePage.tsx'
 import { arrowStep, KEYBOARD_STEP, useSeparatorDrag } from './separator.ts'
-import { WeekStrip } from './WeekStrip.tsx'
 
 interface Props {
   layout: ResolvedNode
@@ -15,29 +14,18 @@ interface Props {
   open: OpenChildren
   /** Called when the user opens a closed child of an accordion. */
   onOpen: (accordionId: string, childId: string) => void
-  /** The direction of the split around this node, if any. */
-  parent?: 'row' | 'column' | undefined
 }
 
-export function LayoutView({ layout, onResize, open, onOpen, parent }: Props) {
+export function LayoutView({ layout, onResize, open, onOpen }: Props) {
   // The phone shows its preset as it ships: a splitter there would only get in a finger's way.
   const resizable = useScreen() !== 'phone'
   if (layout.type === 'panel') {
     const { view } = layout
     if (view.type === 'calendar') return <CalendarPage view={view} />
-    if (view.type === 'weekStrip') {
-      return <WeekStrip view={view} orientation={parent === 'row' ? 'vertical' : 'horizontal'} />
-    }
     return <NotePage view={view} />
   }
   const renderChild = (child: ResolvedNode) => (
-    <LayoutView
-      layout={child}
-      onResize={onResize}
-      open={open}
-      onOpen={onOpen}
-      parent={layout.direction}
-    />
+    <LayoutView layout={child} onResize={onResize} open={open} onOpen={onOpen} />
   )
   if (layout.type === 'accordion') {
     return (
@@ -80,17 +68,6 @@ export function SplitView<Node extends { id: string }>({
     return (row ? rect?.width : rect?.height) ?? 0
   }
   const children = () => [...(container.current?.querySelectorAll(':scope > .split-child') ?? [])]
-  /**
-   * The sizes as on the screen, which a resize starts from: a panel kept bigger than its share
-   * by its content (the week strip) would otherwise not move for the first part of a drag.
-   */
-  const onScreen = (): number[] => {
-    const lengths = children().map(lengthOf)
-    const total = lengths.reduce((a, b) => a + b, 0)
-    if (lengths.length !== sizes.length || lengths.some((l) => l === 0)) return sizes
-    return lengths.map((l) => round(l / total))
-  }
-
   const move = (index: number, from: number[], delta: number): number[] => {
     const next = [...from]
     const pair = (from[index] ?? 0) + (from[index + 1] ?? 0)
@@ -106,23 +83,18 @@ export function SplitView<Node extends { id: string }>({
   }
 
   /**
-   * A drag moves the sizes on the screen (`from`) by the pointer's distance as a share of
-   * `extent`, measured once when it starts; cancelled, it goes back to `before`.
+   * A drag moves the sizes it started from (`from`) by the pointer's distance as a share of
+   * `extent`, measured once when it starts; cancelled, it goes back to them.
    */
-  const drag = useSeparatorDrag<{
-    index: number
-    extent: number
-    from: number[]
-    before: number[]
-  }>(row, {
+  const drag = useSeparatorDrag<{ index: number; extent: number; from: number[] }>(row, {
     move: ({ index, extent, from }, distance) => {
       setSizes(move(index, from, distance / extent))
     },
     end: ({ index, extent, from }, distance) => {
       commit(move(index, from, distance / extent))
     },
-    cancel: ({ before }) => {
-      setSizes(before)
+    cancel: ({ from }) => {
+      setSizes(from)
     },
   })
 
@@ -130,7 +102,7 @@ export function SplitView<Node extends { id: string }>({
     const step = arrowStep(event, row)
     if (step === 0) return
     event.preventDefault()
-    commit(move(index, onScreen(), step * KEYBOARD_STEP))
+    commit(move(index, sizes, step * KEYBOARD_STEP))
   }
 
   /** The length the panels take, which a fraction is of. */
@@ -156,12 +128,7 @@ export function SplitView<Node extends { id: string }>({
               className="separator"
               onKeyDown={onKeyDown(index - 1)}
               onPointerDown={(event) => {
-                drag.start(event, {
-                  index: index - 1,
-                  extent: extent(),
-                  from: onScreen(),
-                  before: sizes,
-                })
+                drag.start(event, { index: index - 1, extent: extent(), from: sizes })
               }}
               {...drag.handlers}
             />

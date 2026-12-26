@@ -2,7 +2,6 @@ import {
   DRAWER_EDGES,
   OPEN_PLANNER,
   PHONE_JOURNAL,
-  layoutOf,
   setSplitSizes,
   treesOf,
   type Edge,
@@ -200,8 +199,7 @@ export function deleteLayout(layouts: Layouts, id: string): Layouts {
  * gets its sizes, the active one first; an arrangement no layout has becomes a new custom layout,
  * shown on the desktop (dropped when there is no room). No layout's arrangement is replaced.
  */
-export function adoptLegacyLayout(layouts: Layouts, tree: LayoutNode): Layouts {
-  const layout = layoutOf(tree)
+export function adoptLegacyLayout(layouts: Layouts, layout: Layout): Layouts {
   const active = activeLayout(layouts, 'desktop')
   const all = layoutsFor(layouts, 'desktop')
   const match = [active, ...all].find((l) => sameLayout(l.layout, layout, false))
@@ -266,6 +264,7 @@ function withSizes(layout: Layout, sizes: Record<string, number[]>): Layout {
 /** Whether two layouts show the same pages in the same arrangement, and optionally sizes. */
 function sameLayout(a: Layout, b: Layout, compareSizes: boolean): boolean {
   return (
+    a.weekStrip === b.weekStrip &&
     sameNode(a.main, b.main, compareSizes) &&
     DRAWER_EDGES.every((edge) => {
       const x = a.drawers[edge]

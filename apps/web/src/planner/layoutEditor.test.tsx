@@ -13,10 +13,7 @@ const panelNode = (id: string, kind: 'day' | 'week', offset: number): LayoutNode
   panel: { type: 'note', kind, offset },
 })
 
-/**
- * Open planner before the week strip became a panel: the week page, then the day page. The
- * editing tests start from it, shown as a custom layout, to keep to two pages.
- */
+/** The pages of Open planner: the week page, then the day page. */
 const WEEK_AND_DAY: LayoutNode = {
   type: 'split',
   id: 'pages',
@@ -124,11 +121,7 @@ describe('layout editor', () => {
 
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
       expect(editor()).toBeInTheDocument()
-      expect(panelNames()).toEqual([
-        'Week strip panel',
-        'Selected week panel',
-        'Selected day panel',
-      ])
+      expect(panelNames()).toEqual(['Selected week panel', 'Selected day panel'])
       // The notes themselves are away until the layout is saved or cancelled.
       // The only field is the layout's name.
       expect(screen.getAllByRole('textbox')).toEqual([
@@ -225,7 +218,9 @@ describe('layout editor', () => {
 
       // One page is open and the other one is a bar.
       expect(screen.getAllByRole('textbox')).toHaveLength(1)
-      expect(screen.getAllByRole('button', { expanded: false })).toHaveLength(1)
+      expect(
+        within(screen.getByRole('main')).getAllByRole('button', { expanded: false }),
+      ).toHaveLength(1)
       await waitFor(async () => {
         expect(JSON.stringify(await savedLayout())).toContain('"type":"accordion"')
       })
@@ -590,6 +585,7 @@ describe('layout editor', () => {
   describe('drawers', () => {
     /** The week page and the selected day; the day after in a drawer on the left. */
     const withLeftDrawer = (drawer: LayoutNode = panelNode('tomorrow', 'day', 1)): Layout => ({
+      weekStrip: true,
       main: WEEK_AND_DAY,
       drawers: { left: { node: drawer, size: 0.3, closeOnBlur: true } },
     })
@@ -610,13 +606,10 @@ describe('layout editor', () => {
       expect(
         screen.queryByRole('button', { name: 'Add a drawer on the left' }),
       ).not.toBeInTheDocument()
-      for (const name of [
-        'Add a drawer on the right',
-        'Add a drawer at the top',
-        'Add a drawer at the bottom',
-      ]) {
-        expect(screen.getByRole('button', { name })).toBeEnabled()
-      }
+      // Drawers only go on the left and the right.
+      expect(screen.getAllByRole('button', { name: /^Add a drawer/ })).toEqual([
+        screen.getByRole('button', { name: 'Add a drawer on the right' }),
+      ])
       await save(user)
       await waitFor(async () => {
         expect((await savedWholeLayout()).drawers).toMatchObject({
@@ -747,6 +740,7 @@ describe('layout editor', () => {
       it('does not move the only page of the main area into a drawer', async () => {
         await api.saveSettings(
           settingsWithLayout({
+            weekStrip: true,
             main: panelNode('week', 'week', 0),
             drawers: {
               left: { node: panelNode('tomorrow', 'day', 1), size: 0.3, closeOnBlur: true },
@@ -813,20 +807,22 @@ describe('layout editor', () => {
       expect(panel('Selected day').getByRole('button', { name: 'Delete page' })).toBeDisabled()
     })
 
-    it('shows the week strip of Open planner as a panel, which can be removed and put back once', async () => {
+    it('switches the week strip of the layout off and on in the header, not as a page', async () => {
       const { user } = await editLayout()
-      const weekShows = () => panel('Selected week').getByRole('combobox', { name: 'Shows' })
-      expect(panelNames()).toEqual([
-        'Week strip panel',
-        'Selected week panel',
-        'Selected day panel',
-      ])
-      expect(within(weekShows()).getByRole('option', { name: 'Week strip' })).toBeDisabled()
-
-      await user.click(panel('Week strip').getByRole('button', { name: 'Delete page' }))
-
+      const toggle = () => screen.getByRole('switch', { name: 'Week strip' })
+      expect(toggle()).toBeChecked()
       expect(panelNames()).toEqual(['Selected week panel', 'Selected day panel'])
-      expect(within(weekShows()).getByRole('option', { name: 'Week strip' })).toBeEnabled()
+      const shows = panel('Selected week').getByRole('combobox', { name: 'Shows' })
+      expect(within(shows).queryByRole('option', { name: 'Week strip' })).not.toBeInTheDocument()
+
+      await user.click(toggle())
+      expect(toggle()).not.toBeChecked()
+      await save(user)
+
+      expect(screen.queryByRole('navigation', { name: 'Week' })).not.toBeInTheDocument()
+      await waitFor(async () => {
+        expect((await savedWholeLayout()).weekStrip).toBe(false)
+      })
     })
 
     it('cannot show the same page twice', async () => {
@@ -854,9 +850,7 @@ describe('layout editor', () => {
 
       for (let pages = 2; pages < 7; pages++) await user.click(add())
 
-      expect(
-        panels().filter((p) => p.getAttribute('aria-label') !== 'Week strip panel'),
-      ).toHaveLength(7)
+      expect(panels()).toHaveLength(7)
       for (const name of [
         'Add page on the right',
         'Add page on the left',

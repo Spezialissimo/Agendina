@@ -4,12 +4,15 @@ import {
   OPEN_PLANNER,
   OPEN_PLANNER_ID,
   activeLayout,
+  US_WEEK,
   layoutOf,
   setSplitSizes,
   type Layout,
   type LayoutNode,
   type Layouts,
 } from '@agendina/core'
+import { anyLegacyLayout } from '@agendina/core/testing'
+import fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_SETTINGS, SettingsUpdate, UserSettings } from './settings.ts'
 
@@ -109,9 +112,92 @@ describe('UserSettings', () => {
     expect(settings).not.toHaveProperty('layout')
   })
 
+  /** Settings as the previous release stored them, showing `layout`. */
+  const stored = (layout: unknown) => ({
+    weekRule: US_WEEK,
+    keymap: { 'palette.open': ['Mod+KeyP'] },
+    layouts: {
+      ...DEFAULT_LAYOUTS,
+      custom: [{ id: 'custom-1', name: 'Mine', layout }],
+      active: { desktop: 'custom-1', phone: OPEN_PLANNER_ID },
+    },
+  })
+
+  it('keeps the other settings when a stored layout has a top drawer', () => {
+    const top = {
+      node: { type: 'panel', id: 'w', panel: { type: 'note', kind: 'week', offset: 0 } },
+      size: 0.3,
+      closeOnBlur: false,
+    }
+
+    const settings = UserSettings.parse(stored({ main: DAY_NODE, drawers: { top } }))
+
+    expect(settings.weekRule).toEqual(US_WEEK)
+    expect(settings.keymap).toEqual({ 'palette.open': ['Mod+KeyP'] })
+    expect(settings.layouts.custom[0]?.layout).toEqual({
+      weekStrip: false,
+      main: {
+        type: 'split',
+        id: 'split-1',
+        direction: 'column',
+        children: [
+          { node: top.node, size: 0.3 },
+          { node: DAY_NODE, size: 0.7 },
+        ],
+      },
+      drawers: {},
+    })
+  })
+
+  it('accepts every layout the previous release accepted', () => {
+    fc.assert(
+      fc.property(anyLegacyLayout({ valid: true }), (layout) => {
+        // Without drawers, also as saved before them: the bare tree.
+        const bare = Object.keys(layout.drawers).length === 0 ? [layout.main] : []
+        for (const saved of [layout, ...bare]) {
+          // As the database holds it.
+          const value = JSON.parse(JSON.stringify(stored(saved))) as unknown
+
+          const first = UserSettings.safeParse(value)
+
+          expect(first.error?.issues).toBeUndefined()
+          // What is written back reads the same.
+          expect(UserSettings.parse(JSON.parse(JSON.stringify(first.data)))).toEqual(first.data)
+        }
+      }),
+      { numRuns: 1000 },
+    )
+  })
+
+  it('takes the week strip of a single layout stored before named layouts into the switch', () => {
+    const layout = {
+      type: 'split',
+      id: 'planner',
+      direction: 'column',
+      children: [
+        { size: 0.1, node: { type: 'panel', id: 'strip', panel: { type: 'weekStrip' } } },
+        { size: 0.9, node: OPEN_PLANNER.main },
+      ],
+    }
+
+    const settings = UserSettings.parse({ weekRule: US_WEEK, keymap: {}, layout })
+
+    expect(settings.layouts).toEqual(DEFAULT_LAYOUTS)
+  })
+
   it('reads settings saved before named layouts existed', () => {
     const resized = setSplitSizes(OPEN_PLANNER, 'pages', [0.3, 0.7])
-    const before = { ...DEFAULT_SETTINGS, layout: resized.main, layouts: undefined }
+    // The previous release's Open planner, with its week strip.
+    const main = {
+      type: 'split',
+      id: 'planner',
+      direction: 'column',
+      children: [
+        { size: 0.1, node: { type: 'panel', id: 'strip', panel: { type: 'weekStrip' } } },
+        { size: 0.9, node: resized.main },
+      ],
+    }
+    const before = { ...DEFAULT_SETTINGS, layout: main, layouts: undefined }
 
     const settings = UserSettings.parse(before)
 

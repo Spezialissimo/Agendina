@@ -92,6 +92,5 @@ function title(node: ResolvedNode, locale: string, rule: WeekRule): string {
     return node.children.map((c) => title(c.node, locale, rule)).join(' · ')
   const { view } = node
   if (view.type === 'calendar') return 'Calendar'
-  if (view.type === 'weekStrip') return 'Week strip'
   return pageLabel(view.kind, view.key, locale, rule)
 }

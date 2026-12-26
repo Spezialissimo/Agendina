@@ -9,7 +9,9 @@ const note = (id: string, kind: 'day' | 'week', offset: number): LayoutNode => (
 })
 
 const calendar = (id: string): LayoutNode => ({ type: 'panel', id, panel: { type: 'calendar' } })
-const strip = (id: string): LayoutNode => ({ type: 'panel', id, panel: { type: 'weekStrip' } })
+/** A week strip panel, as the previous release stored it. */
+const strip = (id: string) =>
+  ({ type: 'panel', id, panel: { type: 'weekStrip' } }) as unknown as LayoutNode
 
 const row = (id: string, ...children: [LayoutNode, number][]): LayoutNode => ({
   type: 'split',
@@ -60,7 +62,6 @@ describe('LayoutSchema', () => {
       },
     ],
     ['only a week strip', strip('s')],
-    ['two week strips', row('r', [strip('a'), 1], [note('d', 'day', 0), 1], [strip('b'), 1])],
     [
       'a week strip with a field it does not have',
       row(
@@ -100,16 +101,22 @@ describe('LayoutSchema', () => {
     expect(LayoutSchema.parse(layoutOf(layout))).toEqual(layoutOf(layout))
   })
 
-  it('accepts a week strip next to a page to write in, and keeps it as it is', () => {
+  it('rejects a week strip panel in a layout with the switch', () => {
     const layout = row('r', [strip('s'), 1], [note('d', 'day', 0), 1])
 
-    expect(LayoutSchema.parse(layoutOf(layout))).toEqual(layoutOf(layout))
+    expect(LayoutSchema.safeParse(layoutOf(layout)).success).toBe(false)
+  })
+
+  it('reads a week strip panel stored by the previous release as the switch', () => {
+    const main = row('r', [strip('s'), 1], [note('d', 'day', 0), 1])
+
+    expect(LayoutSchema.parse({ main, drawers: {} })).toEqual(layoutOf(note('d', 'day', 0)))
   })
 
   it('accepts an accordion', () => {
     const layout = row(
       'r',
-      [strip('s'), 1],
+      [calendar('c'), 1],
       [accordion('acc', [note('d', 'day', 0), 1], [note('w', 'week', 0), 1]), 3],
     )
 
@@ -154,20 +161,22 @@ describe('LayoutSchema', () => {
 
   describe('drawers', () => {
     const drawer = (node: LayoutNode, size = 0.3) => ({ node, size, closeOnBlur: true })
-    const withDrawers = (drawers: unknown): unknown => ({ main: note('d', 'day', 0), drawers })
-
-    it('reads a layout saved before drawers as a main area without drawers', () => {
-      expect(LayoutSchema.parse(OPEN_PLANNER.main)).toEqual(OPEN_PLANNER)
+    const withDrawers = (drawers: unknown): unknown => ({
+      weekStrip: true,
+      main: note('d', 'day', 0),
+      drawers,
     })
 
-    it('accepts a drawer on each edge', () => {
+    it('reads a layout saved before drawers as a main area without drawers', () => {
+      expect(LayoutSchema.parse(OPEN_PLANNER.main)).toEqual({ ...OPEN_PLANNER, weekStrip: false })
+    })
+
+    it('accepts a drawer on each side', () => {
       const drawers: Drawers = {
-        top: drawer(note('t', 'day', 1)),
         left: drawer(note('l', 'day', 2)),
-        right: drawer(note('r', 'day', 3)),
-        bottom: drawer(calendar('b')),
+        right: drawer(calendar('r')),
       }
-      const layout: Layout = layoutOf(note('d', 'day', 0), drawers)
+      const layout: Layout = layoutOf(note('d', 'day', 0), drawers, false)
 
       expect(LayoutSchema.parse(layout)).toEqual(layout)
     })
@@ -191,6 +200,7 @@ describe('LayoutSchema', () => {
     it.each([
       ['a size below 0.1', { left: drawer(note('x', 'day', 1), 0.05) }],
       ['a size above 0.45', { left: drawer(note('x', 'day', 1), 0.5) }],
+      ['a top drawer in a layout with the switch', { top: drawer(note('x', 'day', 1)) }],
       ['an unknown edge', { middle: drawer(note('x', 'day', 1)) }],
     ])('rejects %s', (_, drawers) => {
       expect(LayoutSchema.safeParse(withDrawers(drawers)).success).toBe(false)

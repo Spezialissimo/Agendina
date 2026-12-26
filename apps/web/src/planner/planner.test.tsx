@@ -1,6 +1,6 @@
 import { DEFAULT_SETTINGS, type UserSettings } from '@agendina/contract'
 import { US_WEEK, activeLayout, type LayoutNode } from '@agendina/core'
-import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { Api } from '../api/client.ts'
 import { editorText, typeInto } from '../test/editor.ts'
@@ -8,12 +8,8 @@ import { renderApp } from '../test/render.tsx'
 import { settingsWithLayout } from '../test/settings.ts'
 import { PASSWORD, startTestServer, type TestServer } from '../test/server.ts'
 
-/** The split of the week and day pages in Open planner, below its week strip. */
 /** The main area of the layout on show on the desktop. */
 const mainOf = (settings: UserSettings) => activeLayout(settings.layouts, 'desktop').layout.main
-
-const pagesOf = (layout: LayoutNode) =>
-  layout.type === 'split' ? layout.children.find((c) => c.node.type === 'split')?.node : undefined
 
 describe('planner', () => {
   let server: TestServer
@@ -31,7 +27,7 @@ describe('planner', () => {
 
   const weekStrip = () => screen.getByRole('navigation', { name: 'Week' })
   const page = (name: string) => screen.getByRole('region', { name })
-  /** In Open planner, the splitter between the week and the day (the other is below the strip). */
+  /** In Open planner, the splitter between the week and the day. */
   const pagesSeparator = async () => {
     const all = await screen.findAllByRole('separator', { name: 'Resize pages' })
     const found = all.find((s) => s.getAttribute('aria-orientation') === 'vertical')
@@ -243,7 +239,7 @@ describe('planner', () => {
       expect(router.state.location.pathname).toBe('/day/2026-11-04')
       expect(await within(weekStrip()).findByText('Week 45')).toBeInTheDocument()
 
-      await user.click(within(weekStrip()).getByRole('button', { name: 'Today' }))
+      await user.click(screen.getByRole('button', { name: 'Today' }))
       expect(router.state.location.pathname).toBe('/day/2026-10-26')
     })
 
@@ -299,6 +295,37 @@ describe('planner', () => {
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
       expect(button).toHaveFocus()
     })
+
+    const openFromPalette = async (user: ReturnType<typeof renderApp>['user']) => {
+      await user.keyboard('{Meta>}k{/Meta}')
+      await user.keyboard('choose a day{Enter}')
+      await screen.findByRole('dialog', { name: 'October 2026' })
+    }
+
+    it('gives the keyboard back to the page being written in, opened from the palette', async () => {
+      const { user } = renderApp(server, '/day/2026-10-26')
+      const day = await screen.findByRole('textbox', { name: 'Monday, October 26, 2026' })
+      act(() => {
+        day.focus()
+      })
+      await openFromPalette(user)
+
+      await user.keyboard('{Escape}')
+
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+      expect(day).toHaveFocus()
+    })
+
+    it('gives the keyboard to its button on Escape when nothing was being written', async () => {
+      const { user } = renderApp(server, '/day/2026-10-26')
+      await screen.findByRole('textbox', { name: 'Monday, October 26, 2026' })
+      await openFromPalette(user)
+
+      await user.keyboard('{Escape}')
+
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Choose a day' })).toHaveFocus()
+    })
   })
 
   describe('signing out', () => {
@@ -323,7 +350,7 @@ describe('planner', () => {
       await screen.findByRole('button', { name: 'Sign in' })
 
       await api.login({ email: 'me@example.com', password: PASSWORD })
-      expect(pagesOf(mainOf(await api.settings()))).toMatchObject({
+      expect(mainOf(await api.settings())).toMatchObject({
         children: [{ size: 0.5 }, { size: 0.5 }],
       })
     })
@@ -343,7 +370,7 @@ describe('planner', () => {
       server.setOffline(false)
       window.dispatchEvent(new Event('online'))
       await waitFor(async () => {
-        expect(pagesOf(mainOf(await api.settings()))).toMatchObject({
+        expect(mainOf(await api.settings())).toMatchObject({
           children: [{ size: 0.5 }, { size: 0.5 }],
         })
       })
@@ -381,7 +408,7 @@ describe('planner', () => {
       expect(separator).toHaveAttribute('aria-valuenow', '55')
       await waitFor(async () => {
         const saved = await api.settings()
-        expect(pagesOf(mainOf(saved))).toMatchObject({ children: [{ size: 0.55 }, { size: 0.45 }] })
+        expect(mainOf(saved)).toMatchObject({ children: [{ size: 0.55 }, { size: 0.45 }] })
       })
     })
 
@@ -398,7 +425,7 @@ describe('planner', () => {
 
       expect(separator).toHaveAttribute('aria-valuenow', '30')
       await waitFor(async () => {
-        expect(pagesOf(mainOf(await api.settings()))).toMatchObject({
+        expect(mainOf(await api.settings())).toMatchObject({
           children: [{ size: 0.3 }, { size: 0.7 }],
         })
       })

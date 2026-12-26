@@ -187,17 +187,7 @@ describe('accordions', () => {
   })
 
   it('opens the page a touch navigation goes to, without moving the cursor', async () => {
-    await api.saveSettings(
-      settingsWithLayout({
-        type: 'split',
-        id: 'planner',
-        direction: 'column',
-        children: [
-          { size: 0.1, node: { type: 'panel', id: 'strip', panel: { type: 'weekStrip' } } },
-          { size: 0.9, node: WEEK_THEN_DAY },
-        ],
-      }),
-    )
+    await api.saveSettings(settingsWithLayout(WEEK_THEN_DAY))
     await open()
     const tuesday = within(screen.getByRole('navigation', { name: 'Week' })).getByRole('link', {
       name: /^Tue 27/,
@@ -216,17 +206,7 @@ describe('accordions', () => {
   ])(
     'keeps the open page when %s is pressed with the keyboard, keeping focus on it',
     async (name, key, page, closedPage) => {
-      await api.saveSettings(
-        settingsWithLayout({
-          type: 'split',
-          id: 'planner',
-          direction: 'column',
-          children: [
-            { size: 0.1, node: { type: 'panel', id: 'strip', panel: { type: 'weekStrip' } } },
-            { size: 0.9, node: WEEK_THEN_DAY },
-          ],
-        }),
-      )
+      await api.saveSettings(settingsWithLayout(WEEK_THEN_DAY))
       const { user } = await open()
       const button = within(screen.getByRole('navigation', { name: 'Week' })).getByRole('button', {
         name,
@@ -245,17 +225,7 @@ describe('accordions', () => {
   )
 
   it('keeps the week open on Next week when it was opened by a tap, with no cursor in it', async () => {
-    await api.saveSettings(
-      settingsWithLayout({
-        type: 'split',
-        id: 'planner',
-        direction: 'column',
-        children: [
-          { size: 0.1, node: { type: 'panel', id: 'strip', panel: { type: 'weekStrip' } } },
-          { size: 0.9, node: DAY_THEN_WEEK },
-        ],
-      }),
-    )
+    await api.saveSettings(settingsWithLayout(DAY_THEN_WEEK))
     await open()
     tap(bar(WEEK))
     expect(await screen.findByRole('textbox', { name: WEEK })).toBeInTheDocument()
@@ -303,26 +273,14 @@ describe('accordions', () => {
     ['clicked', 'click'],
     ['pressed with the keyboard', 'keyboard'],
   ])('opens the day when Today is %s, even with the week open by a tap', async (_, how) => {
-    await api.saveSettings(
-      settingsWithLayout({
-        type: 'split',
-        id: 'planner',
-        direction: 'column',
-        children: [
-          { size: 0.1, node: { type: 'panel', id: 'strip', panel: { type: 'weekStrip' } } },
-          { size: 0.9, node: DAY_THEN_WEEK },
-        ],
-      }),
-    )
+    await api.saveSettings(settingsWithLayout(DAY_THEN_WEEK))
     const { user } = renderApp(server, '/day/2026-11-04', {
       now: new Date('2026-10-26T09:00:00'),
     })
     await screen.findAllByRole('textbox')
     tap(bar('Week 45'))
     expect(await screen.findByRole('textbox', { name: 'Week 45' })).toBeInTheDocument()
-    const today = within(screen.getByRole('navigation', { name: 'Week' })).getByRole('button', {
-      name: 'Today',
-    })
+    const today = screen.getByRole('button', { name: 'Today' })
 
     if (how === 'click') {
       tap(today)
@@ -369,32 +327,18 @@ describe('accordions', () => {
     expect(bar(WEEK)).toBeInTheDocument()
   })
 
-  it('"Choose a day" opens the closed page of the week strip and its month', async () => {
-    await api.saveSettings(
-      settingsWithLayout({
-        type: 'accordion',
-        id: 'stack',
-        direction: 'column',
-        children: [
-          { size: 0.5, node: note('day', 'day', 0) },
-          { size: 0.5, node: { type: 'panel', id: 'strip', panel: { type: 'weekStrip' } } },
-        ],
-      }),
-    )
+  it('"Choose a day" opens the month in the top bar, leaving the open page as it is', async () => {
+    await api.saveSettings(settingsWithLayout(DAY_THEN_WEEK))
     const { user } = await open()
-    expect(screen.queryByRole('navigation', { name: 'Week' })).not.toBeInTheDocument()
 
     await user.keyboard('{Meta>}k{/Meta}')
     await user.keyboard('Choose a day{Enter}')
 
-    expect(await screen.findByRole('navigation', { name: 'Week' })).toBeInTheDocument()
     expect(await screen.findByRole('dialog', { name: 'October 2026' })).toBeInTheDocument()
+    expect(bar(WEEK)).toBeInTheDocument()
   })
 
-  it.each([
-    ['Week strip', { type: 'weekStrip' } as const],
-    ['Calendar', { type: 'calendar' } as const],
-  ])('focuses a %s opened from its bar with the keyboard', async (name, panel) => {
+  it('focuses a Calendar opened from its bar with the keyboard', async () => {
     await api.saveSettings(
       settingsWithLayout({
         type: 'accordion',
@@ -402,13 +346,13 @@ describe('accordions', () => {
         direction: 'column',
         children: [
           { size: 0.5, node: note('day', 'day', 0) },
-          { size: 0.5, node: { type: 'panel', id: 'other', panel } },
+          { size: 0.5, node: { type: 'panel', id: 'other', panel: { type: 'calendar' } } },
         ],
       }),
     )
     const { user } = await open()
     act(() => {
-      bar(name).focus()
+      bar('Calendar').focus()
     })
 
     await user.keyboard('{Enter}')
@@ -417,9 +361,6 @@ describe('accordions', () => {
     await waitFor(() => {
       expect(document.activeElement?.closest('.accordion-child')).not.toBeNull()
     })
-    if (name === 'Week strip') {
-      expect(screen.getByRole('button', { name: 'Previous week' })).toHaveFocus()
-    }
   })
 
   it('puts the cursor in a day page opened from its bar with a mouse', async () => {

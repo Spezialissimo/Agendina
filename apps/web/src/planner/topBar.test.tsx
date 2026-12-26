@@ -1,0 +1,140 @@
+import { DEFAULT_SETTINGS } from '@agendina/contract'
+import { layoutOf, type LayoutNode } from '@agendina/core'
+import { screen, waitFor, within } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { Api } from '../api/client.ts'
+import { renderApp } from '../test/render.tsx'
+import { settingsWithLayout } from '../test/settings.ts'
+import { startTestServer, type TestServer } from '../test/server.ts'
+
+// Monday 26 October 2026 starts ISO week 44.
+const MONDAY = 'Monday, October 26, 2026'
+
+const DAY: LayoutNode = { type: 'panel', id: 'd', panel: { type: 'note', kind: 'day', offset: 0 } }
+const WITHOUT_STRIP = layoutOf(DAY, {}, false)
+
+/** The bar above the pages (jsdom takes every page's `header` for a banner too). */
+const topBarElement = () => screen.getByText('Agendina').closest('header') as HTMLElement
+
+describe('the top bar', () => {
+  let server: TestServer
+  let api: Api
+
+  beforeEach(async () => {
+    server = await startTestServer()
+    await server.signup()
+    api = new Api(server.fetch)
+  })
+
+  afterEach(async () => {
+    await server.close()
+  })
+
+  const open = async (path = '/day/2026-10-26') => {
+    const view = renderApp(server, path, { now: new Date('2026-10-26T09:00:00') })
+    await screen.findAllByRole('textbox')
+    return view
+  }
+  const bar = () => within(topBarElement())
+  const weekStrip = () => screen.queryByRole('navigation', { name: 'Week' })
+  const month = () => screen.queryByRole('dialog', { name: 'October 2026' })
+
+  it('holds the days, Today, the calendar and Settings', async () => {
+    await open()
+
+    const nav = bar().getByRole('navigation', { name: 'Week' })
+    expect(within(nav).getByText('Week 44')).toBeInTheDocument()
+    expect(within(nav).getAllByRole('link')).toHaveLength(7)
+    for (const name of ['Today', 'Choose a day', 'Settings', 'Sign out']) {
+      expect(bar().getByRole('button', { name })).toBeInTheDocument()
+    }
+  })
+
+  it('selects the day that is clicked', async () => {
+    const { user, router } = await open()
+
+    await user.click(bar().getByRole('link', { name: /^Wed 28/ }))
+
+    expect(router.state.location.pathname).toBe('/day/2026-10-28')
+    expect(bar().getByRole('link', { name: /^Wed 28/ })).toHaveAttribute('aria-current', 'date')
+  })
+
+  it('marks today apart from the selected day', async () => {
+    await open('/day/2026-10-28')
+
+    const today = bar().getByRole('link', { name: 'Mon 26, today' })
+    expect(today).toHaveAttribute('data-today')
+    expect(today).not.toHaveAttribute('aria-current')
+    expect(bar().getByRole('link', { name: 'Wed 28' })).toHaveAttribute('aria-current', 'date')
+  })
+
+  it('keeps Today and the calendar when the layout hides the week strip', async () => {
+    await api.saveSettings(settingsWithLayout(WITHOUT_STRIP))
+
+    const { user, router } = await open('/day/2026-10-28')
+
+    expect(weekStrip()).not.toBeInTheDocument()
+    await user.click(bar().getByRole('button', { name: 'Choose a day' }))
+    expect(month()).toBeInTheDocument()
+    await user.keyboard('{Escape}')
+    await user.click(bar().getByRole('button', { name: 'Today' }))
+    expect(router.state.location.pathname).toBe('/day/2026-10-26')
+    expect(await screen.findByRole('textbox', { name: MONDAY })).toBeInTheDocument()
+  })
+
+  it('opens the month from the command palette when the week strip is hidden', async () => {
+    await api.saveSettings(settingsWithLayout(WITHOUT_STRIP))
+    const { user } = await open()
+
+    await user.keyboard('{Meta>}k{/Meta}')
+    await user.keyboard('Choose a day{Enter}')
+
+    expect(await screen.findByRole('dialog', { name: 'October 2026' })).toBeInTheDocument()
+  })
+
+  it('does not bring back its month after the layout editor', async () => {
+    const { user } = await open()
+    await user.keyboard('{Meta>}k{/Meta}')
+    await user.keyboard('Choose a day{Enter}')
+    expect(await screen.findByRole('dialog', { name: 'October 2026' })).toBeInTheDocument()
+
+    // From the keyboard only: a click elsewhere would close the month anyway.
+    await user.keyboard('{Meta>}k{/Meta}')
+    await user.keyboard('Edit layout{Enter}')
+    await screen.findByRole('region', { name: 'Layout' })
+    screen.getByRole('button', { name: 'Cancel' }).focus()
+    await user.keyboard('{Enter}')
+    await screen.findAllByRole('textbox')
+
+    expect(weekStrip()).toBeInTheDocument()
+    expect(month()).not.toBeInTheDocument()
+  })
+
+  it('has only the name while the layout is edited', async () => {
+    const { user } = await open()
+
+    await user.keyboard('{Meta>}k{/Meta}')
+    await user.keyboard('Edit layout{Enter}')
+    await screen.findByRole('region', { name: 'Layout' })
+
+    const banner = topBarElement()
+    expect(banner).toHaveTextContent('Agendina')
+    expect(within(banner).queryAllByRole('button')).toEqual([])
+    expect(within(banner).queryAllByRole('link')).toEqual([])
+  })
+
+  it('ignores a key stored for a drawer edge that no longer exists', async () => {
+    await api.saveSettings({
+      ...DEFAULT_SETTINGS,
+      keymap: { 'drawer.toggleTop': ['Mod+KeyJ'], 'focus.nextDay': ['Mod+KeyU'] },
+    })
+    const { user, router } = await open()
+
+    await user.keyboard('{Meta>}{j}{/Meta}')
+    await user.keyboard('{Meta>}{u}{/Meta}')
+
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe('/day/2026-10-27')
+    })
+  })
+})
