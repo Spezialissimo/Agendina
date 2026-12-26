@@ -256,7 +256,7 @@ export function WeekGrid({
       <MonthHeader month={month} setMonth={setMonth} />
       <div className="week-grid">
         <div className="week-grid-row week-grid-head" aria-hidden="true">
-          <span>W</span>
+          <span>Wk</span>
           {weeks[0]?.map((day) => (
             <span key={day}>{format(day, locale, { weekday: 'narrow' })}</span>
           ))}

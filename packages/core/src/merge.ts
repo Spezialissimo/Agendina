@@ -1,4 +1,4 @@
-import { diff3Merge } from 'node-diff3'
+import { diff3Merge, diffIndices } from 'node-diff3'
 
 export type MergeChunk =
   | { type: 'ok'; lines: string[] }
@@ -32,6 +32,22 @@ export function merge3(base: string, mine: string, theirs: string): MergeResult 
     return { status: 'clean', text: chunks.flatMap((chunk) => chunk.lines).join('\n') }
   }
   return { status: 'conflict', chunks }
+}
+
+/**
+ * What to replace in `before`, as character ranges in ascending order, to get `after`: one edit
+ * per run of changed lines, so that the lines in between are not touched.
+ */
+export function lineEdits(before: string, after: string) {
+  // Each line with its line break: the last one has none.
+  const from = before.split(/(?<=\n)/)
+  const to = after.split(/(?<=\n)/)
+  const offset = (line: number) => from.slice(0, line).join('').length
+  return diffIndices(from, to).map(({ buffer1: [start, count], buffer2 }) => ({
+    from: offset(start),
+    to: offset(start + count),
+    insert: to.slice(buffer2[0], buffer2[0] + buffer2[1]).join(''),
+  }))
 }
 
 /**

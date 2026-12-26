@@ -45,6 +45,14 @@ The same text applied from another page is a new revision. Revisions saved befor
 the previous release while a deploy rolls out, ADR 0012) have no first page and apply from the
 start. The server only compares keys; it still never reads the text.
 
+Refinement (templates in Settings, 2026-12): the pop-up is gone. Templates are edited in the
+Templates category of Settings, at `…/settings/templates/day` or `week`, which the commands open;
+the planner stays mounted behind it. Each kind keeps its own unsaved text while the category is on
+show. Leaving it asks first when something would be lost: unsaved changes, a save still running, or
+pages that still need a decision (they are then left as they are, which is one of the choices).
+A draft remembers the revision it was made from, so that saving it merges with what another device
+saved meanwhile. The rules above for applying a change are unchanged.
+
 ## Consequences
 
 - Reuses the merge engine from ADR 0002.

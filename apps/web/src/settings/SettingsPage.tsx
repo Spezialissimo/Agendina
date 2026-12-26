@@ -9,6 +9,7 @@ import { GeneralSettings } from './GeneralSettings.tsx'
 import { LayoutSettings } from './LayoutSettings.tsx'
 import { PagesSettings } from './PagesSettings.tsx'
 import { ServerSettings } from './ServerSettings.tsx'
+import { TemplatesSettings, type TemplatesHandle } from './TemplatesSettings.tsx'
 import { SETTINGS_CATEGORIES, settingsPath, type SettingsCategory } from './settingsPath.ts'
 import { weekdayName } from './weekdayName.ts'
 
@@ -17,9 +18,10 @@ interface Props {
   day: DayKey
   /** What the address names; without it the desktop shows General and the phone the list. */
   category: SettingsCategory | undefined
+  /** The template the address names; the day's without one. */
+  templateKind: NoteKind | undefined
   settings: UserSettings
   onChange: (settings: UserSettings) => void
-  onEditTemplate: (kind: NoteKind) => void
   onEditLayout: (id: string) => void
   onNewLayout: () => void
   onSignOut: () => void
@@ -47,6 +49,7 @@ export function SettingsPage(props: Props) {
   const role = useAuthState().data?.user?.role
   const pageRef = useRef<HTMLDivElement>(null)
   const headingRef = useRef<HTMLHeadingElement>(null)
+  const templatesRef = useRef<TemplatesHandle>(null)
 
   const inList = phone && category === undefined
   const shown = category ?? 'general'
@@ -81,7 +84,15 @@ export function SettingsPage(props: Props) {
   if (unavailable) return <Navigate to={settingsPath(day)} replace />
 
   const signOut = (className: string) => (
-    <button type="button" className={className} onClick={onSignOut}>
+    <button
+      type="button"
+      className={className}
+      onClick={() => {
+        // Asked before signing out, not after.
+        if (templatesRef.current === null) onSignOut()
+        else templatesRef.current.leave(onSignOut)
+      }}
+    >
       Sign out
     </button>
   )
@@ -99,6 +110,16 @@ export function SettingsPage(props: Props) {
     server: 'Who can create an account',
   }
 
+  const templates = (Level: 'h1' | 'h2') => (
+    <TemplatesSettings
+      key={day}
+      ref={templatesRef}
+      day={day}
+      kind={props.templateKind ?? 'day'}
+      title={heading(Level, TITLES.templates)}
+    />
+  )
+
   // Outside what scrolls: in view wherever the user is, as is what failed (Sign out, a change).
   const messages = <div className="settings-notices">{notices}</div>
 
@@ -114,7 +135,7 @@ export function SettingsPage(props: Props) {
         <main className="settings-screen">
           {messages}
           <div className="settings-scroll">
-            {heading('h1', inList ? 'Settings' : TITLES[shown])}
+            {shown !== 'templates' && heading('h1', inList ? 'Settings' : TITLES[shown])}
             {inList ? (
               <>
                 <nav className="settings-card settings-list" aria-label="Settings">
@@ -129,6 +150,8 @@ export function SettingsPage(props: Props) {
                 </nav>
                 {signOut('button quiet settings-sign-out')}
               </>
+            ) : shown === 'templates' ? (
+              templates('h1')
             ) : (
               <div className="settings-card">
                 <CategoryContent {...props} category={shown} />
@@ -157,8 +180,14 @@ export function SettingsPage(props: Props) {
           <main className="settings-card settings-panel">
             {messages}
             <div className="settings-scroll">
-              {heading('h2', TITLES[shown])}
-              <CategoryContent {...props} category={shown} />
+              {shown === 'templates' ? (
+                templates('h2')
+              ) : (
+                <>
+                  {heading('h2', TITLES[shown])}
+                  <CategoryContent {...props} category={shown} />
+                </>
+              )}
             </div>
           </main>
         </div>
@@ -190,10 +219,9 @@ function CategoryContent({
   category,
   settings,
   onChange,
-  onEditTemplate,
   onEditLayout,
   onNewLayout,
-}: Props & { category: SettingsCategory }) {
+}: Props & { category: Exclude<SettingsCategory, 'templates'> }) {
   switch (category) {
     case 'general':
       return <GeneralSettings settings={settings} onChange={onChange} />
@@ -205,26 +233,6 @@ function CategoryContent({
           onEditLayout={onEditLayout}
           onNewLayout={onNewLayout}
         />
-      )
-    case 'templates':
-      return (
-        <div className="settings-block">
-          <p className="settings-lead">New pages start from their template.</p>
-          <div className="settings-actions">
-            {(['day', 'week'] as const).map((kind) => (
-              <button
-                key={kind}
-                type="button"
-                className="button"
-                onClick={() => {
-                  onEditTemplate(kind)
-                }}
-              >
-                Edit {kind} template
-              </button>
-            ))}
-          </div>
-        </div>
       )
     case 'pages':
       return <PagesSettings />

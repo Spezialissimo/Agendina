@@ -1,6 +1,6 @@
 import fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
-import { merge3, type MergeResult } from './merge.ts'
+import { lineEdits, merge3, type MergeResult } from './merge.ts'
 
 const lines = (...ls: string[]) => ls.join('\n')
 
@@ -288,3 +288,31 @@ function swapSides(result: MergeResult): MergeResult {
     ),
   }
 }
+
+describe('the edits between two texts, line by line', () => {
+  const apply = (text: string, edits: ReturnType<typeof lineEdits>) =>
+    edits.reduceRight((t, e) => t.slice(0, e.from) + e.insert + t.slice(e.to), text)
+
+  it('leaves the lines between two changes alone', () => {
+    expect(lineEdits('a\nb\nc', 'A\nb\nC')).toEqual([
+      { from: 0, to: 2, insert: 'A\n' },
+      { from: 4, to: 5, insert: 'C' },
+    ])
+  })
+
+  it('always turns the one text into the other, in order and without overlap', () => {
+    const text = fc
+      .array(fc.constantFrom('', 'a', 'b', 'ab'), { maxLength: 8 })
+      .map((l) => l.join('\n'))
+    fc.assert(
+      fc.property(text, text, (before, after) => {
+        const edits = lineEdits(before, after)
+        expect(apply(before, edits)).toBe(after)
+        edits.forEach((edit, i) => {
+          expect(edit.from).toBeGreaterThanOrEqual(edits[i - 1]?.to ?? 0)
+          expect(edit.to).toBeGreaterThanOrEqual(edit.from)
+        })
+      }),
+    )
+  })
+})

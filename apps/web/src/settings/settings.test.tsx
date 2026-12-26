@@ -147,7 +147,8 @@ describe('settings', () => {
       expect(await screen.findByRole('alert')).toHaveTextContent('Could not sign out.')
       await goTo(user, 'Templates')
 
-      expect(screen.getByRole('alert')).toHaveTextContent('Could not sign out.')
+      // Beside the template's own message: it cannot be loaded either, offline.
+      expect(screen.getByText(/Could not sign out\./)).toHaveAttribute('role', 'alert')
     })
   })
 
@@ -447,17 +448,15 @@ describe('settings', () => {
       expect(router.state.location.pathname).toBe('/day/2026-10-26/settings')
     })
 
-    it.each(['day', 'week'])('edits the %s template on the day’s page', async (kind) => {
-      const { user, router } = renderApp(server, '/day/2026-10-27/settings/templates')
+    it.each([
+      ['day', 'Day template'],
+      ['week', 'Week template'],
+    ])('shows the %s template from its address', async (kind, name) => {
+      const path = `/day/2026-10-27/settings/templates/${kind}`
+      const { router } = renderApp(server, path)
 
-      await user.click(await screen.findByRole('button', { name: `Edit ${kind} template` }))
-
-      const name = kind === 'day' ? 'Day template' : 'Week template'
-      expect(await screen.findByRole('dialog', { name })).toBeInTheDocument()
-      await waitFor(() => {
-        expect(router.state.location.pathname).toBe('/day/2026-10-27')
-      })
-      expect(onShow()).not.toBeInTheDocument()
+      expect(await screen.findByRole('textbox', { name })).toBeInTheDocument()
+      expect(router.state.location.pathname).toBe(path)
     })
 
     it('makes a new layout on the day’s page', async () => {
@@ -556,22 +555,6 @@ describe('settings', () => {
     }
 
     const EDITORS = [
-      {
-        editor: 'day template',
-        category: 'Templates',
-        button: 'Edit day template',
-        command: 'Edit day template',
-        /** Writes something not saved; returns a check that it is still there, with the focus. */
-        write: async () => {
-          const field = await screen.findByRole('textbox', { name: 'Day template' })
-          typeInto(field, 'Stretch')
-          return () => {
-            expect(screen.getByRole('textbox', { name: 'Day template' })).toBe(field)
-            expect(editorText(field)).toBe('Stretch')
-            expect(field).toHaveFocus()
-          }
-        },
-      },
       {
         editor: 'new layout',
         category: 'Layout',

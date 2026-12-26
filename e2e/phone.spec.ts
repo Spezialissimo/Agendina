@@ -42,6 +42,9 @@ async function openTemplateSettings(page: Page) {
   await page.getByRole('link', { name: 'Templates' }).tap()
 }
 
+const switchTemplate = (page: Page, kind: 'day' | 'week') =>
+  page.getByRole('button', { name: kind === 'day' ? 'Day' : 'Week', exact: true }).tap()
+
 test('shows Settings as a list of categories, each on a screen of its own', async ({ page }) => {
   await page.getByRole('button', { name: 'Settings' }).tap()
   const list = page.getByRole('navigation', { name: 'Settings' })
@@ -69,24 +72,46 @@ test('shows Settings as a list of categories, each on a screen of its own', asyn
   await expect(page.getByRole('navigation', { name: 'Week' })).toBeVisible()
 })
 
-test('opens the template editor over the whole screen', async ({ page }) => {
+/** The save button, its arrow and the switch: on the screen, and big enough for a finger. */
+async function expectTemplateControls(page: Page) {
+  const height = page.viewportSize()?.height ?? 0
+  for (const target of [
+    page.getByRole('button', { name: /^Save and apply from/ }),
+    page.getByRole('button', { name: /to apply from$/ }),
+    page.getByRole('button', { name: 'Day', exact: true }),
+    page.getByRole('button', { name: 'Week', exact: true }),
+  ]) {
+    const box = await target.boundingBox()
+    expect(box?.height).toBeGreaterThanOrEqual(44)
+    expect((box?.y ?? height) + (box?.height ?? 0)).toBeLessThanOrEqual(height)
+  }
+  expect(await offendersWiderThanScreen(page)).toEqual([])
+}
+
+test('keeps the save button of a template on the screen, also on a small one', async ({ page }) => {
   await openTemplateSettings(page)
-  await page.getByRole('button', { name: 'Edit day template' }).click()
-  await expectFillsScreen(page, page.getByRole('dialog', { name: 'Day template' }))
+  await expect(page.getByRole('textbox', { name: 'Day template' })).toBeVisible()
+  await expectTemplateControls(page)
+
+  // The narrowest phone, and one with its on-screen keyboard open.
+  for (const viewport of [
+    { width: 320, height: 568 },
+    { width: 393, height: 450 },
+  ]) {
+    await page.setViewportSize(viewport)
+    await expectTemplateControls(page)
+  }
 })
 
-for (const [kind, name] of [
-  ['day', 'Day template'],
-  ['week', 'Week template'],
-] as const) {
+for (const kind of ['day', 'week'] as const) {
   // An empty template gives the shortest editor, so the least room above the save button.
   test(`keeps the ${kind} template's apply-from calendar on the screen`, async ({ page }) => {
     await openTemplateSettings(page)
-    await page.getByRole('button', { name: `Edit ${kind} template` }).tap()
-    const dialog = page.getByRole('dialog', { name })
-    await dialog.getByRole('button', { name: `Choose the first ${kind}` }).tap()
+    await switchTemplate(page, kind)
+    await page.getByRole('button', { name: `Choose the ${kind} to apply from` }).tap()
 
-    const previous = dialog.getByRole('button', { name: 'Previous month' })
+    const calendar = page.getByRole('dialog', { name: 'Apply from' })
+    const previous = calendar.getByRole('button', { name: 'Previous month' })
     await expect(previous).toBeVisible()
     const box = await previous.boundingBox()
     expect(box?.y ?? -1).toBeGreaterThanOrEqual(0)

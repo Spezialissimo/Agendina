@@ -17,7 +17,6 @@ import {
   resolveLayout,
   revealPage,
   saveEditedLayout,
-  weekStart,
   type DayKey,
   type Direction,
   type Edge,
@@ -41,7 +40,6 @@ import { parseSettingsPath, settingsPath, type SettingsCategory } from '../setti
 import { DrawerFrame } from './DrawerFrame.tsx'
 import { LayoutEditor } from './LayoutEditor.tsx'
 import { LayoutView } from './LayoutView.tsx'
-import { TemplateDialog } from '../templates/TemplateDialog.tsx'
 import { TopBar } from './TopBar.tsx'
 import { MonthPopupContext, PlannerContext } from './PlannerContext.tsx'
 import { PageFocus, PageFocusContext, focusTarget, type PageFocusApi } from './pageFocus.ts'
@@ -145,6 +143,7 @@ export function PlannerPage() {
       focus={day}
       settingsOpen={settingsAt.open}
       settingsCategory={settingsAt.open ? settingsAt.category : undefined}
+      templateKind={settingsAt.open ? settingsAt.kind : undefined}
     />
   )
 }
@@ -153,10 +152,12 @@ function Planner({
   focus,
   settingsOpen,
   settingsCategory,
+  templateKind,
 }: {
   focus: DayKey
   settingsOpen: boolean
   settingsCategory: SettingsCategory | undefined
+  templateKind: NoteKind | undefined
 }) {
   const today = useToday()
   const screen = useScreen()
@@ -168,10 +169,6 @@ function Planner({
   const live = useLiveUpdates()
   const [paletteOpen, setPaletteOpen] = useState(false)
   const [calendarOpen, setCalendarOpen] = useState(false)
-  // The template pop-up: `from` is the selected page of its kind when it opened.
-  const [templateEdit, setTemplateEdit] = useState<{ kind: NoteKind; from: DayKey } | undefined>(
-    undefined,
-  )
   // The layout being edited (`editing` is its id, undefined for a new one), until it is saved
   // or cancelled. Meanwhile the planner shows only the layout editor: no pages, no navigation,
   // no shortcuts.
@@ -263,21 +260,11 @@ function Planner({
     },
     [screen, layouts, active],
   )
-  const editTemplate = useCallback(
-    (kind: NoteKind) => {
-      if (weekRule === undefined) return
-      const day = currentDay()
-      setTemplateEdit({ kind, from: kind === 'day' ? day : weekStart(day, weekRule) })
-    },
-    [weekRule, currentDay],
-  )
-
   const [pageFocus] = useState(() => new PageFocus())
   useEffect(() => pageFocus.connect(document), [pageFocus])
-  const editing = editingLayout || templateEdit !== undefined
   // Settings never covers an editor with unsaved work, and the planner is hidden only when there
   // is something to show in its place.
-  const settingsShown = settingsOpen && settings !== undefined && !editing
+  const settingsShown = settingsOpen && settings !== undefined && !editingLayout
   const { viewRef, remember, forget } = useReturnFocus(settingsShown, pageFocus)
   // Settings can come up under an open palette (Forward, or settings that were slow to load),
   // which would keep the keyboard: what is typed there must not change a setting.
@@ -521,6 +508,17 @@ function Planner({
     [weekRule],
   )
 
+  /** Opens a template in Settings from a command, with the cursor in it. */
+  const editTemplate = useCallback(
+    (kind: NoteKind) => {
+      remember()
+      void navigate(settingsPath(currentDay(), 'templates', kind), {
+        state: { focusTemplate: true },
+      })
+    },
+    [remember, navigate, currentDay],
+  )
+
   const run = useCallback(
     (id: CommandId) => {
       const go = (day: DayKey, keepOpenPage = false) => {
@@ -624,7 +622,7 @@ function Planner({
     void navigate(`/day/${currentDay()}`, { replace: true })
   }
 
-  const busy = paletteOpen || settingsShown || editing
+  const busy = paletteOpen || settingsShown || editingLayout
   useShortcuts(keymap, run, !busy)
 
   const notices = (
@@ -643,7 +641,7 @@ function Planner({
     <PageFocusContext value={pageFocusApi}>
       <div className="planner" data-screen={screen}>
         {/* Back or Forward to Settings while an editor is open leads to the day's page. */}
-        {settingsOpen && editing && <Navigate to={`/day/${focus}`} replace />}
+        {settingsOpen && editingLayout && <Navigate to={`/day/${focus}`} replace />}
         {/* Kept while Settings is open: editors, choices and scroll positions stay. */}
         <div className="planner-view" ref={viewRef} hidden={settingsShown}>
           {editingLayout ? (
@@ -714,36 +712,23 @@ function Planner({
           </main>
         </div>
         {settingsShown && (
-          <SettingsPage
-            day={focus}
-            category={settingsCategory}
-            notices={notices}
-            settings={settings}
-            onChange={update}
-            onEditTemplate={(kind) => {
-              leaveSettings()
-              run(kind === 'day' ? 'template.editDay' : 'template.editWeek')
-            }}
-            onEditLayout={(id) => {
-              leaveSettings()
-              startLayoutEdit(id)
-            }}
-            onNewLayout={() => {
-              leaveSettings()
-              startLayoutEdit(undefined)
-            }}
-            onSignOut={() => void signOut()}
-          />
-        )}
-        {templateEdit !== undefined && plannerContext !== undefined && (
           <PlannerContext value={plannerContext}>
-            <TemplateDialog
-              key={templateEdit.kind}
-              kind={templateEdit.kind}
-              from={templateEdit.from}
-              onClose={() => {
-                setTemplateEdit(undefined)
+            <SettingsPage
+              day={focus}
+              category={settingsCategory}
+              templateKind={templateKind}
+              notices={notices}
+              settings={settings}
+              onChange={update}
+              onEditLayout={(id) => {
+                leaveSettings()
+                startLayoutEdit(id)
               }}
+              onNewLayout={() => {
+                leaveSettings()
+                startLayoutEdit(undefined)
+              }}
+              onSignOut={() => void signOut()}
             />
           </PlannerContext>
         )}
