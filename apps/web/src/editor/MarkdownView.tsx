@@ -1,7 +1,13 @@
 import { Compartment, EditorState } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
 import { useEffect, useRef, useState } from 'react'
-import { type Difference, differences, editorPosition, marksWithin } from './differences.ts'
+import {
+  addresses,
+  type Difference,
+  differences,
+  editorPosition,
+  marksWithin,
+} from './differences.ts'
 import { pageText } from './pageText.ts'
 import { type Part, shownPart, stateNames } from './shownPart.ts'
 import { minimalChange } from './textChange.ts'
@@ -26,17 +32,19 @@ function partWithin(text: string, part: Part | undefined): Part | undefined {
 /**
  * Markdown drawn as a page draws it, to be read only: no syntax ever shows, nothing in it can be
  * changed or takes focus, and its text can be selected. `marks` are ranges of `text` that are
- * drawn as differing. With `part`, only its lines show, read as they are in the whole text.
+ * drawn as differing; the links whose address is in `urls` have it written after them. With `part`, only its lines show, read as they are in the whole text.
  * `stated` names checkboxes by their state, for where the view is read out as one text.
  */
 export function MarkdownView({
   text,
   marks = NO_MARKS,
+  addresses: urls = NO_MARKS,
   part,
   stated = false,
 }: {
   text: string
   marks?: readonly Difference[]
+  addresses?: readonly Difference[]
   part?: Part
   stated?: boolean
 }) {
@@ -72,21 +80,28 @@ export function MarkdownView({
     if (editor === undefined) return
     const changes = minimalChange(editor.state.doc.toString(), lines(text))
     const next = marksWithin(text, marks)
+    const written = marksWithin(text, urls)
     const shown = partWithin(text, part)
     const { state } = editor
     const same =
-      JSON.stringify([next, shown, stated]) ===
-      JSON.stringify([state.facet(differences), state.facet(shownPart), state.facet(stateNames)])
+      JSON.stringify([next, written, shown, stated]) ===
+      JSON.stringify([
+        state.facet(differences),
+        state.facet(addresses),
+        state.facet(shownPart),
+        state.facet(stateNames),
+      ])
     if (changes === undefined && same) return
     editor.dispatch({
       ...(changes === undefined ? {} : { changes }),
       effects: marked.reconfigure([
         differences.of(next),
+        addresses.of(written),
         shownPart.of(shown),
         stateNames.of(stated),
       ]),
     })
-  }, [text, marks, part, stated, marked])
+  }, [text, marks, urls, part, stated, marked])
 
   return <div ref={host} className="editor markdown-view" />
 }

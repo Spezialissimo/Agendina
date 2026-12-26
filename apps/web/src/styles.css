@@ -2952,6 +2952,17 @@ a.button {
   border: 5.5px solid var(--green);
 }
 
+/* Not :focus-visible, which WebKit does not match after an arrow key. */
+.clash-option > input:focus {
+  outline: 2px solid var(--green);
+  outline-offset: 2px;
+}
+
+/* A bar higher than the usual one (the phone's, a wrapped one) is cleared too. */
+.clash-option > input {
+  scroll-margin-bottom: max(0px, calc(var(--bar-height, 0px) - 64px));
+}
+
 .clash-body {
   flex: 1;
   min-width: 0;
@@ -2963,15 +2974,47 @@ a.button {
   line-height: 22px;
 }
 
+.clash-warning {
+  margin: 0 0 4px;
+  font: 500 0.8125rem/1.4 var(--font-ui);
+  color: var(--ink);
+}
+
+.cm-link-address {
+  color: var(--soft);
+  font-size: 0.85em;
+  overflow-wrap: anywhere;
+}
+
 .clash-nothing {
   margin: 0;
   color: var(--soft);
 }
 
-/* A table wider than its option would need a pointer to scroll: its cells wrap instead. */
+/* Cells wrap, breaking words if need be, down to about 5em; a table still too wide then scrolls in its
+   own area, which takes the focus (livePreview.ts). */
+.conflict .editor .cm-content {
+  min-width: 0;
+}
+
+.conflict .editor .cm-table-widget {
+  overflow-x: auto;
+}
+
+.conflict .editor .cm-table-widget:focus-visible {
+  outline-offset: -2px;
+}
+
 .conflict .editor .cm-table-widget :is(th, td) {
   padding-inline: clamp(3px, 2cqi, 12px);
   overflow-wrap: anywhere;
+}
+
+/* What holds a column open: a cell's own minimum width is not heeded in a table. */
+.conflict .editor .cm-table-widget :is(th, td):not(.cm-cell-short)::after {
+  content: '';
+  display: block;
+  width: 5em;
 }
 
 .conflict .editor .cm-table-widget .cm-cell-short {
@@ -3025,6 +3068,18 @@ a.button {
   color: var(--soft);
 }
 
+/* Words that are a button while something is open. */
+.conflict-next {
+  padding: 4px 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
 /* The page ends at the bar, and scrolling to a choice leaves it above the bar. The id outweighs
    the paddings of phone, narrow and drawer pages. */
 #root .page:has(.conflict),
@@ -3033,18 +3088,9 @@ a.button {
   scroll-padding-bottom: 76px;
 }
 
-.planner[data-screen='phone'] .conflict-actions {
-  flex-wrap: nowrap;
-}
-
-/* The design has the button alone: the count is kept for screen readers. */
 .planner[data-screen='phone'] .conflict-count {
-  position: absolute;
-  overflow: hidden;
-  width: 1px;
-  height: 1px;
-  clip-path: inset(50%);
-  white-space: nowrap;
+  flex-basis: 100%;
+  text-align: center;
 }
 
 .planner[data-screen='phone'] .conflict-save {

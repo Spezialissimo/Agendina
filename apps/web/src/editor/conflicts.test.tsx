@@ -158,6 +158,54 @@ describe('resolving a conflict', () => {
     expect(count()).toHaveTextContent('All choices made')
   })
 
+  it('goes to the next open clash from the count', async () => {
+    const { user, resolver } = await conflict(
+      'a\nb\nc\nd\ne',
+      'a\nB-other\nc\nD-other\ne',
+      'a\nB-mine\nc\nD-mine\ne',
+    )
+    const next = () => within(resolver).getByRole('button', { name: /to make on this page/ })
+    const checked = (change: string) => option(resolver, 'Keep both', change)
+
+    await user.click(next())
+    expect(checked('Change 1 of 2')).toHaveFocus()
+    await user.click(next())
+    expect(checked('Change 2 of 2')).toHaveFocus()
+    // Around, and past the ones decided.
+    await user.click(next())
+    expect(checked('Change 1 of 2')).toHaveFocus()
+    await user.keyboard(' ')
+    await user.click(next())
+    expect(checked('Change 2 of 2')).toHaveFocus()
+    await user.keyboard(' ')
+    expect(within(resolver).queryByRole('button', { name: /to make on this page/ })).toBeNull()
+    expect(resolver.querySelector('.conflict-count')).toHaveTextContent('All choices made')
+  })
+
+  it.each(['Save page', 'Discard my version'])(
+    'puts the cursor in the page after %s',
+    async (name) => {
+      const { user, resolver } = await conflict('Run 5km', 'Run 10km', 'Run 8km')
+      // The screen itself takes no focus when it appears.
+      expect(resolver).not.toContainElement(document.activeElement as HTMLElement)
+
+      await user.click(within(resolver).getByRole('button', { name }))
+
+      expect(await editor()).toHaveFocus()
+    },
+  )
+
+  it('leaves the focus alone when a finger saved, so that no keyboard comes up', async () => {
+    const { user, resolver } = await conflict('Run 5km', 'Run 10km', 'Run 8km')
+
+    await user.pointer({
+      keys: '[TouchA]',
+      target: within(resolver).getByRole('button', { name: 'Save page' }),
+    })
+
+    expect(await editor()).not.toHaveFocus()
+  })
+
   it('saves at any time, keeping both where nothing was chosen', async () => {
     const { user, resolver } = await conflict('a\nb\nc', 'a\nB-other\nc', 'a\nB-mine\nc')
 
@@ -190,8 +238,52 @@ describe('resolving a conflict', () => {
     const { resolver } = await conflict('a b', 'a   b', 'a  b')
 
     const change = within(resolver).getByRole('radiogroup', { name: 'Change 1 of 1' })
-    expect(change).toHaveAccessibleDescription('The only difference is in spaces or blank lines.')
+    expect(change).toHaveAccessibleDescription('The only difference is in spaces or line breaks.')
     expect(resolver.querySelector('mark')).toBeNull()
+  })
+
+  it.each([
+    ['only the address differs', '[the list]', '[the list]'],
+    ['the text differs too', '[my list]', '[their list]'],
+  ])('shows the address of a link after it, where %s', async (_, mine, theirs) => {
+    const { resolver } = await conflict(
+      'Shop',
+      `Shop ${theirs}(https://theirs.example/x)`,
+      `Shop ${mine}(https://mine.example/x)`,
+    )
+
+    // jsdom leaves spaces out between elements: the browser test checks them.
+    const read = (label: string, host: string) =>
+      `${label.slice(1, -1).replace(' ', ' ?')} ?\\(https://${host}\\.example/x\\)`
+    expect(option(resolver, 'Keep mine')).toHaveAccessibleDescription(
+      new RegExp(`^Shop ${read(mine, 'mine')}$`),
+    )
+    expect(option(resolver, 'Keep the other version')).toHaveAccessibleDescription(
+      new RegExp(`^Shop ${read(theirs, 'theirs')}$`),
+    )
+    expect(option(resolver, 'Keep both')).toHaveAccessibleDescription(
+      new RegExp(`${read(mine, 'mine')}.*${read(theirs, 'theirs')}`),
+    )
+    const addresses = [...resolver.querySelectorAll('.cm-link-address')]
+    expect(addresses).toHaveLength(4)
+    for (const address of addresses) expect(address.querySelector('mark')).not.toBeNull()
+    // The lines around the clash have no address added.
+    expect(resolver.querySelector('.conflict-page > .markdown-view .cm-link-address')).toBeNull()
+  })
+
+  it('says when keeping both breaks a table, and saves both all the same', async () => {
+    const table = (name: string) => `| ${name} | Mo |\n|---|---|\n| Squat | a |`
+    const { user, resolver } = await conflict(table('Exercise'), table('Lift'), table('Move'))
+
+    expect(option(resolver, 'Keep both')).toHaveAccessibleDescription(
+      /^Keeping both breaks this table\./,
+    )
+    expect(option(resolver, 'Keep mine')).not.toHaveAccessibleDescription(/breaks/)
+    await user.click(within(resolver).getByRole('button', { name: 'Save page' }))
+
+    await waitFor(async () => {
+      expect(await stored()).toBe('| Move | Mo |\n| Lift | Mo |\n|---|---|\n| Squat | a |')
+    })
   })
 
   it('saves exactly the chosen text of a clash inside a table', async () => {

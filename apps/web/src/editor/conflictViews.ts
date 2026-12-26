@@ -1,4 +1,5 @@
-import { differingRanges, type MergeChunk, type TextRange } from '@agendina/core'
+import { differingRanges, wordsOf, type MergeChunk, type TextRange } from '@agendina/core'
+import { linkAddresses, tableRoles, type Address } from './readPage.ts'
 import { DELIMITER_ROW } from './tables.ts'
 
 export type Choice = 'mine' | 'theirs' | 'both'
@@ -16,6 +17,8 @@ export interface View {
   part: { from: number; to: number; open?: TextRange[] }
   /** The words that differ, as positions in `text`. */
   marks: TextRange[]
+  /** The link addresses that differ, to be shown: the page hides them. */
+  addresses: TextRange[]
 }
 
 export type Item =
@@ -25,8 +28,10 @@ export type Item =
       type: 'clash'
       mine: View | null
       theirs: View | null
-      /** What "Keep both" shows. */
-      both: View[]
+      /** What "Keep both" shows: the lines of both, as they are saved. */
+      both: View | null
+      /** Whether a line of a table stops being one, or a line becomes one, when both are kept. */
+      broken: boolean
       note: string | undefined
     }
 
@@ -78,26 +83,53 @@ const spacing = (lines: string[]) =>
 /** Why two sides can look the same although they differ, if that is so. */
 function note({ mine, theirs }: Clash): string | undefined {
   if (spacing(mine) === spacing(theirs)) {
-    return 'The only difference is in spaces or blank lines.'
+    return 'The only difference is in spaces or line breaks.'
   }
   const unaligned = (lines: string[]) =>
     spacing(lines.map((line) => (DELIMITER_ROW.test(line) ? line.replace(/:/g, '') : line)))
   const table = [...mine, ...theirs].some((line) => line.includes('|'))
-  return table && unaligned(mine) === unaligned(theirs)
-    ? 'The only difference is in how table columns are aligned.'
+  if (table && unaligned(mine) === unaligned(theirs)) {
+    return 'The only difference is in how table columns are aligned.'
+  }
+  const words = (lines: string[]) =>
+    JSON.stringify(wordsOf(lines.join('\n')).map((word) => word.text))
+  // Lines that one side removed differ in more than that, whatever they were made of.
+  const both = [mine, theirs].every((lines) => lines.join('').trim() !== '')
+  return both && words(mine) === words(theirs)
+    ? 'The only difference is in punctuation or formatting.'
     : undefined
 }
 
-/** Whether the clash at `at` is rows of a table that begins above it. */
-function rowsOfATable(chunks: MergeChunk[], at: number, { mine, theirs }: Clash): boolean {
-  const row = (line: string) => line.includes('|')
-  const rule = (line: string) => row(line) && DELIMITER_ROW.test(line)
-  if (![...mine, ...theirs].every((line) => row(line) && !rule(line))) return false
-  const before = chunks[at - 1]
-  if (before?.type !== 'ok') return false
-  const lines = [...before.lines].reverse()
-  const end = lines.findIndex((line) => !row(line))
-  return lines.slice(0, end === -1 ? lines.length : end).some(rule)
+/** Which of the addresses of two sides to show: those the other side does not have. */
+function differing(mine: Address[], theirs: Address[]): [Address[], Address[]] {
+  // As many links on both sides are the same links, in the same order.
+  if (mine.length === theirs.length) {
+    const changed = (side: Address[], other: Address[]) =>
+      side.filter((address, i) => address.url !== other[i]?.url)
+    return [changed(mine, theirs), changed(theirs, mine)]
+  }
+  const missing = (side: Address[], other: Address[]) => {
+    const left = other.map((address) => address.url)
+    return side.filter((address) => {
+      const at = left.indexOf(address.url)
+      if (at !== -1) left.splice(at, 1)
+      return at === -1
+    })
+  }
+  return [missing(mine, theirs), missing(theirs, mine)]
+}
+
+/** Whether any line is something else in a table with both sides' lines than with one side's. */
+function breaksATable(mine: View, theirs: View, both: View): boolean {
+  const before = both.text.slice(0, both.part.from).split('\n').length - 1
+  const count = (view: View) => view.text.slice(view.part.from, view.part.to).split('\n').length
+  const [m, t] = [count(mine), count(theirs)]
+  const [asMine, asTheirs] = [tableRoles(mine.text), tableRoles(theirs.text)]
+  return tableRoles(both.text).some((role, line) => {
+    if (line < before + m) return role !== asMine[line]
+    if (line < before + m + t) return role !== asTheirs[line - m]
+    return role !== asMine[line - t]
+  })
 }
 
 export function conflictViews(chunks: MergeChunk[]): Item[] {
@@ -106,7 +138,8 @@ export function conflictViews(chunks: MergeChunk[]): Item[] {
   return chunks.map((chunk, i): Item => {
     if (chunk.type === 'ok') {
       const place = around.places[i] as TextRange
-      return { type: 'context', view: { text: around.text, part: { ...place, open }, marks: [] } }
+      const view = { text: around.text, part: { ...place, open }, marks: [], addresses: [] }
+      return { type: 'context', view }
     }
     const ranges = differingRanges(chunk.mine.join('\n'), chunk.theirs.join('\n'))
     const side = (lines: string[], marks: TextRange[]): View | null => {
@@ -114,18 +147,25 @@ export function conflictViews(chunks: MergeChunk[]): Item[] {
       const { text, places } = page(chunks, i, lines)
       const part = places[i] as TextRange
       const moved = marks.map(({ from, to }) => ({ from: from + part.from, to: to + part.from }))
-      return { text, part, marks: moved }
+      return { text, part, marks: moved, addresses: [] }
     }
     const mine = side(chunk.mine, ranges.mine)
     const theirs = side(chunk.theirs, ranges.theirs)
-    // Rows are one table when both are kept. Anything else is shown one after the other, each
-    // read where it comes from: together they may not read at all (two header rows).
-    let both = [mine, theirs].filter((view) => view !== null)
-    if (both.length === 2 && rowsOfATable(chunks, i, chunk)) {
-      const skip = chunk.mine.join('\n').length + 1
-      const moved = ranges.theirs.map(({ from, to }) => ({ from: from + skip, to: to + skip }))
-      both = [side([...chunk.mine, ...chunk.theirs], [...ranges.mine, ...moved]) as View]
+    const skip = chunk.mine.length === 0 ? 0 : chunk.mine.join('\n').length + 1
+    const moved = ranges.theirs.map(({ from, to }) => ({ from: from + skip, to: to + skip }))
+    const both = side([...chunk.mine, ...chunk.theirs], [...ranges.mine, ...moved])
+    const links = (view: View | null) => (view === null ? [] : linkAddresses(view.text, view.part))
+    const [ofMine, ofTheirs] = differing(links(mine), links(theirs))
+    const ranged = (addresses: Address[], offset = 0) =>
+      addresses.map(({ from, to }) => ({ from: from + offset, to: to + offset }))
+    if (mine !== null) mine.addresses = ranged(ofMine)
+    if (theirs !== null) theirs.addresses = ranged(ofTheirs)
+    if (both !== null) {
+      // The same lines in the same page, theirs after mine.
+      both.addresses = [...ranged(ofMine), ...ranged(ofTheirs, skip)]
     }
-    return { type: 'clash', mine, theirs, both, note: note(chunk) }
+    const broken =
+      mine !== null && theirs !== null && both !== null && breaksATable(mine, theirs, both)
+    return { type: 'clash', mine, theirs, both, broken, note: note(chunk) }
   })
 }

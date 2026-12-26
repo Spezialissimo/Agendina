@@ -106,13 +106,15 @@ describe('the conflict screen, drawn', () => {
     expect(context()[0]).toEqual(['Training', ''])
   })
 
-  it('shows a clash that changes the header row, and the rows without a header after it', async () => {
+  it('draws keeping both of a header row as it will be saved, and says it breaks', async () => {
     const head = (name: string) => lines(`| ${name} | Mo |`, RULE, '| Squat | a |', '', 'End')
     await screen(head('Exercise'), head('Lift'), head('Move'))
 
     await expect.poll(() => shown(option('mine'))).toEqual(['Lift | Mo'])
     expect(shown(option('theirs'))).toEqual(['Move | Mo'])
-    expect(shown(option('both'))).toEqual(['Lift | Mo', 'Move | Mo'])
+    // Two header rows and then the delimiter row are no table.
+    expect(shown(option('both'))).toEqual(['| Lift | Mo |', '| Move | Mo |'])
+    expect(page.getByText('Keeping both breaks this table.').element()).toBeVisible()
     expect(context()).toEqual([['Squat | a', '', 'End']])
   })
 
@@ -131,6 +133,27 @@ describe('the conflict screen, drawn', () => {
     expect(
       page.getByText('The only difference is in how table columns are aligned.').element(),
     ).toBeVisible()
+  })
+
+  it('draws the second delimiter row that keeping both would leave as a row', async () => {
+    const rule = (delimiter: string) => lines(HEAD, delimiter, '| Squat | a |')
+    await screen(rule(RULE), rule('|:--|---|'), rule('|---|--:|'))
+
+    await expect.poll(() => shown(option('both'))).toEqual(['Exercise | Mo', '--- | --:'])
+  })
+
+  it('shows a differing address after its link, inside the option', async () => {
+    const line = (host: string) => `Read [the plan](https://${host}.example/a/very/long/way/down)`
+    await screen(line('one'), line('two'), line('three'), { width: 330 })
+
+    await expect
+      .poll(() => shown(option('mine')))
+      .toEqual(['Read the plan (https://two.example/a/very/long/way/down)'])
+    const address = all('.cm-link-address', option('mine'))[0] as HTMLElement
+    expect(address).toBeVisible()
+    expect(address.getBoundingClientRect().right).toBeLessThanOrEqual(
+      option('mine').getBoundingClientRect().right,
+    )
   })
 
   it('shows a clash with a blank line in it', async () => {
@@ -176,30 +199,72 @@ describe('the conflict screen, drawn', () => {
 
     all('button')[0]?.focus()
     const stops = []
-    for (let i = 0; i < 3; i++) {
+    for (let i = 0; i < 4; i++) {
       await userEvent.tab()
       const focused = document.activeElement as HTMLInputElement
       stops.push(focused.type === 'radio' ? `radio ${focused.value}` : focused.textContent)
     }
 
-    expect(stops).toEqual(['radio both', 'Discard my version', 'Save page'])
+    expect(stops).toEqual([
+      'radio both',
+      '1 choice to make on this page',
+      'Discard my version',
+      'Save page',
+    ])
   })
 
-  it('wraps a table rather than scrolling it, which only a pointer could do', async () => {
-    const columns = (first: string) =>
-      lines(
-        '| Exercise | Monday morning | Tuesday evening | Wednesday noon | Thursday night |',
-        '|---|---|---|---|---|',
-        `| ${first} | a long remark here | another long remark | unbreakableunbreakable | d |`,
-      )
-    await screen(columns('Squat'), columns('Front squat'), columns('Back squat'), { width: 360 })
-    await expect.poll(() => all('table').length).toBeGreaterThan(2)
+  const columns = (first: string) =>
+    lines(
+      '| Exercise | Monday morning | Tuesday evening | Wednesday noon | Thursday night | Friday | Weekend |',
+      '|---|---|---|---|---|---|---|',
+      `| ${first} | a long remark here | another long remark | unbreakableunbreakable | stretching | swimming | resting |`,
+    )
+  const cellsOf = () => all('th:not(.cm-cell-short), td:not(.cm-cell-short)')
 
-    for (const scroller of all('.cm-scroller')) {
-      expect(scroller.scrollWidth).toBeLessThanOrEqual(scroller.clientWidth)
-    }
-    const conflict = all('.page')[0] as HTMLElement
-    expect(conflict.scrollWidth).toBeLessThanOrEqual(conflict.clientWidth)
+  it.each([393, 700])(
+    'scrolls a table of seven columns sideways in its own area, at %ipx',
+    async (width) => {
+      await screen(columns('Squat'), columns('Front squat'), columns('Back squat'), { width })
+      await expect.poll(() => all('.cm-table-widget[tabindex="0"]').length).toBeGreaterThan(2)
+
+      // No narrower than about 5em, padding aside: below that, words break.
+      for (const cell of cellsOf()) {
+        const style = getComputedStyle(cell)
+        const inside = cell.clientWidth - parseFloat(style.paddingLeft) * 2
+        expect(inside).toBeGreaterThanOrEqual(5 * parseFloat(style.fontSize) - 1)
+      }
+      for (const element of all('.cm-scroller, .page')) {
+        expect(element.scrollWidth).toBeLessThanOrEqual(element.clientWidth)
+      }
+      const area = all('.cm-table-widget[tabindex="0"]', option('mine'))[0] as HTMLElement
+      expect(area.scrollWidth).toBeGreaterThan(area.clientWidth)
+      expect(area).toHaveAttribute('role', 'region')
+      expect(area).toHaveAccessibleName('Table, scrolls sideways')
+      // Named by reference: a name of its own would be read in place of the table where the
+      // option is described (in Chromium; the matcher for descriptions works it out otherwise).
+      expect(area).not.toHaveAttribute('aria-label')
+      area.focus()
+      expect(getComputedStyle(area).outlineStyle).toBe('solid')
+      await userEvent.keyboard('{ArrowRight}')
+      await expect.poll(() => area.scrollLeft).toBeGreaterThan(0)
+    },
+  )
+
+  it('gives a table that fits no tab stop, and takes it back when it comes to fit', async () => {
+    const rows = (squat: string) =>
+      lines('| Exercise | Monday morning |', '|---|---|', `| ${squat} | a |`)
+    await screen(rows('Squat'), rows('Front squat'), rows('Back squat'), { width: 500 })
+    await expect.poll(() => all('table').length).toBeGreaterThan(2)
+    const areas = () => all('.cm-table-widget')
+    const stops = () =>
+      areas().filter((area) => area.matches('[tabindex], [role], [aria-labelledby]'))
+
+    expect(stops()).toEqual([])
+    const root = document.getElementById('root') as HTMLElement
+    root.style.width = '150px'
+    await expect.poll(() => stops().length).toBeGreaterThan(0)
+    root.style.width = '500px'
+    await expect.poll(() => stops().length).toBe(0)
   })
 
   it('keeps short words of a narrow table whole', async () => {
@@ -238,6 +303,8 @@ describe('the conflict screen, drawn', () => {
 
       // By keyboard, a choice that the bar is over is brought out from under it.
       const radio = all('input', option('both'))[0] as HTMLElement
+      const section = all('.conflict')[0] as HTMLElement
+      await expect.poll(() => section.style.getPropertyValue('--bar-height')).not.toBe('')
       scroller.scrollTop += radio.getBoundingClientRect().top - bar().top - 10
       expect(radio.getBoundingClientRect().top).toBeGreaterThan(bar().top)
       all('button')[0]?.focus({ preventScroll: true })
@@ -246,6 +313,42 @@ describe('the conflict screen, drawn', () => {
       expect(radio.getBoundingClientRect().bottom).toBeLessThanOrEqual(bar().top)
     },
   )
+
+  it('has the count on its own line on a phone, and goes from there to what is open', async () => {
+    const long = (last: string) =>
+      lines(...Array.from({ length: 30 }, (_, i) => `line ${String(i)}`), last, 'more', 'end')
+    await screen(long('old'), long('mine'), long('theirs'), {
+      width: 390,
+      height: 500,
+      device: 'phone',
+    })
+    await expect.poll(() => shown(option('both')).length).toBe(2)
+    const count = page.getByRole('button', { name: '1 choice to make on this page' })
+    const box = (selector: string) => (all(selector)[0] as HTMLElement).getBoundingClientRect()
+
+    expect(count.element()).toBeVisible()
+    expect(box('.conflict-count').bottom).toBeLessThanOrEqual(box('.conflict-save').top)
+    expect(box('.conflict-count').width).toBeGreaterThan(200)
+    expect(option('both').getBoundingClientRect().top).toBeGreaterThan(box('.page').bottom)
+    await userEvent.click(count)
+
+    const radio = all('input', option('both'))[0] as HTMLElement
+    expect(document.activeElement).toBe(radio)
+    expect(radio.getBoundingClientRect().bottom).toBeLessThanOrEqual(box('.conflict-actions').top)
+    expect(radio.getBoundingClientRect().top).toBeGreaterThanOrEqual(box('.page').top)
+  })
+
+  it('rings the focused radio however the focus came there', async () => {
+    await screen('a', 'b', 'c')
+    await expect.poll(() => shown(option('both'))).toEqual(['b', 'c'])
+    const radio = all('input', option('mine'))[0] as HTMLElement
+
+    // A browser may not count the focus as visible: WebKit after an arrow key, any after a click.
+    await userEvent.click(radio)
+
+    expect(document.activeElement).toBe(radio)
+    expect(getComputedStyle(radio).outlineStyle).toBe('solid')
+  })
 
   it('is read out with whether a to-do is done', async () => {
     await screen('- [ ] Call Anna', '- [x] Call Anna', '- [ ] Call Ben')

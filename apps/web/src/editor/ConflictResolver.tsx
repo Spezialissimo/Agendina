@@ -1,5 +1,5 @@
 import type { MergeChunk } from '@agendina/core'
-import { type MouseEvent, useId, useMemo, useRef, useState } from 'react'
+import { type MouseEvent, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { type Choice, conflictViews, type Item, resolvedText, type View } from './conflictViews.ts'
 import { MarkdownView } from './MarkdownView.tsx'
 
@@ -32,6 +32,13 @@ interface Props {
   texts?: Partial<ResolverTexts>
 }
 
+/** jsdom, unlike a browser, cannot scroll. */
+function bringIntoView(element: Element | null | undefined) {
+  if (element != null && typeof element.scrollIntoView === 'function') {
+    element.scrollIntoView({ block: 'nearest' })
+  }
+}
+
 const choicesLeft = (left: number) =>
   left === 0
     ? 'All choices made'
@@ -50,12 +57,44 @@ export function ConflictResolver({ chunks, onResolve, onDiscard, texts: custom =
   // The clashes the person has decided, the one chosen from the start included.
   const [decided, setDecided] = useState<ReadonlySet<number>>(new Set<number>())
 
+  const section = useRef<HTMLElement>(null)
+  const actions = useRef<HTMLDivElement>(null)
+  // The bar is higher on a phone and where its parts wrap: a choice is scrolled clear of it.
+  useEffect(() => {
+    const bar = actions.current
+    if (bar === null || typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(() => {
+      section.current?.style.setProperty('--bar-height', `${String(bar.offsetHeight)}px`)
+    })
+    observer.observe(bar)
+    return () => {
+      observer.disconnect()
+    }
+  }, [])
+
+  /** The clash the focus was last in, from which "next" goes on. */
+  const at = useRef(-1)
+  const goToOpen = () => {
+    const open = Array.from({ length: total }, (_, i) => i).filter((i) => !decided.has(i))
+    const index = open.find((i) => i > at.current) ?? open[0]
+    if (index === undefined) return
+    const clash = section.current?.querySelectorAll('.clash')[index]
+    const radio = clash?.querySelector<HTMLInputElement>('input[type="radio"]:checked')
+    bringIntoView(clash)
+    radio?.focus({ preventScroll: true })
+    bringIntoView(radio)
+  }
+
   let conflictIndex = 0
   return (
-    <section className="conflict" role="group" aria-labelledby={titleId}>
+    <section ref={section} className="conflict" role="group" aria-labelledby={titleId}>
       <div className="conflict-notice">
         <h3 id={titleId}>{texts.title}</h3>
         <p>{texts.hint}</p>
+        {/* What a table that scrolls sideways is called (livePreview.ts). */}
+        <span className="conflict-table-name" id={`${titleId}-table`} hidden>
+          Table, scrolls sideways
+        </span>
       </div>
       <div className="conflict-page">
         {items.map((item, i) => {
@@ -73,6 +112,9 @@ export function ConflictResolver({ chunks, onResolve, onDiscard, texts: custom =
               key={i}
               spaced={spaced}
               item={item}
+              onFocus={() => {
+                at.current = index
+              }}
               label={`Change ${String(index + 1)} of ${String(total)}`}
               texts={texts}
               choice={choices[index] ?? 'both'}
@@ -84,10 +126,16 @@ export function ConflictResolver({ chunks, onResolve, onDiscard, texts: custom =
           )
         })}
       </div>
-      <div className="conflict-actions">
+      <div ref={actions} className="conflict-actions">
         {texts.counted && (
           <p className="conflict-count" aria-live="polite" aria-atomic="true">
-            {choicesLeft(total - decided.size)}
+            {decided.size < total ? (
+              <button type="button" className="conflict-next" onClick={goToOpen}>
+                {choicesLeft(total - decided.size)}
+              </button>
+            ) : (
+              choicesLeft(0)
+            )}
           </p>
         )}
         <button type="button" className="button quiet conflict-discard" onClick={onDiscard}>
@@ -114,19 +162,26 @@ interface ClashProps {
   texts: ResolverTexts
   choice: Choice
   onChoose: (choice: Choice) => void
+  onFocus: () => void
 }
 
-function Clash({ spaced, item, label, texts, choice, onChoose }: ClashProps) {
+function Clash({ spaced, item, label, texts, choice, onChoose, onFocus }: ClashProps) {
   const id = useId()
-  const options: { value: Choice; label: string; views: (View | null)[] }[] = [
-    { value: 'mine', label: texts.mine, views: [item.mine] },
-    { value: 'theirs', label: texts.theirs, views: [item.theirs] },
-    { value: 'both', label: 'Keep both', views: item.both },
+  const options: { value: Choice; label: string; view: View | null; warning?: string }[] = [
+    { value: 'mine', label: texts.mine, view: item.mine },
+    { value: 'theirs', label: texts.theirs, view: item.theirs },
+    {
+      value: 'both',
+      label: 'Keep both',
+      view: item.both,
+      ...(item.broken ? { warning: 'Keeping both breaks this table.' } : {}),
+    },
   ]
   return (
     <div
       className="clash"
       data-spaced={spaced || undefined}
+      onFocus={onFocus}
       role="radiogroup"
       aria-label={label}
       aria-describedby={item.note === undefined ? undefined : `${id}-note`}
@@ -142,7 +197,8 @@ function Clash({ spaced, item, label, texts, choice, onChoose }: ClashProps) {
           name={id}
           value={option.value}
           label={option.label}
-          views={option.views}
+          view={option.view}
+          warning={option.warning}
           checked={choice === option.value}
           onChoose={onChoose}
         />
@@ -155,12 +211,13 @@ interface OptionProps {
   name: string
   value: Choice
   label: string
-  views: (View | null)[]
+  view: View | null
+  warning: string | undefined
   checked: boolean
   onChoose: (choice: Choice) => void
 }
 
-function Option({ name, value, label, views, checked, onChoose }: OptionProps) {
+function Option({ name, value, label, view, warning, checked, onChoose }: OptionProps) {
   const radio = useRef<HTMLInputElement>(null)
   const nameId = `${name}-${value}-name`
   const textId = `${name}-${value}-text`
@@ -196,7 +253,8 @@ function Option({ name, value, label, views, checked, onChoose }: OptionProps) {
           {label}
         </span>
         <div className="clash-text" id={textId}>
-          <Sides views={views} />
+          {warning !== undefined && <p className="clash-warning">{warning}</p>}
+          <Lines view={view} />
         </div>
       </div>
     </div>
@@ -204,13 +262,12 @@ function Option({ name, value, label, views, checked, onChoose }: OptionProps) {
 }
 
 /** The lines of an option, or what stands for them where there is nothing to see. */
-function Sides({ views }: { views: (View | null)[] }) {
-  const sides = views.filter((view) => view !== null)
-  if (sides.length === 0) {
+function Lines({ view }: { view: View | null }) {
+  if (view === null) {
     return <p className="clash-nothing">Nothing: these lines were removed</p>
   }
-  if (sides.every((view) => view.text.slice(view.part.from, view.part.to).trim() === '')) {
+  if (view.text.slice(view.part.from, view.part.to).trim() === '') {
     return <p className="clash-nothing">Blank lines only</p>
   }
-  return sides.map((view, i) => <MarkdownView key={i} {...view} stated />)
+  return <MarkdownView {...view} stated />
 }

@@ -82,7 +82,8 @@ describe('conflictViews', () => {
     expect(marked(item.theirs)).toEqual(['nine'])
   })
 
-  const SPACES = 'The only difference is in spaces or blank lines.'
+  const SPACES = 'The only difference is in spaces or line breaks.'
+  const FORMATTING = 'The only difference is in punctuation or formatting.'
   const ALIGNMENT = 'The only difference is in how table columns are aligned.'
 
   it.each([
@@ -94,10 +95,72 @@ describe('conflictViews', () => {
     ['the alignment of a table', ['|:--|--:|'], ['|---|---|'], ALIGNMENT],
     ['a word', ['a b'], ['a c'], undefined],
     ['joined words', ['a b'], ['ab'], undefined],
-    ['punctuation', ['a.'], ['a!'], undefined],
-    ['a longer rule', ['---'], ['----'], undefined],
+    ['punctuation', ['Call Anna.'], ['Call Anna!'], FORMATTING],
+    ['the level of a heading', ['## Plan'], ['### Plan'], FORMATTING],
+    ['bold against italic', ['**now**'], ['*now*'], FORMATTING],
+    ['a longer rule', ['---'], ['----'], FORMATTING],
+    ['punctuation and a word', ['a b.'], ['a c!'], undefined],
+    ['a tick', ['- [ ] a.'], ['- [x] a'], undefined],
+    ['a symbol', ['a + b'], ['a b'], undefined],
+    ['removed punctuation', [], ['---'], undefined],
   ])('says when nothing shows the difference: %s', (_, mine, theirs, note) => {
     expect(conflictViews([clash(mine, theirs)])[0]).toHaveProperty('note', note)
+  })
+
+  const both = (chunks: MergeChunk[]) => {
+    const item = conflictViews(chunks).find((i) => i.type === 'clash')
+    if (item?.type !== 'clash' || item.both === null) throw new Error('nothing to keep')
+    return { view: item.both, broken: item.broken }
+  }
+
+  it.each([
+    ['the header row', [clash(['| Lift | Mo |'], ['| Move | Mo |']), ok(RULE, '| a |')], true],
+    ['the delimiter row', [ok(HEAD), clash(['|:--|---|'], ['|---|--:|']), ok('| a | b |')], true],
+    ['whole tables', [clash([HEAD, RULE, '| a |'], [HEAD, RULE, '| b |'])], true],
+    ['a blank line before a row', [ok(HEAD, RULE), clash(['| a |', ''], ['| b |'])], true],
+    ['rows of a table', [ok(HEAD, RULE), clash(['| a |'], ['| b |']), ok('| c |')], false],
+    ['lines of text', [ok('a'), clash(['b'], ['c']), ok('d')], false],
+    ['a table on one side only', [clash([HEAD, RULE, '| a |', ''], ['none', ''])], false],
+    ['rows with Windows line endings', [ok('|a|\r', '|-|\r'), clash(['|b|\r'], ['|c|\r'])], false],
+  ])('keeps both as one text, as saved, and knows if that breaks a table: %s', (_, all, broken) => {
+    const { view, broken: said } = both(all)
+    const chunk = all.find((c) => c.type === 'conflict')
+
+    expect(shown(view)).toBe(chunk && [...chunk.mine, ...chunk.theirs].join('\n'))
+    expect(view.text).toBe(resolvedText(all, ['both']))
+    expect(said).toBe(broken)
+  })
+
+  const addresses = (view: View | null) =>
+    view === null ? [] : view.addresses.map((a) => view.text.slice(a.from, a.to))
+
+  it.each([
+    ['the address', '[a](https://one.example)', '[a](https://two.example)', ['one'], ['two']],
+    ['the text too', '[a](https://one.example)', '[b](https://two.example)', ['one'], ['two']],
+    ['the text only', '[a](https://one.example)', '[b](https://one.example)', [], []],
+    [
+      'two addresses swapped',
+      '[a](https://one.example) [b](https://two.example)',
+      '[a](https://two.example) [b](https://one.example)',
+      ['one', 'two'],
+      ['two', 'one'],
+    ],
+    [
+      'a link more',
+      '[a](https://one.example) [b](https://two.example)',
+      '[b](https://two.example)',
+      ['one'],
+      [],
+    ],
+    ['a link on one side', '[a](https://one.example)', 'a', ['one'], []],
+  ])('says which link addresses differ: %s', (_, mine, theirs, ofMine, ofTheirs) => {
+    const [, item] = conflictViews([ok('# Links'), clash([mine], [theirs])])
+    if (item?.type !== 'clash') throw new Error()
+    const urls = (hosts: string[]) => hosts.map((host) => `https://${host}.example`)
+
+    expect(addresses(item.mine)).toEqual(urls(ofMine))
+    expect(addresses(item.theirs)).toEqual(urls(ofTheirs))
+    expect(addresses(item.both)).toEqual(urls([...ofMine, ...ofTheirs]))
   })
 
   const line = fc.constantFrom('', 'a', '- [ ] b', '  c', '| d | e |', '|---|---|', '```', 'f\r')

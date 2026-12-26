@@ -17,7 +17,13 @@ import {
 } from '@codemirror/view'
 import type { SyntaxNode } from '@lezer/common'
 import { findCheckboxes, isChecked, rowCheckboxes, toggleCheckbox } from './checkboxes.ts'
-import { differences, differingBlanks, shownDifferences, type Difference } from './differences.ts'
+import {
+  addresses,
+  differences,
+  differingBlanks,
+  shownDifferences,
+  type Difference,
+} from './differences.ts'
 import { hiddenLines, region, type Rows, shownPart, shownRows, stateNames } from './shownPart.ts'
 import { fullTree, splitCells } from './tables.ts'
 
@@ -33,6 +39,7 @@ export type PreviewItem =
   | { kind: 'mark'; from: number; to: number; className: string }
   | { kind: 'checkbox'; from: number; to: number; checked: boolean; label: string }
   | { kind: 'table'; from: number; to: number }
+  | { kind: 'address'; from: number; to: number; url: string }
 
 const INLINE: Record<string, { className: string; mark: string }> = {
   StrongEmphasis: { className: 'cm-strong', mark: 'EmphasisMark' },
@@ -119,7 +126,12 @@ export function livePreview(state: EditorState, { focused = true } = {}): Previe
         case 'Link': {
           const marks = node.getChildren('LinkMark')
           const [open, close] = [marks[0], marks[1]]
-          if (open === undefined || close === undefined || node.getChild('URL') === null) return
+          const url = node.getChild('URL')
+          if (open === undefined || close === undefined || url === null) return
+          if (state.facet(addresses).some((a) => a.from === url.from)) {
+            const written = state.doc.sliceString(url.from, url.to)
+            items.push({ kind: 'address', from: node.to, to: node.to, url: written })
+          }
           items.push({ kind: 'mark', from: open.to, to: close.from, className: 'cm-link' })
           if (!raw(node.from)) {
             items.push({ kind: 'hide', from: open.from, to: open.to })
@@ -368,6 +380,21 @@ class CheckboxWidget extends WidgetType {
   }
 }
 
+/**
+ * Makes `area` a named tab stop while what is in it is wider than it is. Named by reference: an
+ * `aria-label` would be read in place of the table where an option's text is read out.
+ */
+function nameIfScrolling(area: HTMLElement) {
+  const name = area.closest('.conflict')?.querySelector('.conflict-table-name')
+  if (name != null && area.scrollWidth > area.clientWidth) {
+    area.tabIndex = 0
+    area.setAttribute('role', 'region')
+    area.setAttribute('aria-labelledby', name.id)
+  } else {
+    for (const attribute of ['tabindex', 'role', 'aria-labelledby']) area.removeAttribute(attribute)
+  }
+}
+
 /** A table drawn as a grid; its checkbox cells stay clickable, and clicking a cell edits it. */
 class TableWidget extends WidgetType {
   constructor(
@@ -384,6 +411,11 @@ class TableWidget extends WidgetType {
       other.source === this.source &&
       JSON.stringify([other.marks, other.rows]) === JSON.stringify([this.marks, this.rows])
     )
+  }
+  /** Watches for the table becoming wider than its room, or fitting it again. */
+  private observer: ResizeObserver | undefined
+  override destroy() {
+    this.observer?.disconnect()
   }
   toDOM(view: EditorView) {
     const wrapper = document.createElement('div')
@@ -451,10 +483,19 @@ class TableWidget extends WidgetType {
     // A difference in no cell (the alignment, a pipe, an empty cell) is the table's.
     if (unseen.size > 0) table.classList.add(DIFFERS)
     wrapper.append(table)
+    // Read-only views of a conflict: a table wider than its room scrolls, by keyboard too.
+    if (view.state.facet(stateNames) && typeof ResizeObserver !== 'undefined') {
+      this.observer = new ResizeObserver(() => {
+        nameIfScrolling(wrapper)
+      })
+      this.observer.observe(wrapper)
+      this.observer.observe(table)
+    }
     return wrapper
   }
-  override ignoreEvent() {
-    return false
+  override ignoreEvent(event: Event) {
+    // Keys are the scrolling area's own.
+    return event instanceof KeyboardEvent
   }
 }
 
@@ -501,6 +542,22 @@ const clicks = EditorView.domEventHandlers({
     return false
   },
 })
+
+/** The address of a link, written after it where two versions have different ones. */
+class AddressWidget extends WidgetType {
+  constructor(readonly url: string) {
+    super()
+  }
+  override eq(other: AddressWidget) {
+    return other.url === this.url
+  }
+  toDOM() {
+    const span = document.createElement('span')
+    span.className = 'cm-link-address'
+    span.append(' ', differing(`(${this.url})`))
+    return span
+  }
+}
 
 class BulletWidget extends WidgetType {
   override eq() {
@@ -584,6 +641,8 @@ function preview(state: EditorState): Preview {
         return Decoration.replace({ widget: new BulletWidget() }).range(item.from, item.to)
       case 'rule':
         return Decoration.replace({ widget: new RuleWidget() }).range(item.from, item.to)
+      case 'address':
+        return Decoration.widget({ widget: new AddressWidget(item.url), side: 1 }).range(item.from)
       case 'line':
         return Decoration.line({ class: item.className }).range(item.from)
       case 'mark':
@@ -636,6 +695,7 @@ const previewField = StateField.define<Preview>({
     const focusChanged = tr.effects.some((effect) => effect.is(setFocused))
     const marked =
       tr.startState.facet(differences) !== tr.state.facet(differences) ||
+      tr.startState.facet(addresses) !== tr.state.facet(addresses) ||
       tr.startState.facet(shownPart) !== tr.state.facet(shownPart)
     return tr.docChanged || tr.selection !== undefined || reparsed || focusChanged || marked
       ? preview(tr.state)
