@@ -1,9 +1,20 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { useState, type SubmitEvent } from 'react'
+import { useRef, useState, type SubmitEvent } from 'react'
+import { ApiError } from '../api/client.ts'
 import { useApi } from '../app/AppProviders.tsx'
-import { AccountForm, Field } from './AccountForm.tsx'
+import { AccountForm } from './AccountForm.tsx'
+import { AuthCard, FormError } from './AuthCard.tsx'
 import { AUTH_QUERY } from './AuthGate.tsx'
+import { Field } from './Field.tsx'
 import { authErrorMessage } from './messages.ts'
+
+/**
+ * Whether the server turned down what was typed. Also what it does not even check (no address, a
+ * password too short): it must not read differently, nor say which field was wrong.
+ */
+const turnedDown = (error: unknown) =>
+  error instanceof ApiError &&
+  (error.code === 'invalid_credentials' || error.code === 'invalid_request')
 
 export function SignInScreen({ signupOpen }: { signupOpen: boolean }) {
   const api = useApi()
@@ -11,9 +22,15 @@ export function SignInScreen({ signupOpen }: { signupOpen: boolean }) {
   const [creating, setCreating] = useState(false)
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
+  const passwordField = useRef<HTMLInputElement>(null)
   const login = useMutation({
     mutationFn: () => api.login({ email, password }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: AUTH_QUERY }),
+    onError: (error) => {
+      if (!turnedDown(error)) return
+      setPassword('')
+      passwordField.current?.focus()
+    },
   })
 
   if (creating) {
@@ -29,29 +46,46 @@ export function SignInScreen({ signupOpen }: { signupOpen: boolean }) {
 
   const submit = (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault()
-    login.mutate()
+    if (!login.isPending) login.mutate()
   }
+  const rejected = login.isError && turnedDown(login.error)
+  const shared = rejected ? 'form-error' : undefined
 
   return (
-    <main className="auth">
-      <form className="auth-card" onSubmit={submit} noValidate>
-        <h1>Agendina</h1>
-        <Field label="Email" type="email" value={email} onChange={setEmail} autoComplete="email" />
+    <AuthCard>
+      <h1>Agendina</h1>
+      <form className="auth-form" onSubmit={submit} noValidate>
         <Field
+          label="Email"
+          type="email"
+          value={email}
+          onChange={setEmail}
+          sharedError={shared}
+          autoComplete="email"
+          autoFocus
+        />
+        <Field
+          ref={passwordField}
           label="Password"
           type="password"
           value={password}
           onChange={setPassword}
+          sharedError={shared}
           autoComplete="current-password"
         />
-        {login.isError && <p role="alert">{authErrorMessage(login.error)}</p>}
-        <button type="submit" className="button primary" disabled={login.isPending}>
+        {login.isError && (
+          <FormError id="form-error">
+            {rejected ? 'Wrong email or password. Try again.' : authErrorMessage(login.error)}
+          </FormError>
+        )}
+        {/* Not `disabled`, which would drop the focus. */}
+        <button type="submit" className="button primary" aria-disabled={login.isPending}>
           Sign in
         </button>
         {signupOpen && (
           <button
             type="button"
-            className="button quiet"
+            className="auth-link"
             onClick={() => {
               setCreating(true)
             }}
@@ -60,6 +94,6 @@ export function SignInScreen({ signupOpen }: { signupOpen: boolean }) {
           </button>
         )}
       </form>
-    </main>
+    </AuthCard>
   )
 }

@@ -1,8 +1,9 @@
 import { useQuery } from '@tanstack/react-query'
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { Outlet } from 'react-router'
 import { useApi } from '../app/AppProviders.tsx'
 import { AccountForm } from './AccountForm.tsx'
+import { AuthCard } from './AuthCard.tsx'
 import { SignInScreen } from './SignInScreen.tsx'
 
 export const AUTH_QUERY = ['auth'] as const
@@ -15,10 +16,15 @@ export function useAuthState() {
 /** Shows first-run setup or sign-in until there is a session, then the requested page. */
 export function AuthGate() {
   const auth = useAuthState()
-  // fetch() rejects with a TypeError when there is no connection; server answers are ApiErrors.
   // Once the session check has answered, a failed refetch keeps the planner: unmounting the editor
   // would lose what was typed while offline, as no draft is kept locally.
-  const offline = auth.isError && auth.data === undefined && auth.error instanceof TypeError
+  // Before that, what failed is remembered while it is tried again: the card stays, and with it
+  // the focus on its button.
+  const [failure, setFailure] = useState<Error>()
+  if (auth.isError && auth.data === undefined && failure !== auth.error) setFailure(auth.error)
+  const failed = auth.data === undefined && failure !== undefined
+  // fetch() rejects with a TypeError when there is no connection; server answers are ApiErrors.
+  const offline = failed && failure instanceof TypeError
   const { refetch } = auth
 
   useEffect(() => {
@@ -32,27 +38,29 @@ export function AuthGate() {
     }
   }, [offline, refetch])
 
-  if (auth.isPending) return <p className="splash">Agendina</p>
-  if (offline) {
+  if (failed) {
     return (
-      <main className="auth">
-        <p role="status">You're offline. Agendina will open when the connection is back.</p>
-        <button type="button" className="button" onClick={() => void refetch()}>
+      <AuthCard>
+        <p className="auth-brand">Agendina</p>
+        {offline ? (
+          <div role="status">
+            <h1>You are offline</h1>
+            <p className="auth-text">
+              Agendina needs a connection to open your pages. Everything already saved is safe.
+            </p>
+          </div>
+        ) : (
+          <div role="alert">
+            <h1>Agendina could not reach its server.</h1>
+          </div>
+        )}
+        <button type="button" className="button primary" onClick={() => void refetch()}>
           Try again
         </button>
-      </main>
+      </AuthCard>
     )
   }
-  if (auth.data === undefined) {
-    return (
-      <main className="auth">
-        <p role="alert">Agendina could not reach its server.</p>
-        <button type="button" className="button" onClick={() => void auth.refetch()}>
-          Try again
-        </button>
-      </main>
-    )
-  }
+  if (auth.data === undefined) return <p className="splash">Agendina</p>
   if (auth.data.setupRequired) return <AccountForm mode="setup" />
   if (auth.data.user === null) return <SignInScreen signupOpen={auth.data.signupOpen} />
   return <Outlet />

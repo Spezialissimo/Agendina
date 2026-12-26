@@ -1,6 +1,6 @@
 import { dayKey, monthGrid, weekNumber, type DayKey, type WeekRule } from '@agendina/core'
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type RefObject } from 'react'
-import { useLocale, useToday } from '../app/AppProviders.tsx'
+import { useLocale, useScreen, useToday } from '../app/AppProviders.tsx'
 import { CalendarIcon, ChevronLeftIcon, ChevronRightIcon } from '../app/icons.tsx'
 import { focusedEditor } from '../editor/focusedEditor.ts'
 import { popupShift } from './popupPlacement.ts'
@@ -68,6 +68,8 @@ function MonthCalendar({
   onClose: () => void
 }) {
   const ref = useRef<HTMLDivElement>(null)
+  // A phone has it across the screen, wherever the button is.
+  const phone = useScreen() === 'phone'
   const [shift, setShift] = useState(0)
   // Placed before it is painted, so that it is on the screen. The button is found from here, as
   // the picker's ref is not set yet when it mounts open.
@@ -111,15 +113,19 @@ function MonthCalendar({
   }, [picker])
 
   return (
-    <div
-      ref={ref}
-      className="popup month-calendar"
-      role="dialog"
-      aria-label={title}
-      style={{ right: -shift }}
-    >
-      <MonthGrid focus={focus} rule={rule} month={month} setMonth={setMonth} onPick={onPick} />
-    </div>
+    <>
+      {/* Closed by a click, not a press: what is under it would get the rest of the tap. */}
+      {phone && <div className="month-scrim" aria-hidden="true" onClick={onClose} />}
+      <div
+        ref={ref}
+        className="popup month-calendar"
+        role="dialog"
+        aria-label={title}
+        style={phone ? undefined : { right: -shift }}
+      >
+        <MonthGrid focus={focus} rule={rule} month={month} setMonth={setMonth} onPick={onPick} />
+      </div>
+    </>
   )
 }
 
@@ -168,26 +174,30 @@ export function MonthGrid({
         <tbody>
           {weeks.map((week) => (
             <tr key={week[0]}>
-              {week.map((day) => (
-                <td key={day}>
-                  <button
-                    type="button"
-                    aria-label={format(day, locale, {
-                      day: 'numeric',
-                      month: 'long',
-                      year: 'numeric',
-                    })}
-                    aria-current={day === focus ? 'date' : undefined}
-                    data-outside={!day.startsWith(monthKey) || undefined}
-                    data-today={day === today || undefined}
-                    onClick={() => {
-                      onPick(day)
-                    }}
-                  >
-                    {Number(day.slice(8))}
-                  </button>
-                </td>
-              ))}
+              {week.map((day) => {
+                const date = format(day, locale, {
+                  day: 'numeric',
+                  month: 'long',
+                  year: 'numeric',
+                })
+                return (
+                  <td key={day}>
+                    <button
+                      type="button"
+                      // Said, as the dot shows it, where the selected day does not.
+                      aria-label={day === today && day !== focus ? `${date}, today` : date}
+                      aria-current={day === focus ? 'date' : undefined}
+                      data-outside={!day.startsWith(monthKey) || undefined}
+                      data-today={day === today || undefined}
+                      onClick={() => {
+                        onPick(day)
+                      }}
+                    >
+                      {Number(day.slice(8))}
+                    </button>
+                  </td>
+                )
+              })}
             </tr>
           ))}
         </tbody>

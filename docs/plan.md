@@ -284,6 +284,10 @@ Before the redesign (branch `feat/drawers-stay-open`): drawers stay open, ⌘\ a
 commands, open drawers remembered per layout on this device (`planner/openDrawers.ts`; ADR 0005,
 0007). Next: PR 2.
 
+Done (branches `feat/design-tokens`, `feat/top-bar`, `feat/planner-pages`, `feat/settings-page`,
+`feat/templates-in-settings`, `feat/layout-editor-redesign`, `feat/conflict-screen`,
+`feat/remaining-screens`): the redesign, PRs 2 to 9. Next: Phase 12.
+
 ### Phase 12 — Layout presets
 Today only Open planner is offered. Keep it small: a few desktop presets, built on the layout
 editor and the named layouts (Phase 8).

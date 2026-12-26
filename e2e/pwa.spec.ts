@@ -58,7 +58,7 @@ test(OFFLINE_START, async ({ page, context }) => {
   await context.setOffline(true)
   await page.reload()
 
-  await expect(page.getByText("You're offline")).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'You are offline' })).toBeVisible()
   expect(await page.evaluate<boolean>('navigator.serviceWorker.controller !== null')).toBe(true)
   await expect(page.getByRole('button', { name: 'Sign in' })).toHaveCount(0)
 

@@ -70,6 +70,21 @@ describe('the top bar', () => {
     expect(bar().getByRole('link', { name: 'Wed 28' })).toHaveAttribute('aria-current', 'date')
   })
 
+  it('marks today in the month when another day is selected', async () => {
+    const { user } = await open('/day/2026-10-28')
+
+    await user.click(bar().getByRole('button', { name: 'Choose a day' }))
+
+    const days = within(screen.getByRole('dialog', { name: 'October 2026' }))
+    const today = days.getByRole('button', { name: 'October 26, 2026, today' })
+    expect(today).toHaveAttribute('data-today')
+    expect(today).not.toHaveAttribute('aria-current')
+    expect(days.getByRole('button', { name: 'October 28, 2026' })).toHaveAttribute(
+      'aria-current',
+      'date',
+    )
+  })
+
   it('keeps Today and the calendar when the layout hides the week strip', async () => {
     await api.saveSettings(settingsWithLayout(WITHOUT_STRIP))
 

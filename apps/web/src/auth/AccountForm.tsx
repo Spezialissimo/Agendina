@@ -1,8 +1,10 @@
 import { Email, Password } from '@agendina/contract'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { useState, type SubmitEvent } from 'react'
+import { useRef, useState, type SubmitEvent } from 'react'
 import { useApi } from '../app/AppProviders.tsx'
+import { AuthCard, FormError } from './AuthCard.tsx'
 import { AUTH_QUERY } from './AuthGate.tsx'
+import { Field } from './Field.tsx'
 import { authErrorMessage } from './messages.ts'
 
 interface Props {
@@ -18,98 +20,79 @@ export function AccountForm({ mode, onCancel }: Props) {
   const [password, setPassword] = useState('')
   const [repeat, setRepeat] = useState('')
   const [errors, setErrors] = useState<{ email?: string; password?: string; repeat?: string }>({})
+  const emailField = useRef<HTMLInputElement>(null)
+  const passwordField = useRef<HTMLInputElement>(null)
+  const repeatField = useRef<HTMLInputElement>(null)
   const signup = useMutation({
     mutationFn: () => api.signup({ email, password }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: AUTH_QUERY }),
   })
 
+  const first = (['email', 'password', 'repeat'] as const).find((f) => errors[f] !== undefined)
+
   const submit = (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault()
+    if (signup.isPending) return
     const found = {
       ...(Email.safeParse(email).success ? {} : { email: 'Enter a valid email address.' }),
       ...(Password.safeParse(password).success ? {} : { password: 'Use at least 10 characters.' }),
-      ...(password === repeat ? {} : { repeat: 'The passwords do not match.' }),
+      ...(password === repeat ? {} : { repeat: 'The two passwords are not the same.' }),
     }
     setErrors(found)
-    if (Object.keys(found).length === 0) signup.mutate()
+    const wrong = (['email', 'password', 'repeat'] as const).find((f) => f in found)
+    // Before the error is tied to the field, so that it is read out once, as the alert it is.
+    if (wrong === undefined) signup.mutate()
+    else
+      ({ email: emailField, password: passwordField, repeat: repeatField })[wrong].current?.focus()
   }
 
   return (
-    <main className="auth">
-      <form className="auth-card" onSubmit={submit} noValidate>
-        <h1>{mode === 'setup' ? 'Welcome to Agendina' : 'Create your account'}</h1>
-        {mode === 'setup' && (
-          <p className="hint">Create the first account. It will manage this Agendina.</p>
-        )}
+    <AuthCard>
+      <h1>{mode === 'setup' ? 'Welcome to Agendina' : 'Create your account'}</h1>
+      {mode === 'setup' && <p className="auth-about">Create your account to start writing.</p>}
+      <form className="auth-form" onSubmit={submit} noValidate>
         <Field
+          ref={emailField}
           label="Email"
           type="email"
           value={email}
           onChange={setEmail}
           error={errors.email}
+          announce={first === 'email'}
           autoComplete="email"
+          autoFocus
         />
         <Field
+          ref={passwordField}
           label="Password"
           type="password"
           value={password}
           onChange={setPassword}
           error={errors.password}
+          announce={first === 'password'}
           autoComplete="new-password"
         />
         <Field
+          ref={repeatField}
           label="Repeat password"
           type="password"
           value={repeat}
           onChange={setRepeat}
           error={errors.repeat}
+          announce={first === 'repeat'}
           autoComplete="new-password"
         />
-        {signup.isError && <p role="alert">{authErrorMessage(signup.error)}</p>}
-        <button type="submit" className="button primary" disabled={signup.isPending}>
+        {signup.isError && <FormError>{authErrorMessage(signup.error)}</FormError>}
+        {/* Not `disabled`, which would drop the focus. */}
+        <button type="submit" className="button primary" aria-disabled={signup.isPending}>
           Create account
         </button>
         {onCancel !== undefined && (
-          <button type="button" className="button quiet" onClick={onCancel}>
+          <button type="button" className="auth-link" onClick={onCancel}>
             Back to sign in
           </button>
         )}
       </form>
-    </main>
-  )
-}
-
-interface FieldProps {
-  label: string
-  type: 'email' | 'password'
-  value: string
-  onChange: (value: string) => void
-  error?: string | undefined
-  autoComplete: string
-}
-
-export function Field({ label, type, value, onChange, error, autoComplete }: FieldProps) {
-  const id = `field-${label.toLowerCase().replaceAll(' ', '-')}`
-  return (
-    <div className="field">
-      <label htmlFor={id}>{label}</label>
-      <input
-        className="field-control"
-        id={id}
-        type={type}
-        value={value}
-        autoComplete={autoComplete}
-        aria-invalid={error !== undefined}
-        aria-describedby={error === undefined ? undefined : `${id}-error`}
-        onChange={(event) => {
-          onChange(event.target.value)
-        }}
-      />
-      {error !== undefined && (
-        <p id={`${id}-error`} className="field-error">
-          {error}
-        </p>
-      )}
-    </div>
+    </AuthCard>
   )
 }

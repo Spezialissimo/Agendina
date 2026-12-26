@@ -35,6 +35,7 @@ import { Navigate, useNavigate, useParams } from 'react-router'
 import { ConfirmDialog } from '../app/ConfirmDialog.tsx'
 import { UnresolvedContext, UnresolvedPages } from '../editor/unresolved.ts'
 import { useApi, useLocale, useScreen, useToday } from '../app/AppProviders.tsx'
+import { useKeyboardUser } from '../app/useKeyboardUser.ts'
 import { CommandPalette } from '../commands/CommandPalette.tsx'
 import { COMMANDS, type CommandId } from '../commands/registry.ts'
 import { useShortcuts } from '../commands/useShortcuts.ts'
@@ -183,6 +184,7 @@ function Planner({
   const live = useLiveUpdates()
   const [paletteOpen, setPaletteOpen] = useState(false)
   const [calendarOpen, setCalendarOpen] = useState(false)
+  useKeyboardUser()
   const [signOutFailed, setSignOutFailed] = useState(false)
   const [signingOut, setSigningOut] = useState(false)
   // Also from the command palette, which has no button to show it on.

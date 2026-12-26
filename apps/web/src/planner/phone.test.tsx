@@ -145,6 +145,32 @@ describe('the phone', () => {
     })
   })
 
+  it('lists no shortcuts and no commands to move between pages', async () => {
+    const { user } = await open()
+
+    await user.click(screen.getByRole('button', { name: 'Commands' }))
+
+    const commands = within(screen.getByRole('dialog', { name: 'Commands' }))
+    expect(commands.getByRole('option', { name: 'Previous day' })).toBeInTheDocument()
+    expect(commands.queryByRole('option', { name: /^Page / })).not.toBeInTheDocument()
+    expect(commands.getAllByRole('option').map((o) => o.querySelector('kbd'))).toEqual(
+      commands.getAllByRole('option').map(() => null),
+    )
+  })
+
+  it('closes the month with a tap beside it, and goes nowhere', async () => {
+    const { user, router } = await open()
+    await user.click(screen.getByRole('button', { name: 'Choose a day' }))
+    await screen.findByRole('dialog', { name: 'October 2026' })
+
+    const scrim = document.querySelector('.month-scrim')
+    expect(scrim).toBeInTheDocument()
+    await user.click(scrim as HTMLElement)
+
+    expect(screen.queryByRole('dialog', { name: 'October 2026' })).not.toBeInTheDocument()
+    expect(router.state.location.pathname).toBe('/day/2026-10-26')
+  })
+
   it('reaches Today and Choose a day from the commands', async () => {
     const { user, router } = await open()
     const run = async (command: string) => {

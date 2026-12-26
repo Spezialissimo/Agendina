@@ -61,3 +61,17 @@ test('focus follows navigation', async ({ page }, testInfo) => {
     await savedOnServer(page, `day/${friday}`, 'Friday!')
   })
 })
+
+test('the palette scrolls to the command the arrows reach', async ({ page }) => {
+  // Too low for the whole list.
+  await page.setViewportSize({ width: 1000, height: 500 })
+  await enter(page)
+  await page.keyboard.press('ControlOrMeta+KeyK')
+  const options = page.getByRole('dialog', { name: 'Commands' }).getByRole('option')
+  await expect(options.first()).toBeInViewport()
+
+  await page.keyboard.press('ArrowUp')
+
+  await expect(options.last()).toHaveAttribute('aria-selected', 'true')
+  await expect(options.last()).toBeInViewport({ ratio: 0.99 })
+})
