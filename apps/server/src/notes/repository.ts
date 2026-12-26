@@ -1,11 +1,19 @@
 import { randomUUID } from 'node:crypto'
-import { merge3, type DayKey, type MergeChunk } from '@agendina/core'
+import {
+  ROOT_NOTE,
+  ROOT_TITLE,
+  buildNoteTree,
+  merge3,
+  type DayKey,
+  type MergeChunk,
+  type TreeNote,
+} from '@agendina/core'
 import type { Note, NoteChange, NoteKind, PageKind } from '@agendina/contract'
 import type { DB, Database, NotesTable } from '@agendina/db'
 import type { Selectable, Transaction } from 'kysely'
 import { ApiError } from '../http.ts'
 
-type NoteRow = Selectable<NotesTable>
+export type NoteRow = Selectable<NotesTable>
 /** What a row stores: a page, or the template (keyed by the kind of page it is for). */
 type StoredKind = NotesTable['kind']
 
@@ -13,17 +21,47 @@ export type SaveResult =
   | { status: 'saved'; note: Note; merged: boolean }
   | { status: 'conflict'; current: Note; chunks: MergeChunk[] }
 
+interface SaveOptions {
+  /** For pages: the template revision the text is now based on (see SaveNoteRequest). */
+  templateRevision?: number | undefined
+  /** For templates: the first page the new revision applies to (see SaveTemplateRequest). */
+  appliesFrom?: string | undefined
+  /** For notes, with `parentKey`: used only when the note is not there (see SaveNoteRequest). */
+  title?: string | undefined
+  parentKey?: string | undefined
+}
+
 /** Rolls the transaction back while still returning a result (nothing needed writing). */
-class NoWrite extends Error {
-  constructor(readonly result: SaveResult) {
+export class NoWrite<T> extends Error {
+  constructor(readonly result: T) {
     super('no write')
+  }
+}
+
+/**
+ * Runs `change` in one transaction that first takes the user's change counter: on Postgres that
+ * row lock queues concurrent changes of the same user, and SQLite runs transactions one at a time,
+ * so every change reads the latest state. `change` may throw `NoWrite` with its result.
+ */
+export async function changeNotes<T>(
+  db: Database,
+  userId: string,
+  change: (trx: Transaction<DB>, changeSeq: number) => Promise<T>,
+): Promise<T> {
+  try {
+    return await db
+      .transaction()
+      .execute(async (trx) => change(trx, await nextChangeSeq(trx, userId)))
+  } catch (error) {
+    if (error instanceof NoWrite) return error.result as T
+    throw error
   }
 }
 
 export async function getNote(
   db: Database,
   userId: string,
-  kind: NoteKind,
+  kind: PageKind,
   key: string,
 ): Promise<Note | undefined> {
   const row = await findRow(db, userId, kind, key)
@@ -53,10 +91,6 @@ export async function listNotes(
 /**
  * Saves `content` written on top of `baseRevision`. If the note changed since, the edit is merged
  * with a three-way merge, or reported as a conflict without saving anything.
- *
- * Each save runs in one transaction that first takes the user's change counter: on Postgres that
- * row lock queues concurrent saves of the same user, and SQLite runs transactions one at a time,
- * so every save reads the latest revision and none is lost.
  */
 export async function saveNote(
   db: Database,
@@ -66,94 +100,93 @@ export async function saveNote(
   content: string,
   baseRevision: number,
   now: Date,
-  /** For pages: the template revision the text is now based on (see SaveNoteRequest). */
-  templateRevision?: number,
-  /** For templates: the first page the new revision applies to (see SaveTemplateRequest). */
-  appliesFrom?: string,
+  { templateRevision, appliesFrom, title, parentKey }: SaveOptions = {},
 ): Promise<SaveResult> {
-  try {
-    return await db.transaction().execute(async (trx) => {
-      const changeSeq = await nextChangeSeq(trx, userId)
-      const current = await findRow(trx, userId, kind, key, { includeDeleted: true })
-      const template =
-        templateRevision === undefined
-          ? undefined
-          : await templateOf(trx, userId, kind, templateRevision)
+  return changeNotes<SaveResult>(db, userId, async (trx, changeSeq) => {
+    const current = await findRow(trx, userId, kind, key, { includeDeleted: true })
+    const template =
+      templateRevision === undefined
+        ? undefined
+        : await templateOf(trx, userId, kind, templateRevision)
+    const isThere = current !== undefined && current.deleted_at === null
+    const place =
+      kind === 'note' && !isThere
+        ? await placeOfMissing(trx, userId, key, title, parentKey)
+        : undefined
 
-      if (current === undefined) {
-        if (baseRevision !== 0) throw new ApiError(400, 'invalid_base_revision')
-        const row: NoteRow = {
-          id: randomUUID(),
-          user_id: userId,
-          kind,
-          key,
-          content,
-          revision: 1,
-          template_id: template?.id ?? null,
-          template_revision: templateRevision ?? null,
-          change_seq: changeSeq,
-          created_at: now.toISOString(),
-          updated_at: now.toISOString(),
-          deleted_at: null,
-          title: null,
-          parent_key: null,
-        }
-        await trx.insertInto('notes').values(row).execute()
-        await addRevision(trx, row.id, 1, content, now, appliesFrom)
-        return { status: 'saved', note: toNote(row), merged: false }
-      }
-
-      if (baseRevision > current.revision) throw new ApiError(400, 'invalid_base_revision')
-
-      let merged = false
-      let next = content
-      if (baseRevision < current.revision) {
-        const result = merge3(
-          await revisionContent(trx, current.id, baseRevision),
-          content,
-          current.content,
-        )
-        if (result.status === 'conflict') {
-          throw new NoWrite({ status: 'conflict', current: toNote(current), chunks: result.chunks })
-        }
-        next = result.text
-        merged = true
-      }
-      const templated =
-        template === undefined
-          ? {}
-          : { template_id: template.id, template_revision: templateRevision ?? null }
-      const sameTemplate =
-        templateRevision === undefined || templateRevision === current.template_revision
-      // The same template text applied from another page is a new revision all the same.
-      const sameStart =
-        appliesFrom === undefined ||
-        appliesFrom === (await revisionAppliesFrom(trx, current.id, current.revision))
-      if (next === current.content && sameTemplate && sameStart) {
-        throw new NoWrite({ status: 'saved', note: toNote(current), merged })
-      }
-
-      const changes = {
-        content: next,
-        revision: current.revision + 1,
+    if (current === undefined) {
+      if (baseRevision !== 0) throw new ApiError(400, 'invalid_base_revision')
+      const row: NoteRow = {
+        id: randomUUID(),
+        user_id: userId,
+        kind,
+        key,
+        content,
+        revision: 1,
+        template_id: template?.id ?? null,
+        template_revision: templateRevision ?? null,
         change_seq: changeSeq,
+        created_at: now.toISOString(),
         updated_at: now.toISOString(),
         deleted_at: null,
-        ...templated,
+        title: null,
+        parent_key: null,
+        ...place,
       }
-      await trx.updateTable('notes').set(changes).where('id', '=', current.id).execute()
-      await addRevision(trx, current.id, changes.revision, next, now, appliesFrom)
-      return { status: 'saved', note: toNote({ ...current, ...changes }), merged }
-    })
-  } catch (error) {
-    if (error instanceof NoWrite) return error.result
-    throw error
-  }
+      await trx.insertInto('notes').values(row).execute()
+      await addRevision(trx, row.id, 1, content, now, appliesFrom)
+      return { status: 'saved', note: toNote(row), merged: false }
+    }
+
+    if (baseRevision > current.revision) throw new ApiError(400, 'invalid_base_revision')
+
+    let merged = false
+    let next = content
+    if (baseRevision < current.revision) {
+      const result = merge3(
+        await revisionContent(trx, current.id, baseRevision),
+        content,
+        current.content,
+      )
+      if (result.status === 'conflict') {
+        throw new NoWrite({ status: 'conflict', current: toNote(current), chunks: result.chunks })
+      }
+      next = result.text
+      merged = true
+    }
+    const templated =
+      template === undefined
+        ? {}
+        : { template_id: template.id, template_revision: templateRevision ?? null }
+    const sameTemplate =
+      templateRevision === undefined || templateRevision === current.template_revision
+    // The same template text applied from another page is a new revision all the same.
+    const sameStart =
+      appliesFrom === undefined ||
+      appliesFrom === (await revisionAppliesFrom(trx, current.id, current.revision))
+    // A note that comes back is a change, also with no text.
+    if (next === current.content && sameTemplate && sameStart && place === undefined) {
+      throw new NoWrite({ status: 'saved', note: toNote(current), merged })
+    }
+
+    const changes = {
+      content: next,
+      revision: current.revision + 1,
+      change_seq: changeSeq,
+      updated_at: now.toISOString(),
+      deleted_at: null,
+      ...templated,
+      ...place,
+    }
+    await trx.updateTable('notes').set(changes).where('id', '=', current.id).execute()
+    await addRevision(trx, current.id, changes.revision, next, now, appliesFrom)
+    return { status: 'saved', note: toNote({ ...current, ...changes }), merged }
+  })
 }
 
 /**
- * Deletes a note: its text and history are removed, and a tombstone revision remains so the
- * deletion syncs. Refuses if the note changed since `baseRevision`.
+ * Deletes a day or week: its text and history are removed, and a tombstone revision remains so the
+ * deletion syncs. Refuses if the page changed since `baseRevision`.
  */
 export async function deleteNote(
   db: Database,
@@ -163,35 +196,48 @@ export async function deleteNote(
   baseRevision: number,
   now: Date,
 ): Promise<void> {
-  await db.transaction().execute(async (trx) => {
-    const changeSeq = await nextChangeSeq(trx, userId)
+  await changeNotes(db, userId, async (trx, changeSeq) => {
     const current = await findRow(trx, userId, kind, key)
     if (current === undefined) throw new ApiError(404, 'not_found')
     if (baseRevision !== current.revision) throw new ApiError(409, 'stale_revision')
-
-    const revision = current.revision + 1
-    await trx
-      .updateTable('notes')
-      .set({
-        content: '',
-        revision,
-        change_seq: changeSeq,
-        updated_at: now.toISOString(),
-        deleted_at: now.toISOString(),
-      })
-      .where('id', '=', current.id)
-      .execute()
-    await trx.deleteFrom('note_revisions').where('note_id', '=', current.id).execute()
-    await addRevision(trx, current.id, revision, '', now)
+    await leaveTombstone(trx, current, changeSeq, now)
   })
 }
 
-/** The latest state of every note changed after `since`, in change order. */
+/** Removes a row's text, title and history. A note keeps its parent, which says nothing. */
+export async function leaveTombstone(
+  trx: Transaction<DB>,
+  { id, revision }: Pick<NoteRow, 'id' | 'revision'>,
+  changeSeq: number,
+  now: Date,
+): Promise<void> {
+  await trx
+    .updateTable('notes')
+    .set({
+      content: '',
+      title: null,
+      revision: revision + 1,
+      change_seq: changeSeq,
+      updated_at: now.toISOString(),
+      deleted_at: now.toISOString(),
+    })
+    .where('id', '=', id)
+    .execute()
+  await trx.deleteFrom('note_revisions').where('note_id', '=', id).execute()
+  await addRevision(trx, id, revision + 1, '', now)
+}
+
+/**
+ * The latest state of everything changed after `since`, in change order. Without `includeNotes`
+ * the notes are left out, but still move the cursor: a tab of the previous release does not know
+ * them, and must get past them (ADR 0016).
+ */
 export async function listChanges(
   db: Database,
   userId: string,
   since: number,
   limit: number,
+  { includeNotes }: { includeNotes: boolean },
 ): Promise<{ changes: NoteChange[]; cursor: number; hasMore: boolean }> {
   const rows = await db
     .selectFrom('notes')
@@ -203,11 +249,9 @@ export async function listChanges(
     .execute()
   const page = rows.slice(0, limit)
   return {
-    changes: page.map((row) => ({
-      ...toNote(row),
-      kind: row.kind,
-      deleted: row.deleted_at !== null,
-    })),
+    changes: page
+      .filter((row) => includeNotes || row.kind !== 'note')
+      .map((row) => ({ ...toNote(row), kind: row.kind, deleted: row.deleted_at !== null })),
     cursor: page.at(-1)?.change_seq ?? since,
     hasMore: rows.length > limit,
   }
@@ -240,6 +284,54 @@ export function findRow(
     .executeTakeFirst()
 }
 
+type StoredTreeNote = TreeNote & { id: string; revision: number }
+
+/** Every living note, without its text. */
+export async function listTreeNotes(db: Database, userId: string): Promise<StoredTreeNote[]> {
+  const rows = await db
+    .selectFrom('notes')
+    .select(['id', 'key', 'title', 'parent_key', 'created_at', 'revision'])
+    .where('user_id', '=', userId)
+    .where('kind', '=', 'note')
+    .where('deleted_at', 'is', null)
+    .orderBy('created_at')
+    .orderBy('key')
+    .execute()
+  return rows.map((row) => ({
+    id: row.id,
+    key: row.key,
+    title: row.title ?? '',
+    parentKey: row.parent_key,
+    createdAt: row.created_at,
+    revision: row.revision,
+  }))
+}
+
+/** Whether the note `key`, there already or not, would be inside itself if put in `parentKey`. */
+export function makesLoop(notes: readonly TreeNote[], key: string, parentKey: string): boolean {
+  // Put at the top first: a note that is in a loop, or not there, would show nothing inside it.
+  const atTop: TreeNote = { key, title: '', parentKey: ROOT_NOTE, createdAt: '' }
+  const tree = buildNoteTree([...notes.filter((note) => note.key !== key), atTop])
+  return tree.within(key).includes(parentKey)
+}
+
+/**
+ * What a note that is not there, or was deleted, is made or brought back with. Its parent may be
+ * gone, as the text matters more than the place; it then shows at the top.
+ */
+async function placeOfMissing(
+  trx: Transaction<DB>,
+  userId: string,
+  key: string,
+  title: string | undefined,
+  parentKey: string | undefined,
+): Promise<Pick<NoteRow, 'title' | 'parent_key'>> {
+  if (key === ROOT_NOTE) return { title: ROOT_TITLE, parent_key: null }
+  if (title === undefined || parentKey === undefined) throw new ApiError(404, 'not_found')
+  const loop = makesLoop(await listTreeNotes(trx, userId), key, parentKey)
+  return { title, parent_key: loop ? ROOT_NOTE : parentKey }
+}
+
 async function revisionContent(db: Database, noteId: string, revision: number): Promise<string> {
   if (revision === 0) return ''
   const row = await db
@@ -267,8 +359,8 @@ async function templateOf(
   return template
 }
 
-/** Hands out the user's next change sequence number; the row lock orders concurrent saves. */
-async function nextChangeSeq(trx: Transaction<DB>, userId: string): Promise<number> {
+/** Hands out the user's next change sequence number; the row lock orders concurrent changes. */
+export async function nextChangeSeq(trx: Transaction<DB>, userId: string): Promise<number> {
   const row = await trx
     .updateTable('users')
     .set((eb) => ({ change_seq: eb('change_seq', '+', 1) }))
@@ -278,7 +370,7 @@ async function nextChangeSeq(trx: Transaction<DB>, userId: string): Promise<numb
   return row.change_seq
 }
 
-async function addRevision(
+export async function addRevision(
   trx: Transaction<DB>,
   noteId: string,
   revision: number,

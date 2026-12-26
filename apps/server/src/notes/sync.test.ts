@@ -203,6 +203,61 @@ describe.each(testDatabases())('sync on $kind', ({ create }) => {
       expect(summary(await changes(`since=${now.cursor}`))).toEqual(['2026-10-25@1'])
     })
 
+    describe('with notes', () => {
+      const NOTE = 'aaaaaaaa-0000-4000-8000-000000000000'
+      const OTHER_NOTE = 'bbbbbbbb-0000-4000-8000-000000000000'
+      const makeNote = async (key: string) => {
+        const res = await t.server.request('/api/notes/note', {
+          method: 'POST',
+          cookie: t.cookie,
+          body: { key, title: 'Ideas', parentKey: 'root' },
+        })
+        expect(res.status).toBe(201)
+      }
+
+      it('sends notes only to a client that asks for them', async () => {
+        await save('2026-10-24', 'a', 0)
+        await makeNote(NOTE)
+
+        const without = await changes('since=0')
+        const withNotes = await changes('since=0&notes=true')
+
+        expect(summary(without)).toEqual(['2026-10-24@1'])
+        expect(summary(withNotes)).toEqual(['2026-10-24@1', `${NOTE}@1`])
+        expect(withNotes.changes[1]).toMatchObject({
+          kind: 'note',
+          title: 'Ideas',
+          parentKey: 'root',
+          deleted: false,
+        })
+        expect(without.cursor).toBe(withNotes.cursor)
+      })
+
+      it('a feed page of notes only moves the cursor for a client that did not ask for notes', async () => {
+        await makeNote(NOTE)
+        await makeNote(OTHER_NOTE)
+        await save('2026-10-24', 'a', 0)
+
+        const page1 = await changes('since=0&limit=2')
+        const page2 = await changes(`since=${page1.cursor}&limit=2`)
+
+        expect(page1).toEqual({ changes: [], cursor: 2, hasMore: true })
+        expect(summary(page2)).toEqual(['2026-10-24@1'])
+        expect(page2).toMatchObject({ cursor: 3, hasMore: false })
+      })
+
+      it('still sends templates to every client', async () => {
+        const res = await t.server.request('/api/templates/day', {
+          method: 'PUT',
+          cookie: t.cookie,
+          body: { content: '## Today', baseRevision: 0 },
+        })
+        expect(res.status).toBe(200)
+
+        expect((await changes('since=0')).changes).toMatchObject([{ kind: 'template' }])
+      })
+    })
+
     it.each([
       'since=',
       'since=%20',
