@@ -256,7 +256,8 @@ settled in review, and any criterion may change with it. Tests pin behaviour, no
 - **One look**: the colours, type and controls of `docs/design/`, in light and dark, on the desktop
   and the phone. Green marks what is applied, selected or focused, and nothing else.
 - **One top bar** holds the name, the week strip, Today, the calendar and Settings. The week strip is
-  a switch of each layout, no longer a page; with it off, the rest of the bar stays.
+  a switch of each layout, no longer a page; Today and the calendar go with it, and stay in the
+  command palette.
 - **Drawers on the left and right only.** A closed one names the pages inside it. Layouts saved with
   a week strip panel, or with top or bottom drawers, are upgraded when read and lose no page.
 - **Quieter pages**: "Saved" and "Aa" show only on the page being written in; a problem saving always
@@ -283,6 +284,10 @@ planner's pages; 5. the Settings page; 6. templates in Settings; 7. the layout e
 Before the redesign (branch `feat/drawers-stay-open`): drawers stay open, ⌘\ and the per-edge
 commands, open drawers remembered per layout on this device (`planner/openDrawers.ts`; ADR 0005,
 0007). Next: PR 2.
+
+Done (branches `feat/design-tokens`, `feat/top-bar`, `feat/planner-pages`, `feat/settings-page`,
+`feat/templates-in-settings`, `feat/layout-editor-redesign`, `feat/conflict-screen`,
+`feat/remaining-screens`): the redesign, PRs 2 to 9. Next: Phase 12.
 
 ### Phase 12 — Layout presets
 Today only Open planner is offered. Keep it small: a few desktop presets, built on the layout

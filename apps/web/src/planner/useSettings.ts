@@ -26,12 +26,8 @@ export function useSettings() {
   // The requests run one at a time: of two under way, the older could arrive last and undo the
   // other.
   const queue = useRef<Promise<unknown>>(Promise.resolve())
-  const waiting = useRef(0)
   const inTurn = useCallback(<T>(task: () => Promise<T>): Promise<T> => {
-    waiting.current += 1
-    const run = queue.current.then(task).finally(() => {
-      waiting.current -= 1
-    })
+    const run = queue.current.then(task)
     queue.current = run.catch(() => undefined)
     return run
   }, [])
@@ -39,25 +35,49 @@ export function useSettings() {
   // The turn asked for and not yet taken: it will send the newest, so one is enough. Without it
   // the retries of a server that does not answer would pile up.
   const nextFlush = useRef<Promise<void>>(undefined)
-  const savesAsked = useRef(0)
+  // Counts what took over from the flushes asked for before it.
+  const takenOver = useRef(0)
+  // The requests now under way, any of which could still arrive after one sent without waiting.
+  const sending = useRef(0)
+  // Set once the planner is gone, which is by signing out: whatever is sent from then on could
+  // be stored in the account of who signs in next.
+  const gone = useRef(false)
 
-  /** Sends one version of the settings. A change made meanwhile stays unsaved, for its turn. */
-  const send = useCallback(
-    async (settings: UserSettings, { keepalive = false } = {}): Promise<boolean> => {
+  const put = useCallback(
+    async (settings: UserSettings, keepalive = false): Promise<UserSettings> => {
+      sending.current += 1
       try {
-        const saved = await api.saveSettings(settings, { keepalive })
-        if (latest.current !== undefined && latest.current !== settings) return true
-        latest.current = undefined
-        queryClient.setQueryData(SETTINGS_QUERY, saved)
-        setUnsaved(undefined)
-        setSaveFailed(false)
-        return true
-      } catch {
-        if (latest.current === settings) setSaveFailed(true)
-        return false
+        return await api.saveSettings(settings, { keepalive })
+      } finally {
+        sending.current -= 1
       }
     },
-    [api, queryClient],
+    [api],
+  )
+
+  /** The server has `settings`. A change made meanwhile stays unsaved, for its turn. */
+  const stored = useCallback(
+    (settings: UserSettings, saved: UserSettings) => {
+      if (gone.current) return
+      if (latest.current !== undefined && latest.current !== settings) return
+      latest.current = undefined
+      queryClient.setQueryData(SETTINGS_QUERY, saved)
+      setUnsaved(undefined)
+      setSaveFailed(false)
+    },
+    [queryClient],
+  )
+
+  /** Sends one version of the settings. */
+  const send = useCallback(
+    async (settings: UserSettings): Promise<void> => {
+      try {
+        stored(settings, await put(settings))
+      } catch {
+        if (latest.current === settings) setSaveFailed(true)
+      }
+    },
+    [put, stored],
   )
 
   /** Saves the unsaved change right away. Never rejects: a failure is retried later. */
@@ -66,33 +86,43 @@ export function useSettings() {
       clearTimeout(timer.current)
       timer.current = undefined
       const settings = latest.current
-      // A closing page cannot wait for its turn.
+      // A closing page cannot wait for its turn. It may live on, though: what is asked for next
+      // waits for this request too.
       if (keepalive && settings !== undefined) {
-        const busy = waiting.current > 0
-        const sent = send(settings, { keepalive })
-        // What is under way may arrive after this one: if the page lives on, send it again.
-        if (busy) void inTurn(async () => ((await sent) ? send(settings) : false))
-        await sent
-        return
+        // With another under way, which of the two arrives last is not known: the change stays
+        // unsaved, and is sent once more after both. Alone, it is saved by its answer, so that
+        // nothing follows it over what another device may have stored meanwhile.
+        const overtaking = sending.current > 0
+        const sent = put(settings, true).then(
+          (saved) => {
+            if (!overtaking) stored(settings, saved)
+          },
+          () => undefined,
+        )
+        takenOver.current += 1
+        nextFlush.current = undefined
+        void inTurn(() => sent)
       }
+      if (gone.current) return
       if (nextFlush.current !== undefined) return nextFlush.current
-      const asked = savesAsked.current
+      const asked = takenOver.current
       const run: Promise<void> = inTurn(async () => {
         if (nextFlush.current === run) nextFlush.current = undefined
-        // A `save` asked for meanwhile has what was waiting then, and what was changed after it
-        // must not be sent before it.
-        if (savesAsked.current !== asked) return
+        // What took over meanwhile sends what was waiting then, and what was changed after it
+        // must not be sent before that.
+        if (takenOver.current !== asked || gone.current) return
         // Read at its turn: the newest, or nothing when that has been saved meanwhile.
         if (latest.current !== undefined) await send(latest.current)
       })
       nextFlush.current = run
       return run
     },
-    [send, inTurn],
+    [put, stored, send, inTurn],
   )
 
   // A change made just before leaving the planner or closing the page is still saved.
   useEffect(() => {
+    gone.current = false
     const pageHide = () => void flush({ keepalive: true })
     const online = () => void flush()
     window.addEventListener('pagehide', pageHide)
@@ -100,6 +130,7 @@ export function useSettings() {
     return () => {
       window.removeEventListener('pagehide', pageHide)
       window.removeEventListener('online', online)
+      gone.current = true
       void flush({ keepalive: true })
     }
   }, [flush])
@@ -132,11 +163,11 @@ export function useSettings() {
       // Part of `next`, which was made from what is on show: replaced by it.
       const before = latest.current
       clearTimeout(timer.current)
-      savesAsked.current += 1
+      takenOver.current += 1
       nextFlush.current = undefined
       return inTurn(async () => {
         try {
-          const saved = await api.saveSettings(next)
+          const saved = await put(next)
           queryClient.setQueryData(SETTINGS_QUERY, saved)
           if (latest.current === before) {
             latest.current = undefined
@@ -151,7 +182,7 @@ export function useSettings() {
         }
       })
     },
-    [api, queryClient, inTurn, flush],
+    [put, queryClient, inTurn, flush],
   )
 
   return {

@@ -35,3 +35,26 @@ test('serves its fonts itself and calls no other host', async ({ page }) => {
   expect(requests.some((url) => url.endsWith('.woff2'))).toBe(true)
   expect(await page.evaluate(`document.fonts.check('16px "Inter Variable"')`)).toBe(true)
 })
+
+// The form and its button stay reachable where the height is short: a phone held sideways, or
+// with its keyboard open.
+for (const viewport of [
+  { width: 844, height: 390 },
+  { width: 390, height: 400 },
+  { width: 667, height: 375 },
+]) {
+  test(`the first screen can be scrolled through at ${String(viewport.width)}x${String(viewport.height)}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize(viewport)
+    await page.goto('/')
+    const fields = page.locator('input')
+    await expect(fields.first()).toBeVisible()
+
+    for (const control of [fields.first(), fields.last(), page.locator('button[type=submit]')]) {
+      await control.scrollIntoViewIfNeeded()
+      await expect(control).toBeInViewport({ ratio: 1 })
+      expect((await control.boundingBox())?.height).toBeGreaterThanOrEqual(44)
+    }
+  })
+}

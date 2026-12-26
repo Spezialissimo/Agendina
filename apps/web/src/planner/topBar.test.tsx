@@ -70,16 +70,32 @@ describe('the top bar', () => {
     expect(bar().getByRole('link', { name: 'Wed 28' })).toHaveAttribute('aria-current', 'date')
   })
 
-  it('keeps Today and the calendar when the layout hides the week strip', async () => {
+  it('marks today in the month when another day is selected', async () => {
+    const { user } = await open('/day/2026-10-28')
+
+    await user.click(bar().getByRole('button', { name: 'Choose a day' }))
+
+    const days = within(screen.getByRole('dialog', { name: 'October 2026' }))
+    const today = days.getByRole('button', { name: 'October 26, 2026, today' })
+    expect(today).toHaveAttribute('data-today')
+    expect(today).not.toHaveAttribute('aria-current')
+    expect(days.getByRole('button', { name: 'October 28, 2026' })).toHaveAttribute(
+      'aria-current',
+      'date',
+    )
+  })
+
+  it('hides Today and the calendar with the week strip, and keeps their commands', async () => {
     await api.saveSettings(settingsWithLayout(WITHOUT_STRIP))
 
     const { user, router } = await open('/day/2026-10-28')
 
     expect(weekStrip()).not.toBeInTheDocument()
-    await user.click(bar().getByRole('button', { name: 'Choose a day' }))
-    expect(month()).toBeInTheDocument()
-    await user.keyboard('{Escape}')
-    await user.click(bar().getByRole('button', { name: 'Today' }))
+    expect(bar().queryByRole('button', { name: 'Choose a day' })).not.toBeInTheDocument()
+    expect(bar().queryByRole('button', { name: 'Today' })).not.toBeInTheDocument()
+    expect(bar().getByRole('button', { name: 'Settings' })).toBeInTheDocument()
+    await user.keyboard('{Meta>}k{/Meta}')
+    await user.keyboard('Today{Enter}')
     expect(router.state.location.pathname).toBe('/day/2026-10-26')
     expect(await screen.findByRole('textbox', { name: MONDAY })).toBeInTheDocument()
   })
@@ -92,6 +108,9 @@ describe('the top bar', () => {
     await user.keyboard('Choose a day{Enter}')
 
     expect(await screen.findByRole('dialog', { name: 'October 2026' })).toBeInTheDocument()
+    expect(bar().queryByRole('button', { name: 'Choose a day' })).not.toBeInTheDocument()
+    await user.keyboard('{Escape}')
+    expect(month()).not.toBeInTheDocument()
   })
 
   it('does not bring back its month after the layout editor', async () => {

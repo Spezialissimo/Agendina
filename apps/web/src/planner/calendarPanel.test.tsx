@@ -45,7 +45,7 @@ describe('calendar panel', () => {
 
     expect(calendar.getByText('October 2026')).toBeInTheDocument()
     expect(day('October 28, 2026')).toHaveAttribute('aria-current', 'date')
-    expect(day('October 26, 2026')).toHaveAttribute('data-today')
+    expect(day('October 26, 2026, today')).toHaveAttribute('data-today')
     expect(day('October 27, 2026')).not.toHaveAttribute('aria-current')
     expect(
       await screen.findByRole('textbox', { name: 'Wednesday, October 28, 2026' }),

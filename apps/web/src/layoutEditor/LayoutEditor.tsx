@@ -238,8 +238,12 @@ export function LayoutEditor(props: Props) {
     name !== original.name || JSON.stringify(layout) !== JSON.stringify(original.layout)
   const here = layoutEditPath(focus)
   const staysHere = useCallback((path: string) => path.replace(/\/$/, '') === here, [here])
-  // While saving, leaving asks even about a layout nobody changed: it is not saved yet.
-  const guard = useLeaveGuard({ atRisk: (changed || saving) && saved === undefined, staysHere })
+  // While saving, and after a save that failed, leaving asks even about a layout nobody changed:
+  // it is not saved yet.
+  const guard = useLeaveGuard({
+    atRisk: (changed || saving || saveFailed) && saved === undefined,
+    staysHere,
+  })
   const leave = (id: string | undefined) => {
     guard.release()
     onClose(id)

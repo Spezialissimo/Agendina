@@ -324,6 +324,25 @@ test('leaves a tapped arrow unfilled: no hover stays behind on a touch screen', 
   await expect(next).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
 })
 
+test('edges the open page only while the keyboard is in use', async ({ page }) => {
+  // A day no other test writes in: Tab may indent.
+  await page.goto('/day/2027-04-08')
+  const day = page.locator('[data-page-kind="day"]')
+  await expect(day.locator('.cm-content')).toBeVisible()
+  const plain = await page.evaluate<string>(
+    `getComputedStyle(document.querySelector('[data-page-kind="day"]')).borderTopColor`,
+  )
+
+  await day.locator('.cm-content').tap()
+
+  // Tapped, it is edged like any page, as drawn.
+  await expect(page.locator('.page[data-writing]')).toHaveCSS('border-top-color', plain)
+
+  await page.keyboard.press('Tab')
+
+  await expect(page.locator('.page[data-writing]')).not.toHaveCSS('border-top-color', plain)
+})
+
 test('shows no coloured flash on the sign-in screen either', async ({ page }) => {
   await page.getByRole('button', { name: 'Settings' }).tap()
   await page.getByRole('button', { name: 'Sign out' }).tap()

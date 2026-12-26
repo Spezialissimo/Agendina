@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react'
+import { act, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { renderApp } from '../test/render.tsx'
 import { PASSWORD, startTestServer, type TestServer } from '../test/server.ts'
@@ -21,6 +21,8 @@ describe('signing in', () => {
       expect(
         await screen.findByRole('heading', { name: 'Welcome to Agendina' }),
       ).toBeInTheDocument()
+      expect(screen.getByText('Create your account to start writing.')).toBeInTheDocument()
+      expect(screen.getByLabelText('Email')).toHaveFocus()
       await user.type(screen.getByLabelText('Email'), 'me@example.com')
       await user.type(screen.getByLabelText('Password'), PASSWORD)
       await user.type(screen.getByLabelText('Repeat password'), PASSWORD)
@@ -44,8 +46,28 @@ describe('signing in', () => {
       await user.click(screen.getByRole('button', { name: 'Create account' }))
 
       expect(screen.getByText('Use at least 10 characters.')).toBeInTheDocument()
-      expect(screen.getByText('The passwords do not match.')).toBeInTheDocument()
+      expect(screen.getByText('The two passwords are not the same.')).toBeInTheDocument()
+      // Announced once: the other errors are read with their fields.
+      expect(screen.getByRole('alert')).toHaveTextContent('Use at least 10 characters.')
+      expect(screen.getByLabelText('Password')).toHaveFocus()
       expect(await server.db.selectFrom('users').select('id').execute()).toEqual([])
+    })
+
+    it('says the passwords are not the same', async () => {
+      const { user } = renderApp(server, '/')
+      await screen.findByRole('heading', { name: 'Welcome to Agendina' })
+
+      await user.type(screen.getByLabelText('Email'), 'me@example.com')
+      await user.type(screen.getByLabelText('Password'), PASSWORD)
+      await user.type(screen.getByLabelText('Repeat password'), 'something else')
+      await user.click(screen.getByRole('button', { name: 'Create account' }))
+
+      const repeat = screen.getByLabelText('Repeat password')
+      expect(screen.getByRole('alert')).toHaveTextContent('The two passwords are not the same.')
+      expect(repeat).toHaveFocus()
+      expect(repeat).toHaveAttribute('aria-invalid', 'true')
+      expect(repeat).toHaveAccessibleDescription('The two passwords are not the same.')
+      expect(screen.getByLabelText('Password')).toHaveAttribute('aria-invalid', 'false')
     })
   })
 
@@ -68,14 +90,69 @@ describe('signing in', () => {
       expect(router.state.location.pathname).toBe('/day/2026-10-20')
     })
 
-    it('explains a wrong password', async () => {
-      const { user } = renderApp(server, '/')
+    it.each([
+      ['a wrong password', 'me@example.com', 'not the password'],
+      ['an unknown email', 'who@example.com', PASSWORD],
+      ['a password no account could have', 'me@example.com', 'short'],
+      ['an address that is not one', 'me', PASSWORD],
+    ])(
+      'explains a failed sign-in without saying which field was wrong: %s',
+      async (_what, email, password) => {
+        const { user } = renderApp(server, '/')
 
+        await user.type(await screen.findByLabelText('Email'), email)
+        await user.type(screen.getByLabelText('Password'), password)
+        await user.click(screen.getByRole('button', { name: 'Sign in' }))
+
+        const alert = await screen.findByRole('alert')
+        expect(alert).toHaveTextContent('Wrong email or password. Try again.')
+        expect(screen.getAllByRole('alert')).toHaveLength(1)
+        for (const field of [screen.getByLabelText('Email'), screen.getByLabelText('Password')]) {
+          expect(field).toHaveAttribute('aria-invalid', 'true')
+          expect(field).toHaveAccessibleDescription('Wrong email or password. Try again.')
+        }
+        expect(screen.getByLabelText('Email')).toHaveValue(email)
+        expect(screen.getByLabelText('Password')).toHaveValue('')
+        expect(screen.getByLabelText('Password')).toHaveFocus()
+      },
+    )
+
+    it('keeps the password, and blames no field, when the server cannot be reached', async () => {
+      const { user } = renderApp(server, '/')
       await user.type(await screen.findByLabelText('Email'), 'me@example.com')
-      await user.type(screen.getByLabelText('Password'), 'not the password')
+      await user.type(screen.getByLabelText('Password'), PASSWORD)
+      server.setOffline(true)
+
       await user.click(screen.getByRole('button', { name: 'Sign in' }))
 
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        'Could not sign in. Check your connection and try again.',
+      )
+      expect(screen.getByLabelText('Password')).toHaveValue(PASSWORD)
+      expect(screen.getByLabelText('Password')).toHaveAttribute('aria-invalid', 'false')
+      expect(screen.getByRole('button', { name: 'Sign in' })).toHaveFocus()
+    })
+
+    it('keeps a password typed while the answer to another was awaited', async () => {
+      const real = server.fetch
+      let answer: () => void = () => undefined
+      const answered = new Promise<void>((resolve) => {
+        answer = resolve
+      })
+      server.fetch = async (input, init) => {
+        if (input === '/api/auth/login') await answered
+        return real(input, init)
+      }
+      const { user } = renderApp(server, '/')
+      await user.type(await screen.findByLabelText('Email'), 'me@example.com')
+      await user.type(screen.getByLabelText('Password'), 'not the password{Enter}')
+      await user.clear(screen.getByLabelText('Password'))
+      await user.type(screen.getByLabelText('Password'), PASSWORD)
+
+      answer()
+
       expect(await screen.findByRole('alert')).toHaveTextContent('Wrong email or password.')
+      expect(screen.getByLabelText('Password')).toHaveValue(PASSWORD)
     })
 
     it('offers no signup while it is closed', async () => {
@@ -130,6 +207,35 @@ describe('signing in', () => {
 
       expect(await screen.findByRole('button', { name: 'Sign in' })).toBeInTheDocument()
     })
+
+    it('says so while a slow server is at it, and does it once', async () => {
+      await server.signup()
+      const real = server.fetch
+      let logouts = 0
+      let answer: () => void = () => undefined
+      const answered = new Promise<void>((resolve) => {
+        answer = resolve
+      })
+      server.fetch = async (input, init) => {
+        if (input === '/api/auth/logout') {
+          logouts += 1
+          await answered
+        }
+        return real(input, init)
+      }
+      const { user } = renderApp(server, '/day/2026-10-26')
+      await user.click(await screen.findByRole('button', { name: 'Settings' }))
+
+      await user.click(screen.getByRole('button', { name: 'Sign out' }))
+
+      const button = screen.getByRole('button', { name: 'Signing out…' })
+      expect(button).toHaveAttribute('aria-disabled', 'true')
+      expect(button).toHaveFocus()
+      await user.click(button)
+      expect(logouts).toBe(1)
+      answer()
+      expect(await screen.findByRole('button', { name: 'Sign in' })).toBeInTheDocument()
+    })
   })
 })
 
@@ -171,11 +277,12 @@ describe('starting without a connection', () => {
     await server.close()
   })
 
-  it('says it is offline when it starts without a connection', async () => {
+  it('says it is offline', async () => {
     renderApp(server, '/')
 
-    expect(await screen.findByRole('status')).toHaveTextContent(
-      "You're offline. Agendina will open when the connection is back.",
+    expect(await screen.findByRole('heading', { name: 'You are offline' })).toBeInTheDocument()
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Agendina needs a connection to open your pages. Everything already saved is safe.',
     )
     expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument()
     expect(screen.queryByText('Agendina could not reach its server.')).not.toBeInTheDocument()
@@ -191,6 +298,72 @@ describe('starting without a connection', () => {
     expect(
       await screen.findByRole('region', { name: 'Monday, October 26, 2026' }),
     ).toBeInTheDocument()
+  })
+
+  it('stays on "Try again" while it tries, and when there is no connection still', async () => {
+    const real = server.fetch
+    let hold = Promise.resolve()
+    let tries = 0
+    server.fetch = async (input, init) => {
+      tries += 1
+      await hold
+      return real(input, init)
+    }
+    const { user } = renderApp(server, '/')
+    const again = await screen.findByRole('button', { name: 'Try again' })
+    let fail: () => void = () => undefined
+    hold = new Promise((resolve) => {
+      fail = resolve
+    })
+
+    await user.click(again)
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)))
+
+    expect(screen.getByRole('button', { name: 'Trying again…' })).toBe(again)
+    expect(again).toHaveAttribute('aria-disabled', 'true')
+    expect(again).toHaveFocus()
+    await user.click(again)
+    expect(tries).toBe(2)
+    await act(async () => {
+      fail()
+      await new Promise((resolve) => setTimeout(resolve, 50))
+    })
+    expect(screen.getByRole('button', { name: 'Try again' })).toBe(again)
+    expect(again).toHaveFocus()
+  })
+
+  it('says nothing of it at a later sign-out', async () => {
+    const real = server.fetch
+    let hold = Promise.resolve()
+    let asked = false
+    server.fetch = async (input, init) => {
+      if (input === '/api/auth/state') {
+        asked = true
+        await hold
+      }
+      return real(input, init)
+    }
+    const { user } = renderApp(server, '/')
+    await screen.findByRole('status')
+    server.setOffline(false)
+    window.dispatchEvent(new Event('online'))
+    await user.click(await screen.findByRole('button', { name: 'Settings' }))
+    let answer: () => void = () => undefined
+    hold = new Promise((resolve) => {
+      answer = resolve
+    })
+    asked = false
+
+    await user.click(screen.getByRole('button', { name: 'Sign out' }))
+
+    // While the server is asked who is signed in.
+    await waitFor(() => {
+      expect(asked).toBe(true)
+    })
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)))
+    expect(screen.queryByText('You are offline')).not.toBeInTheDocument()
+    answer()
+    expect(await screen.findByRole('button', { name: 'Sign in' })).toBeInTheDocument()
   })
 
   it('shows no sign-in form while offline', async () => {
@@ -214,7 +387,8 @@ describe('when the server fails', () => {
       expect(await screen.findByRole('alert')).toHaveTextContent(
         'Agendina could not reach its server.',
       )
-      expect(screen.queryByText(/You're offline/)).not.toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument()
+      expect(screen.queryByText('You are offline')).not.toBeInTheDocument()
     } finally {
       consoleError.mockRestore()
     }

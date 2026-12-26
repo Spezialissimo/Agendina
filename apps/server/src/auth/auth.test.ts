@@ -214,6 +214,27 @@ describe.each(testDatabases())('auth on $kind', ({ create }) => {
     })
   })
 
+  describe('a request made for one account', () => {
+    it('is refused when the session is of another, and nothing is read or written', async () => {
+      const cookie = await t.server.signup()
+      const get = await t.server.request('/api/me', { cookie })
+      const { user } = (await get.json()) as { user: { id: string } }
+      const as = (id: string) => ({ cookie, headers: { 'x-agendina-user': id } })
+      const body = { content: 'mine', baseRevision: 0 }
+      const path = '/api/notes/day/2026-10-26'
+
+      const other = await t.server.request(path, { method: 'PUT', body, ...as('someone-else') })
+      expect(other.status).toBe(401)
+      expect(await other.json()).toEqual({ error: 'unauthorized' })
+      expect((await t.server.request(path, { cookie })).status).toBe(404)
+      expect((await t.server.request('/api/settings', as('someone-else'))).status).toBe(401)
+
+      expect((await t.server.request(path, { method: 'PUT', body, ...as(user.id) })).status).toBe(
+        200,
+      )
+    })
+  })
+
   describe('instance settings', () => {
     it('can only be changed by the admin', async () => {
       const admin = await t.server.signup()

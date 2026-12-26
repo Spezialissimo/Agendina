@@ -25,7 +25,7 @@ repository is private, `docker login ghcr.io` first, with a GitHub token that ca
 ## Accounts
 
 The **first account** created on a fresh instance becomes the **admin**. After that, sign-ups are
-closed: to let someone else in, the admin ticks **Settings → Anyone can create an account**, and
+closed: to let someone else in, the admin ticks **Settings → This server → Anyone can create an account**, and
 unticks it once they have signed up.
 
 ## HTTPS
@@ -60,7 +60,7 @@ or installed apps pick up new versions late (ADR 0015).
 
 Two kinds, both worth having:
 
-- **Your pages as markdown**: **Settings → Download all pages** gives a zip with one `.md` file
+- **Your pages as markdown**: **Settings → Your pages → Download all pages** gives a zip with one `.md` file
   per day, week and template. Readable anywhere, but it holds one account's pages only, without
   history or settings.
 - **The whole instance**: every account, page, revision and setting is in the `/data` volume.

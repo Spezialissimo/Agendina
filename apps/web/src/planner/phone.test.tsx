@@ -145,6 +145,52 @@ describe('the phone', () => {
     })
   })
 
+  it('lists no shortcuts and no commands to move between pages', async () => {
+    const { user } = await open()
+
+    await user.click(screen.getByRole('button', { name: 'Commands' }))
+
+    const commands = within(screen.getByRole('dialog', { name: 'Commands' }))
+    expect(commands.getByRole('option', { name: 'Previous day' })).toBeInTheDocument()
+    expect(commands.queryByRole('option', { name: /^Page / })).not.toBeInTheDocument()
+    expect(commands.getAllByRole('option').map((o) => o.querySelector('kbd'))).toEqual(
+      commands.getAllByRole('option').map(() => null),
+    )
+  })
+
+  it('closes the month with a tap beside it, and goes nowhere', async () => {
+    const { user, router } = await open()
+    await user.click(screen.getByRole('button', { name: 'Choose a day' }))
+    await screen.findByRole('dialog', { name: 'October 2026' })
+
+    const scrim = document.querySelector('.month-scrim')
+    expect(scrim).toBeInTheDocument()
+    await user.click(scrim as HTMLElement)
+
+    expect(screen.queryByRole('dialog', { name: 'October 2026' })).not.toBeInTheDocument()
+    expect(router.state.location.pathname).toBe('/day/2026-10-26')
+  })
+
+  it('keeps the keyboard in the month while it is open over the pages', async () => {
+    const { user } = await open()
+    await user.click(screen.getByRole('button', { name: 'Choose a day' }))
+    const month = await screen.findByRole('dialog', { name: 'October 2026' })
+    expect(month).toHaveAttribute('aria-modal', 'true')
+
+    // Past the last day, and back past the first button.
+    for (let i = 0; i < 45; i++) {
+      await user.tab()
+      expect(month).toContainElement(document.activeElement as HTMLElement)
+    }
+    for (let i = 0; i < 45; i++) {
+      await user.tab({ shift: true })
+      expect(month).toContainElement(document.activeElement as HTMLElement)
+    }
+
+    await user.keyboard('{Escape}')
+    expect(screen.getByRole('button', { name: 'Choose a day' })).toHaveFocus()
+  })
+
   it('reaches Today and Choose a day from the commands', async () => {
     const { user, router } = await open()
     const run = async (command: string) => {

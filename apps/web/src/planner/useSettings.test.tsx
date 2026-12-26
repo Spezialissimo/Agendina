@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Api } from '../api/client.ts'
 import { holdSaves } from '../test/heldSaves.ts'
 import { renderApp } from '../test/render.tsx'
-import { startTestServer, type TestServer } from '../test/server.ts'
+import { PASSWORD, startTestServer, type TestServer } from '../test/server.ts'
 
 describe('a setting changed while another is being saved', () => {
   let server: TestServer
@@ -144,5 +144,170 @@ describe('a settings request that is never answered', () => {
     await later(21)
 
     expect(await screen.findByRole('button', { name: 'Sign in' })).toBeInTheDocument()
+  })
+})
+
+describe('the page hidden and shown again while settings are being saved', () => {
+  let server: TestServer
+  let api: Api
+
+  beforeEach(async () => {
+    server = await startTestServer()
+    await server.signup()
+    api = new Api(server.fetch)
+  })
+
+  afterEach(async () => {
+    await server.close()
+  })
+
+  const firstDay = () => screen.getByRole('combobox', { name: 'Week starts on' })
+  // Longer than a change waits before it is sent.
+  const due = () => new Promise((resolve) => setTimeout(resolve, 600))
+
+  const openGeneral = async () => {
+    const saves = holdSaves(server)
+    const view = renderApp(server, '/day/2026-10-26/settings/general')
+    await screen.findByRole('combobox', { name: 'Week starts on' })
+    return { ...view, saves }
+  }
+
+  it.each([
+    ['another save is under way', true],
+    ['nothing else is under way', false],
+  ])('stores the newest change, when %s', async (_when, busy) => {
+    const { user, saves } = await openGeneral()
+    if (busy) {
+      await user.selectOptions(firstDay(), 'Sunday')
+      await due()
+    }
+    await user.selectOptions(firstDay(), 'Saturday')
+    if (busy) await due()
+    act(() => {
+      window.dispatchEvent(new Event('pagehide'))
+    })
+    await user.selectOptions(firstDay(), 'Monday')
+    await due()
+    // Nothing is sent behind the one the hidden page sent: it could arrive first.
+    expect(saves.sent).toHaveLength(busy ? 2 : 1)
+
+    for (let i = 0; i < 6; i++) await saves.release()
+
+    await waitFor(async () => {
+      expect((await api.settings()).weekRule.firstDay).toBe(1)
+    })
+    expect(firstDay()).toHaveDisplayValue('Monday')
+    expect(saves.sent.at(-1)).toMatchObject({ weekRule: { firstDay: 1 } })
+  })
+})
+
+describe('the settings sent as the page is hidden', () => {
+  let server: TestServer
+  let api: Api
+  let real: TestServer['fetch']
+
+  beforeEach(async () => {
+    server = await startTestServer()
+    await server.signup()
+    real = server.fetch
+    api = new Api(real)
+  })
+
+  afterEach(async () => {
+    await server.close()
+  })
+
+  const firstDay = () => screen.getByRole('combobox', { name: 'Week starts on' })
+  const wait = () => act(() => new Promise((resolve) => setTimeout(resolve, 100)))
+
+  it('are not sent over what another device stored before the answer came', async () => {
+    let answer: () => void = () => undefined
+    const answered = new Promise<void>((resolve) => {
+      answer = resolve
+    })
+    let arrived = 0
+    server.fetch = async (input, init) => {
+      const response = await real(input, init)
+      if (input === '/api/settings' && init?.method === 'PUT') {
+        arrived += 1
+        await answered
+      }
+      return response
+    }
+    const { user } = renderApp(server, '/day/2026-10-26/settings/general')
+    await screen.findByRole('combobox', { name: 'Week starts on' })
+    await user.selectOptions(firstDay(), 'Sunday')
+    act(() => {
+      window.dispatchEvent(new Event('pagehide'))
+    })
+    await waitFor(() => {
+      expect(arrived).toBe(1)
+    })
+    const settings = await api.settings()
+    await api.saveSettings({ ...settings, weekRule: { ...settings.weekRule, firstDay: 6 } })
+
+    answer()
+    await wait()
+    await wait()
+
+    expect((await api.settings()).weekRule.firstDay).toBe(6)
+    expect(arrived).toBe(1)
+  })
+
+  it('are sent again in turn when that request failed', async () => {
+    const saves = holdSaves(server)
+    const { user } = renderApp(server, '/day/2026-10-26/settings/general')
+    await screen.findByRole('combobox', { name: 'Week starts on' })
+    await user.selectOptions(firstDay(), 'Sunday')
+    act(() => {
+      window.dispatchEvent(new Event('pagehide'))
+    })
+
+    await saves.release(false)
+
+    await waitFor(() => {
+      expect(saves.sent).toHaveLength(2)
+    })
+    await saves.release()
+    await waitFor(async () => {
+      expect((await api.settings()).weekRule.firstDay).toBe(7)
+    })
+  })
+
+  it('are never stored in the account of who signs in after a sign-out', async () => {
+    const post = (path: string, body: unknown, method = 'POST') =>
+      server.fetch(path, {
+        method,
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+      })
+    await post('/api/admin/settings', { signupOpen: true }, 'PUT')
+    await server.signup('other@example.com')
+    await post('/api/auth/logout', {})
+    await post('/api/auth/login', { email: 'me@example.com', password: PASSWORD })
+    const saves = holdSaves(server)
+    const { user } = renderApp(server, '/day/2026-10-26/settings/general')
+    await screen.findByRole('combobox', { name: 'Week starts on' })
+    await user.selectOptions(firstDay(), 'Sunday')
+    await waitFor(() => {
+      expect(saves.sent).toHaveLength(1)
+    })
+    await saves.release(false)
+
+    // The last try before signing out fails too.
+    await user.click(screen.getByRole('button', { name: 'Sign out' }))
+    await waitFor(() => {
+      expect(saves.sent).toHaveLength(2)
+    })
+    await saves.release(false)
+    await user.type(await screen.findByLabelText('Email'), 'other@example.com')
+    await user.type(screen.getByLabelText('Password'), `${PASSWORD}{Enter}`)
+    await screen.findByRole('navigation', { name: 'Settings' })
+    // What was sent on the way out never arrives; nothing is to follow it.
+    await saves.release(false)
+    for (let i = 0; i < 3; i++) await saves.release()
+    await wait()
+
+    expect((await new Api(server.fetch).settings()).weekRule.firstDay).toBe(1)
   })
 })

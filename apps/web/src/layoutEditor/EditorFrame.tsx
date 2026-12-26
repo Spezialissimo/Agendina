@@ -36,7 +36,7 @@ function TopRow() {
       {layout.weekStrip ? (
         <StripPicture focus={focus} />
       ) : (
-        <span className="editor-top-hidden">Hidden. The top bar keeps Today and the calendar.</span>
+        <span className="editor-top-hidden">Hidden, with Today and the calendar.</span>
       )}
       <span className="editor-top-switch">
         <span aria-hidden="true">Week strip</span>
@@ -65,6 +65,7 @@ function StripPicture({ focus }: { focus: DayKey }) {
           <b>{format(day, locale, { day: 'numeric' })}</b>
         </span>
       ))}
+      <b>Today</b>
     </div>
   )
 }

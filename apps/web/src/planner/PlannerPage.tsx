@@ -22,11 +22,21 @@ import {
   type ResolvedNode,
 } from '@agendina/core'
 import { useQueryClient } from '@tanstack/react-query'
-import { useCallback, useEffect, useLayoutEffect, useMemo, useState, type ContextType } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ContextType,
+} from 'react'
 import { Navigate, useNavigate, useParams } from 'react-router'
 import { ConfirmDialog } from '../app/ConfirmDialog.tsx'
+import { useSession } from '../auth/session.ts'
 import { UnresolvedContext, UnresolvedPages } from '../editor/unresolved.ts'
 import { useApi, useLocale, useScreen, useToday } from '../app/AppProviders.tsx'
+import { useKeyboardUser } from '../app/useKeyboardUser.ts'
 import { CommandPalette } from '../commands/CommandPalette.tsx'
 import { COMMANDS, type CommandId } from '../commands/registry.ts'
 import { useShortcuts } from '../commands/useShortcuts.ts'
@@ -59,6 +69,28 @@ import { nextTextSize, readTextSize, writeTextSize, type PageKind } from './text
 
 /** Does `action`, which leaves, after asking if something on screen would be lost. */
 type Leave = (action: () => void) => void
+
+/** What the user has agreed to lose by signing out: this many conflicts, and unsaved text. */
+interface Agreed {
+  conflicts: number
+  unsaved: boolean
+}
+
+/** A question of signing out; going ahead agrees to `agreed`. */
+interface Dropping {
+  title: string
+  text: string
+  agreed: Agreed
+  leave: Leave
+}
+
+const conflictsText = (count: number) =>
+  count === 1
+    ? '1 page changed on two devices and still needs your choice. If you sign out, your version of it will be lost.'
+    : `${String(count)} pages changed on two devices and still need your choice. If you sign out, your version of them will be lost.`
+
+const unsavedText = (count: number) =>
+  `Text on ${count === 1 ? '1 page' : `${String(count)} pages`} is not saved yet. If you sign out, it will be lost.`
 
 /** The page being typed in (or last typed in), else the day page. Read when a command runs. */
 function targetPageKind(): PageKind {
@@ -175,11 +207,16 @@ function Planner({
   const live = useLiveUpdates()
   const [paletteOpen, setPaletteOpen] = useState(false)
   const [calendarOpen, setCalendarOpen] = useState(false)
+  useKeyboardUser()
   const [signOutFailed, setSignOutFailed] = useState(false)
+  const [signingOut, setSigningOut] = useState(false)
+  // Also from the command palette, which has no button to show it on.
+  const signOutUnderWay = useRef(false)
   // Conflicts left undecided, kept while the planner is: signing out ends them.
   const [unresolved] = useState(() => new UnresolvedPages())
-  /** Asked before signing out would drop this many of them; `leave` asks what else is at stake. */
-  const [dropping, setDropping] = useState<{ count: number; leave: Leave }>()
+  const session = useSession()
+  /** What signing out asks before it drops something, one question at a time. */
+  const [dropping, setDropping] = useState<Dropping>()
   const currentDay = useCurrentDay(focus)
   const keymap = useMemo(() => resolveKeymap(COMMANDS, settings?.keymap ?? {}), [settings?.keymap])
 
@@ -487,28 +524,81 @@ function Planner({
     }
   }, [unresolved])
 
-  const signOutNow = useCallback(async () => {
-    setSignOutFailed(false)
+  const logOut = useCallback(async () => {
+    if (signOutUnderWay.current) return
+    signOutUnderWay.current = true
+    setSigningOut(true)
+    // Before the server is told: nothing may follow it there.
+    session.close()
     try {
-      // First, while still signed in: a setting changed a moment ago is not saved yet.
-      await flush()
       await api.logout()
+      session.end()
       await queryClient.resetQueries()
     } catch {
+      session.reopen()
       setSignOutFailed(true)
+      setSigningOut(false)
+      signOutUnderWay.current = false
     }
-  }, [api, queryClient, flush])
-  // The conflicts are asked about first, so that staying leaves the rest as it was.
+  }, [api, queryClient, session])
+  /**
+   * Signs out, once nothing is lost by it or the user has agreed to the loss: conflicts are asked
+   * about first, then text that cannot be saved, and last what `leave` asks. Staying at any of them
+   * leaves the rest as it was.
+   */
+  const attemptSignOut = useCallback(
+    async (agreed: Agreed, leave: Leave) => {
+      if (signOutUnderWay.current) return
+      const askAbout = (dropping: Dropping) => {
+        setPaletteOpen(false)
+        setDropping(dropping)
+      }
+      const conflicts = () => {
+        askAbout({
+          title: 'Sign out without deciding?',
+          text: conflictsText(unresolved.size),
+          agreed: { ...agreed, conflicts: unresolved.size },
+          leave,
+        })
+      }
+      if (unresolved.size > agreed.conflicts) {
+        conflicts()
+        return
+      }
+      signOutUnderWay.current = true
+      setSigningOut(true)
+      setSignOutFailed(false)
+      // First, while still signed in: what was changed a moment ago is not saved yet.
+      const [, unsaved] = await Promise.all([flush(), session.saveAll()])
+      signOutUnderWay.current = false
+      // A save may have found a conflict.
+      if (unresolved.size > agreed.conflicts) {
+        setSigningOut(false)
+        conflicts()
+      } else if (unsaved > 0 && !agreed.unsaved) {
+        setSigningOut(false)
+        askAbout({
+          title: 'Sign out without saving?',
+          text: unsavedText(unsaved),
+          agreed: { ...agreed, unsaved: true },
+          leave,
+        })
+      } else {
+        setSigningOut(false)
+        leave(() => void logOut())
+      }
+    },
+    [unresolved, session, flush, logOut],
+  )
   const signOut = useCallback(
     (
       leave: Leave = (action) => {
         action()
       },
     ) => {
-      if (unresolved.size > 0) setDropping({ count: unresolved.size, leave })
-      else leave(() => void signOutNow())
+      void attemptSignOut({ conflicts: 0, unsaved: false }, leave)
     },
-    [unresolved, signOutNow],
+    [attemptSignOut],
   )
 
   const plannerContext = useMemo<ContextType<typeof PlannerContext>>(
@@ -734,6 +824,7 @@ function Planner({
                 focusLayout={layoutDraft.returnTo}
                 onLayoutFocused={layoutDraft.returned}
                 onSignOut={signOut}
+                signingOut={signingOut}
               />
             </PlannerContext>
           )}
@@ -755,13 +846,15 @@ function Planner({
         </div>
         {dropping !== undefined && (
           <ConfirmDialog
-            title="Sign out without deciding?"
-            text={`${dropping.count === 1 ? '1 page' : `${String(dropping.count)} pages`} changed on two devices and still ${dropping.count === 1 ? 'needs' : 'need'} your choice. If you sign out, your version of ${dropping.count === 1 ? 'it' : 'them'} will be lost.`}
+            // A new one for each question, with the focus on "Stay" again.
+            key={dropping.title}
+            title={dropping.title}
+            text={dropping.text}
             confirm="Sign out"
             cancel="Stay"
             onConfirm={() => {
               setDropping(undefined)
-              dropping.leave(() => void signOutNow())
+              void attemptSignOut(dropping.agreed, dropping.leave)
             }}
             onCancel={() => {
               setDropping(undefined)

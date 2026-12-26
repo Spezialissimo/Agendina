@@ -76,6 +76,42 @@ describe('commands', () => {
       expect(within(dialog).queryByRole('button', { name: 'Close' })).not.toBeInTheDocument()
     })
 
+    it('keeps the keyboard in the palette', async () => {
+      const view = await open('/day/2026-10-28')
+      await view.user.keyboard('{Meta>}k{/Meta}')
+      const input = await screen.findByRole('combobox', { name: 'Search commands' })
+
+      await view.user.tab()
+
+      expect(input).toHaveFocus()
+    })
+
+    it('closes with Escape also from the Close button', async () => {
+      const view = renderApp(server, '/day/2026-10-28', {
+        screen: 'phone',
+        now: new Date('2026-10-26T09:00:00'),
+      })
+      await screen.findByRole('textbox', { name: 'Wednesday, October 28, 2026' })
+      await view.user.click(screen.getByRole('button', { name: 'Commands' }))
+      await view.user.tab()
+      expect(screen.getByRole('button', { name: 'Close' })).toHaveFocus()
+
+      await view.user.keyboard('{Escape}')
+
+      expect(screen.queryByRole('dialog', { name: 'Commands' })).not.toBeInTheDocument()
+    })
+
+    it('still closes with Escape after a click on a line that is no command', async () => {
+      const view = await open('/day/2026-10-28')
+      await view.user.keyboard('{Meta>}k{/Meta}')
+      await view.user.keyboard('zzz')
+
+      await view.user.click(screen.getByText('No matching command'))
+      await view.user.keyboard('{Escape}')
+
+      expect(screen.queryByRole('dialog', { name: 'Commands' })).not.toBeInTheDocument()
+    })
+
     it('has no palette button on the desktop', async () => {
       await open('/day/2026-10-28')
 

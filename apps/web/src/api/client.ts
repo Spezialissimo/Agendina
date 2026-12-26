@@ -54,6 +54,22 @@ const SETTINGS_LIMIT_MS = 10_000
 export class Api {
   constructor(private readonly fetchFn: FetchFn = (input, init) => fetch(input, init)) {}
 
+  /**
+   * A client for what one account does. The server refuses it under any other account's session,
+   * and nothing is written once `mayWrite` says no.
+   */
+  forAccount(userId: string, mayWrite: () => boolean): Api {
+    return new Api((input, init = {}) => {
+      const method = init.method ?? 'GET'
+      if ((method === 'PUT' || method === 'DELETE') && !mayWrite()) {
+        return Promise.reject(new Error('Signed out: not sent'))
+      }
+      const headers = new Headers(init.headers)
+      headers.set('x-agendina-user', userId)
+      return this.fetchFn(input, { ...init, headers })
+    })
+  }
+
   authState() {
     return this.call('GET', '/api/auth/state', AuthState)
   }
