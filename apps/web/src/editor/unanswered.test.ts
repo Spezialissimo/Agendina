@@ -31,6 +31,8 @@ const expectLittleWork = () => {
   const { read, compared } = workDone()
   expect(compared).toBeLessThan(400_000_000)
   expect(read).toBeLessThan(600_000)
+  // Together, as they add up to the time that the app stands still.
+  expect(compared + read * 1300).toBeLessThan(300_000_000)
 }
 
 /** Paragraphs with empty lines between. */
@@ -73,55 +75,89 @@ describe('saves without an answer', () => {
     expect(merge3).not.toHaveBeenCalled()
   })
 
-  describe.each([300, 1000, 10_000])('on a page of %i lines, half of them empty', (length) => {
-    const page = paragraphs(length)
+  describe.each([300, 1000, 2000, 10_000])(
+    'on a page of %i lines, half of them empty',
+    (length) => {
+      const page = paragraphs(length)
+      const base = page.join('\n')
+      const end = length - 2
+
+      it.each<[string, string, string[]]>([
+        [
+          'typing on in one place, and a line of another device',
+          changed([...page, 'THEIRS'], {}),
+          [1, 2, 3, 4, 5].map((n) => changed(page, { 2: `typed ${String(n)}` })),
+        ],
+        [
+          'typing on in one place, and an empty line of another device',
+          changed([...page, ''], {}),
+          [1, 2, 3, 4, 5].map((n) => changed(page, { 2: `typed ${String(n)}` })),
+        ],
+        [
+          'typing all over the page, and an empty line of another device',
+          changed([...page, ''], {}),
+          Array.from({ length: 20 }, (_, i) =>
+            changed(page, { [Math.floor((i * end) / 40) * 2]: `typed ${String(i)}` }),
+          ),
+        ],
+        [
+          'the first and the last line changed in each, and another device took one out',
+          changed(page.slice(0, -4), {}),
+          Array.from({ length: 20 }, (_, i) =>
+            changed(page, { 0: `first ${String(i)}`, [end]: `last ${String(i)}` }),
+          ),
+        ],
+      ])('finds out within bounds: %s', (_, theirs, unanswered) => {
+        const sent = unanswered.at(-1) ?? ''
+
+        expect(mayBeStored(theirs, { sent, unanswered, base })).toBe(false)
+
+        expectLittleWork()
+      })
+
+      it('still finds those that arrived one after the other', () => {
+        const one = changed(page, { 20: 'one' })
+        const two = changed(page, { 20: 'one', 24: 'two' })
+        const three = changed(page, { 28: 'three\n\nand more' })
+        const all = serverAfter(base, one, two, three)
+        vi.mocked(merge3).mockClear()
+
+        expect(mayBeStored(all, { sent: three, unanswered: [one, two], base })).toBe(true)
+
+        expectLittleWork()
+      })
+    },
+  )
+
+  it('are found on a page of 1000 lines after typing all over it, also what was taken out', () => {
+    const page = paragraphs(1000)
     const base = page.join('\n')
-    const end = length - 2
+    const unanswered = [
+      { 998: 'taken out again' },
+      { 0: 'one' },
+      { 0: 'one', 300: 'two' },
+      { 0: 'one', 300: 'two', 500: 'three' },
+    ].map((typed) => changed(page, typed))
+    const sent = changed(page, { 0: 'one', 300: 'two', 500: 'three', 700: 'four' })
+    const stored = serverAfter(base, ...unanswered, sent)
+    expect(stored).toContain('taken out again')
+    vi.mocked(merge3).mockClear()
 
-    it.each<[string, string, string[]]>([
-      [
-        'typing on in one place, and a line of another device',
-        changed([...page, 'THEIRS'], {}),
-        [1, 2, 3, 4, 5].map((n) => changed(page, { 2: `typed ${String(n)}` })),
-      ],
-      [
-        'typing on in one place, and an empty line of another device',
-        changed([...page, ''], {}),
-        [1, 2, 3, 4, 5].map((n) => changed(page, { 2: `typed ${String(n)}` })),
-      ],
-      [
-        'typing all over the page, and an empty line of another device',
-        changed([...page, ''], {}),
-        Array.from({ length: 20 }, (_, i) =>
-          changed(page, { [Math.floor((i * end) / 40) * 2]: `typed ${String(i)}` }),
-        ),
-      ],
-      [
-        'the first and the last line changed in each, and another device took one out',
-        changed(page.slice(0, -4), {}),
-        Array.from({ length: 20 }, (_, i) =>
-          changed(page, { 0: `first ${String(i)}`, [end]: `last ${String(i)}` }),
-        ),
-      ],
-    ])('finds out within bounds: %s', (_, theirs, unanswered) => {
-      const sent = unanswered.at(-1) ?? ''
+    expect(mayBeStored(stored, { sent, unanswered, base })).toBe(true)
 
-      expect(mayBeStored(theirs, { sent, unanswered, base })).toBe(false)
+    expectLittleWork()
+  })
 
-      expectLittleWork()
-    })
+  it.each([2000, 5000, 10_000])('are not searched for long among %i equal lines', (length) => {
+    const page = Array.from({ length }, () => '')
+    const texts = Array.from({ length: 20 }, (_, i) =>
+      changed(page, { 0: `first ${String(i)}`, [length - 1]: `last ${String(i)}` }),
+    )
 
-    it('still finds those that arrived one after the other', () => {
-      const one = changed(page, { 20: 'one' })
-      const two = changed(page, { 20: 'one', 24: 'two' })
-      const three = changed(page, { 28: 'three\n\nand more' })
-      const all = serverAfter(base, one, two, three)
-      vi.mocked(merge3).mockClear()
+    const own = { sent: texts.at(-1) ?? '', unanswered: texts, base: page.join('\n') }
+    expect(mayBeStored(changed(page, { 1: 'first 1' }), own)).toBe(false)
 
-      expect(mayBeStored(all, { sent: three, unanswered: [one, two], base })).toBe(true)
-
-      expectLittleWork()
-    })
+    expectLittleWork()
   })
 
   it('are not combined at all when a line is in none of them', () => {

@@ -20,9 +20,9 @@ const MOST_MERGES = 50
  * at both ends takes one such merge, and the app stands still meanwhile. Not a time, so that the
  * same page is asked about on every device.
  */
-const MOST_WORK = 300_000_000
-/** What a line costs that is only read, in the same measure. */
-const READING_A_LINE = 1000
+const MOST_WORK = 250_000_000
+/** What a line costs that is only read, in the same measure: the diff compares many pairs at once. */
+const READING_A_LINE = 2000
 
 /**
  * Whether `text`, which the server answered a save with, may come from this tab alone: from `sent`
