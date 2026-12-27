@@ -11,6 +11,7 @@ import {
   type RefObject,
 } from 'react'
 import { useApi } from '../app/AppProviders.tsx'
+import { isComposing } from '../app/composition.ts'
 import { PlusIcon } from '../app/icons.tsx'
 import type { SaveStatus } from '../editor/autosave.ts'
 import { rememberTitle, WRITTEN_IN } from '../editor/focusedEditor.ts'
@@ -231,12 +232,6 @@ function NoteContent({
   )
 }
 
-/** Whether a key belongs to an input method, such as the Enter that ends a word in one. */
-const endsComposition = (event: globalThis.KeyboardEvent) =>
-  // Safari ends the composition before the key: only this code tells.
-  // eslint-disable-next-line @typescript-eslint/no-deprecated
-  event.isComposing || event.keyCode === 229
-
 /** What an empty title says. */
 const HINTS = { loaded: UNTITLED, loading: 'Loading…', failed: 'Not loaded' }
 
@@ -307,7 +302,7 @@ function TitleField({
           selected.current = [selectionStart, selectionEnd]
         }}
         onKeyDown={(event) => {
-          if (event.key !== 'Enter' || endsComposition(event.nativeEvent)) return
+          if (event.key !== 'Enter' || isComposing(event.nativeEvent)) return
           event.preventDefault()
           onEnter()
         }}

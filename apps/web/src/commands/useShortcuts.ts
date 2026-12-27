@@ -1,6 +1,7 @@
-import { lookupCommand, type KeymapEntry } from '@agendina/core'
+import { lookupCommand, type KeymapEntry, type Platform } from '@agendina/core'
 import { useEffect } from 'react'
 import { usePlatform } from '../app/AppProviders.tsx'
+import { isComposing } from '../app/composition.ts'
 import { WRITTEN_IN } from '../editor/focusedEditor.ts'
 import type { CommandId } from './registry.ts'
 
@@ -19,7 +20,7 @@ export function useShortcuts(
   useEffect(() => {
     if (!enabled) return
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.defaultPrevented || isFormField(event.target)) return
+      if (event.defaultPrevented || isFormField(event.target) || isTyping(event, platform)) return
       const context =
         event.target instanceof Element && event.target.closest('[data-editor]') !== null
           ? 'editor'
@@ -34,6 +35,13 @@ export function useShortcuts(
       window.removeEventListener('keydown', onKeyDown)
     }
   }, [keymap, run, enabled, platform])
+}
+
+/** Keys of an input method or of AltGr type a character, whatever modifiers they come with. */
+function isTyping(event: KeyboardEvent, platform: Platform): boolean {
+  // Off a Mac AltGr arrives as Ctrl+Alt. On a Mac some browsers say it of Option, which is for
+  // shortcuts there (ADR 0007).
+  return isComposing(event) || (platform !== 'mac' && event.getModifierState('AltGraph'))
 }
 
 /** Text fields that are not part of a page (search boxes, forms) keep all keys to themselves. */

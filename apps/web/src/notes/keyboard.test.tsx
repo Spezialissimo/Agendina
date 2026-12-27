@@ -1,5 +1,12 @@
-import { ROOT_NOTE, layoutOf, type Drawers, type Layout, type LayoutNode } from '@agendina/core'
-import { act, screen, waitFor, within } from '@testing-library/react'
+import {
+  ROOT_NOTE,
+  layoutOf,
+  type Drawers,
+  type Layout,
+  type LayoutNode,
+  type Platform,
+} from '@agendina/core'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { Api } from '../api/client.ts'
 import { COMMANDS } from '../commands/registry.ts'
@@ -72,13 +79,14 @@ describe('the notes browser by keyboard', () => {
     layout: Layout,
     at: string = ROOT_NOTE,
     keymap: Record<string, string[]> = {},
+    platform: Platform = 'mac',
   ) => {
     const settings = settingsWithLayout(layout, { keymap })
     const id = settings.layouts.active.desktop
     forgetOpenDrawers(id)
     await api.saveSettings(settings)
     localStorage.setItem('agendina.notes', JSON.stringify({ [id]: at }))
-    const view = renderApp(server, '/day/2026-10-26')
+    const view = renderApp(server, '/day/2026-10-26', { platform })
     await text(DAY)
     return view
   }
@@ -167,6 +175,54 @@ describe('the notes browser by keyboard', () => {
       await cursorIn('Apps')
       await user.keyboard(UP)
       await cursorIn(DAY)
+    })
+  })
+
+  describe.each(['title', 'day'])('a key that types, in the %s', (where) => {
+    const openIn = async (platform: Platform) => {
+      const view = await open(BETWEEN, APPS, {}, platform)
+      const field = where === 'title' ? await title() : await text(DAY)
+      if (where === 'title') await view.user.click(field)
+      else placeCursor(field, 0)
+      return { ...view, field }
+    }
+    const MOVE = { code: 'KeyH', key: 'H', ctrlKey: true, shiftKey: true }
+
+    it.each(['mac', 'other'] as const)('is no shortcut while composing on %s', async (platform) => {
+      const { field } = await openIn(platform)
+
+      fireEvent.keyDown(field, { ...MOVE, isComposing: true })
+      fireEvent.keyDown(field, { ...MOVE, keyCode: 229 })
+      await act(rest)
+      expect(field).toHaveFocus()
+
+      fireEvent.keyDown(field, MOVE)
+      await waitFor(() => {
+        expect(field).not.toHaveFocus()
+      })
+    })
+
+    const PREVIOUS_WEEK = { code: 'Comma', key: 'Ç', altKey: true, shiftKey: true }
+
+    it('is no shortcut with AltGr off a Mac, which arrives as Ctrl+Alt', async () => {
+      const { field, router } = await openIn('other')
+      const altGr = { ctrlKey: true, altKey: true, modifierAltGraph: true }
+
+      fireEvent.keyDown(field, { ...PREVIOUS_WEEK, ...altGr })
+      expect(router.state.location.pathname).toBe('/day/2026-10-26')
+      // Not prevented: the character is typed.
+      expect(fireEvent.keyDown(field, { code: 'KeyT', key: 'þ', ...altGr })).toBe(true)
+
+      fireEvent.keyDown(field, { ...PREVIOUS_WEEK, ctrlKey: true })
+      expect(router.state.location.pathname).toBe('/day/2026-10-19')
+    })
+
+    it('leaves the shortcuts with Option alone on a Mac, also where it counts as AltGr', async () => {
+      const { field, router } = await openIn('mac')
+
+      fireEvent.keyDown(field, { ...PREVIOUS_WEEK, metaKey: true, modifierAltGraph: true })
+
+      expect(router.state.location.pathname).toBe('/day/2026-10-19')
     })
   })
 

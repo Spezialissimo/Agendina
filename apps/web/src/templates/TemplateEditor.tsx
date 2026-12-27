@@ -6,6 +6,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
 import { flushSync } from 'react-dom'
 import { useApi, useLocale, useScreen } from '../app/AppProviders.tsx'
+import { isComposing } from '../app/composition.ts'
 import { ChevronDownIcon } from '../app/icons.tsx'
 import { ConflictResolver } from '../editor/ConflictResolver.tsx'
 import { PageEditor } from '../editor/PageEditor.tsx'
@@ -156,7 +157,7 @@ export function TemplateEditor(props: Props) {
     if (event.key !== 'Escape' || !inEditor(event.target) || slashMenuOpen(event.target)) return
     // Also when it only ends a composition: either way Settings has no use for it.
     event.preventDefault()
-    if (endsComposition(event.nativeEvent)) return
+    if (isComposing(event.nativeEvent)) return
     // The ring asked for: Firefox shows none if the text was last clicked into with the mouse.
     saveButton.current?.focus({ focusVisible: true })
   }
@@ -363,12 +364,6 @@ export function TemplateEditor(props: Props) {
       </div>
     </section>
   )
-}
-
-/** Safari ends the composition first: its Escape is then only known by the code 229. */
-function endsComposition(event: globalThis.KeyboardEvent): boolean {
-  // eslint-disable-next-line @typescript-eslint/no-deprecated
-  return event.isComposing || event.keyCode === 229
 }
 
 function inEditor(target: EventTarget): boolean {
