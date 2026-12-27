@@ -56,12 +56,18 @@ const TOMORROW = { kind: 'day', key: '2026-10-29' } as const
 /** The page reached from `from`, as kind and key. */
 const move = (
   layout: LayoutNode,
-  from: { kind: 'day' | 'week'; key: string },
+  from: { kind: 'day' | 'week'; key: string } | { panel: string },
   to: Direction,
   open: Record<string, string> = {},
 ) => {
-  const found = pageInDirection(resolved(layout), from, to, open)
-  return found === undefined ? undefined : { kind: found.kind, key: found.key }
+  return pageOf(pageInDirection(resolved(layout), from, to, open))
+}
+
+/** What was found: the day or week, or the panel of the notes browser. */
+const pageOf = (found: ReturnType<typeof pageInDirection>) => {
+  if (found === undefined) return undefined
+  const { panel, view } = found
+  return view.type === 'note' ? { kind: view.kind, key: view.key } : { panel }
 }
 
 describe('pageInDirection', () => {
@@ -106,15 +112,19 @@ describe('pageInDirection', () => {
     expect(move(layout, TODAY, 'left')).toEqual(WEEK)
   })
 
-  it('skips the notes browser', () => {
+  it('goes to the notes browser, and on from it', () => {
     const layout = row(
       'pages',
       [note('week', 'week', 0), 1],
       [browser('browser'), 1],
       [note('day', 'day', 0), 1],
     )
-    expect(move(layout, WEEK, 'right')).toEqual(TODAY)
-    expect(move(layout, TODAY, 'left')).toEqual(WEEK)
+    const BROWSER = { panel: 'browser' }
+    expect(move(layout, WEEK, 'right')).toEqual(BROWSER)
+    expect(move(layout, TODAY, 'left')).toEqual(BROWSER)
+    expect(move(layout, BROWSER, 'left')).toEqual(WEEK)
+    expect(move(layout, BROWSER, 'right')).toEqual(TODAY)
+    expect(move(layout, BROWSER, 'up')).toBeUndefined()
   })
 
   it('only goes to pages level with the one it starts from', () => {
@@ -230,12 +240,11 @@ describe('pageInDirection with drawers', () => {
     resolveLayout(layoutOf(main, drawers), FOCUS, ISO_WEEK)
   const go = (
     layout: ResolvedLayout,
-    from: { kind: 'day' | 'week'; key: string },
+    from: { kind: 'day' | 'week'; key: string } | { panel: string },
     to: Direction,
     openDrawers: readonly Edge[] = [],
   ) => {
-    const found = pageInDirection(layout, from, to, {}, openDrawers)
-    return found === undefined ? undefined : { kind: found.kind, key: found.key }
+    return pageOf(pageInDirection(layout, from, to, {}, openDrawers))
   }
   const mainRow = row('main', [note('week', 'week', 0), 0.5], [note('day', 'day', 0), 0.5])
 
@@ -273,6 +282,12 @@ describe('pageInDirection with drawers', () => {
       expect(go(layout, WEEK, 'left', open)).toEqual(WEEK_AFTER)
       expect(go(layout, TODAY, 'left', open)).toEqual(WEEK_AFTER)
     }
+  })
+
+  it('reaches the notes browser in a closed drawer, and back', () => {
+    const layout = both(mainRow, { left: drawer(browser('browser')) })
+    expect(go(layout, WEEK, 'left')).toEqual({ panel: 'browser' })
+    expect(go(layout, { panel: 'browser' }, 'right', ['left'])).toEqual(WEEK)
   })
 
   it('has a closed drawer take a thin strip of the pages area', () => {

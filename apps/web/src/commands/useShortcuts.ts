@@ -1,9 +1,14 @@
 import { lookupCommand, type KeymapEntry } from '@agendina/core'
 import { useEffect } from 'react'
 import { usePlatform } from '../app/AppProviders.tsx'
+import { WRITTEN_IN } from '../editor/focusedEditor.ts'
 import type { CommandId } from './registry.ts'
 
-/** Runs commands from key presses anywhere on the page, except while typing in a form field. */
+/**
+ * Runs commands from key presses anywhere on the page, except while typing in a form field. The
+ * title of a note is part of its page: the commands of the text editor do not work in it, all
+ * others do.
+ */
 export function useShortcuts(
   keymap: KeymapEntry<CommandId>[],
   run: (id: CommandId) => void,
@@ -31,9 +36,9 @@ export function useShortcuts(
   }, [keymap, run, enabled, platform])
 }
 
-/** Text fields that are not page editors (search boxes, forms) keep all keys to themselves. */
+/** Text fields that are not part of a page (search boxes, forms) keep all keys to themselves. */
 function isFormField(target: EventTarget | null): boolean {
-  if (!(target instanceof HTMLElement) || target.closest('[data-editor]') !== null) return false
+  if (!(target instanceof HTMLElement) || target.closest(WRITTEN_IN) !== null) return false
   return (
     target instanceof HTMLInputElement ||
     target instanceof HTMLTextAreaElement ||

@@ -59,7 +59,7 @@ export function NotesBrowser({ panelId }: { panelId: string }) {
       setMade(undefined)
       browse(to)
       // By touch, a cursor in the note would bring up the on-screen keyboard.
-      if (store.mayMoveFocus()) store.request('note', to, currentDay())
+      if (store.mayMoveFocus()) store.request({ kind: 'note', key: to }, currentDay())
     },
     [browse, store, currentDay],
   )
@@ -93,6 +93,7 @@ export function NotesBrowser({ panelId }: { panelId: string }) {
 
   return (
     <NoteView
+      panelId={panelId}
       noteKey={key}
       place={key === ROOT_NOTE ? undefined : <NotePath levels={levels} onOpen={open} />}
       notice={

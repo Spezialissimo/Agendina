@@ -24,7 +24,7 @@ export function LayoutView({ layout, onResize, open, onOpen }: Props) {
     const { view } = layout
     if (view.type === 'calendar') return <CalendarPage view={view} />
     if (view.type === 'notesBrowser') return <NotesBrowser panelId={layout.id} />
-    return <NotePage view={view} />
+    return <NotePage panelId={layout.id} view={view} />
   }
   const renderChild = (child: ResolvedNode) => (
     <LayoutView layout={child} onResize={onResize} open={open} onOpen={onOpen} />

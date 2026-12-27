@@ -191,8 +191,10 @@ export function useOpenNotesHere(): OpenNotesHere {
   return context
 }
 
-export function useOpenNotesActions() {
-  const { layoutId } = useOpenNotesHere()
+export const useOpenNotesActions = () => useOpenNotesActionsIn(useOpenNotesHere().layoutId)
+
+/** Moves around the notes open in layout `layoutId`. */
+export function useOpenNotesActionsIn(layoutId: string) {
   const navigate = useNavigate()
   const currentPath = useCurrentPath()
   const currentState = useCurrentState()

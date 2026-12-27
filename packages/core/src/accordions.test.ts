@@ -82,6 +82,11 @@ describe('revealPage', () => {
     })
   })
 
+  it('finds a page by its panel too', () => {
+    expect(revealPage(layout, { panel: 'later' }, {})).toEqual({ outer: 'inner', inner: 'later' })
+    expect(revealPage(layout, { panel: 'gone' }, {})).toEqual({})
+  })
+
   it('changes nothing when the page is already open', () => {
     const open: OpenChildren = { outer: 'inner', inner: 'later' }
     expect(revealPage(layout, IN_TWO_DAYS, open)).toBe(open)
@@ -190,6 +195,8 @@ describe('pages in drawers', () => {
   it('names the drawer holding a page, and none for a page in the main area', () => {
     expect(drawerWithPage(withDrawers, TOMORROW)).toBe('left')
     expect(drawerWithPage(withDrawers, WEEK)).toBe('right')
+    expect(drawerWithPage(withDrawers, { panel: 'next' })).toBe('left')
+    expect(drawerWithPage(withDrawers, { panel: 'today' })).toBeUndefined()
     expect(drawerWithPage(withDrawers, TODAY)).toBeUndefined()
     expect(drawerWithPage(withDrawers, { kind: 'day', key: '2030-01-01' })).toBeUndefined()
   })

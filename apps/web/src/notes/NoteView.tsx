@@ -1,6 +1,7 @@
 import { ROOT_NOTE, ROOT_TITLE } from '@agendina/core'
 import { useQuery } from '@tanstack/react-query'
 import {
+  useCallback,
   useEffectEvent,
   useLayoutEffect,
   useRef,
@@ -12,6 +13,7 @@ import {
 import { useApi } from '../app/AppProviders.tsx'
 import { PlusIcon } from '../app/icons.tsx'
 import type { SaveStatus } from '../editor/autosave.ts'
+import { rememberTitle, WRITTEN_IN } from '../editor/focusedEditor.ts'
 import { noteQuery, useNoteDocument } from '../editor/useNoteDocument.ts'
 import { useFocusRequest, usePageFocus, useWritingPage } from '../planner/pageFocus.ts'
 import { PageText, PageTools } from '../planner/PageText.tsx'
@@ -24,6 +26,7 @@ import { useNoteTitle } from './useNoteTitle.ts'
 import { isOutdated, useKnownNote, useNoteTree, useReadAgain } from './useNoteTree.ts'
 
 interface Props {
+  panelId: string
   noteKey: string
   /** What the header starts with, above the title: where the note is. */
   place?: ReactNode
@@ -46,17 +49,30 @@ const STATUSES: SaveStatus[] = ['conflict', 'offline', 'saving', 'dirty', 'loadi
  * shows another note, and everything in it is made anew: what is typed cannot get into the other.
  */
 export function NoteView(props: Props) {
-  const { noteKey } = props
+  const { panelId, noteKey, onNewNote } = props
   const page = { kind: 'note', key: noteKey } as const
   const section = useRef<HTMLElement>(null)
   const { store } = usePageFocus()
-  const writing = useWritingPage({ ...page, selected: false })
   const textSize = useTextSize('note')
   const saved = useQuery(noteQuery(useApi(), 'note', noteKey))
   const { tree } = useNoteTree()
   const title = useNoteTitle(noteKey)
   const draft = isDraft(saved.data)
-
+  // For the command, which can come at any time: what the button does now.
+  const latestNewNote = useRef(onNewNote)
+  useLayoutEffect(() => {
+    latestNewNote.current = onNewNote
+  }, [onNewNote])
+  const newNote = useCallback(() => {
+    latestNewNote.current()
+  }, [])
+  const writing = useWritingPage({
+    ...page,
+    panel: panelId,
+    selected: false,
+    // Nothing can be made inside a note that is not made yet itself.
+    newNote: draft ? undefined : newNote,
+  })
   const titleUnsaved = useTitleUnsaved(noteKey)
 
   // The title that this tab remembers may be out of date by now, as may the tree's: until the note
@@ -101,7 +117,7 @@ export function NoteView(props: Props) {
       data-text-size={textSize}
       tabIndex={-1}
       onFocus={(event) => {
-        if (event.target.closest('[data-editor], .note-title') !== null) store.wroteIn(page)
+        if (event.target.closest(WRITTEN_IN) !== null) store.wroteIn({ ...page, panel: panelId })
       }}
     >
       <NoteContent
@@ -191,7 +207,6 @@ function NoteContent({
         <button
           type="button"
           className="button note-new"
-          // Nothing can be made inside a note that is not made yet itself.
           aria-disabled={draft || undefined}
           onClick={newNote}
         >
@@ -268,6 +283,11 @@ function TitleField({
       <textarea
         ref={field}
         aria-label="Title"
+        // Shortcuts work in it, as in the page's text (commands/useShortcuts.ts).
+        data-page-title=""
+        onFocus={(event) => {
+          rememberTitle(event.target)
+        }}
         placeholder={hint}
         // Not `disabled`, which would drop the focus.
         readOnly={state !== 'loaded'}

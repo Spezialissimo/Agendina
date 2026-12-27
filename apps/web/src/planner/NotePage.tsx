@@ -30,7 +30,7 @@ export function usePageKey(view: Pick<NoteView, 'kind' | 'key'>): DayKey | undef
 }
 
 /** One page of the planner: a day or a week, written in where it is. */
-export function NotePage({ view }: { view: NoteView }) {
+export function NotePage({ panelId, view }: { panelId: string; view: NoteView }) {
   const locale = useLocale()
   const { weekRule } = usePlannerContext()
   const pageKey = usePageKey(view)
@@ -38,7 +38,8 @@ export function NotePage({ view }: { view: NoteView }) {
   const textSize = useTextSize(view.kind)
   const phone = useScreen() === 'phone'
   const { store } = usePageFocus()
-  const writing = useWritingPage(view)
+  const { kind, key, selected } = view
+  const writing = useWritingPage({ kind, key, panel: panelId, selected })
   // Where the page's save status goes, in the header.
   const [statusSlot, setStatusSlot] = useState<HTMLElement | null>(null)
 
@@ -57,7 +58,9 @@ export function NotePage({ view }: { view: NoteView }) {
       data-page-key={view.key}
       data-text-size={textSize}
       onFocus={(event) => {
-        if (event.target.closest('[data-editor]') !== null) store.wroteIn(view)
+        if (event.target.closest('[data-editor]') !== null) {
+          store.wroteIn({ kind, key, panel: panelId })
+        }
       }}
     >
       <header className="page-header">

@@ -61,6 +61,8 @@ export const COMMANDS = [
     context: 'global',
     defaultBindings: ['Ctrl+Shift+KeyL'],
   },
+  { id: 'notes.open', title: 'Open Notes', context: 'global', defaultBindings: [] },
+  { id: 'note.new', title: 'New note here', context: 'global', defaultBindings: [] },
   {
     id: 'drawer.toggleAll',
     title: 'Toggle drawers',
