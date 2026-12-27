@@ -322,4 +322,28 @@ describe('the text of a page, in any order of typing, saves, answers and leaving
       { numRuns: 400 },
     )
   })
+
+  it(
+    'is what was typed, without a question, if nobody else writes',
+    { timeout: 120_000 },
+    async () => {
+      const alone = anyStep.filter((step) => step.do !== 'elsewhere')
+      await fc.assert(
+        fc.asyncProperty(
+          anyStart,
+          fc.array(alone, { maxLength: 30, size: 'max' }),
+          async (start, steps) => {
+            const { world, text } = await run(start, steps, ({ document, typed }) => {
+              const { status, text, conflict } = document.get()
+              expect(conflict).toBeUndefined()
+              if (status !== 'loading') expect(text).toBe(typed)
+            })
+            expect(world.asked).toBe(0)
+            expect(text).toBe(world.typed)
+          },
+        ),
+        { numRuns: 400 },
+      )
+    },
+  )
 })

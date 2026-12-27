@@ -1,11 +1,12 @@
 import type { Note, PageKind, Template } from '@agendina/contract'
 import { ROOT_NOTE, merge3, type MergeChunk } from '@agendina/core'
 import type { QueryClient } from '@tanstack/react-query'
-import type { Api } from '../api/client.ts'
+import { ApiError, type Api } from '../api/client.ts'
 import type { PageSaver, Session } from '../auth/session.ts'
 import { placeToComeBack, storeNote, type NotePlace } from '../notes/useNoteTree.ts'
 import { SAVE_DELAY_MS, retryDelay, type SaveStatus } from './autosave.ts'
 import { savePageText } from './savePageText.ts'
+import { mayBeStored } from './unanswered.ts'
 import type { UnresolvedPages } from './unresolved.ts'
 
 /** Two versions of the page to decide between. */
@@ -68,6 +69,8 @@ export class PageDocument implements PageSaver {
   private templateRevision: number | undefined
   /** The save under way. */
   private running: Promise<void> | undefined
+  /** The texts sent on top of `base` without an answer: the server may have them all the same. */
+  private unanswered: string[] = []
   /** Whether the last save failed. */
   private failed = false
   private retries = 0
@@ -114,7 +117,7 @@ export class PageDocument implements PageSaver {
   }
 
   unsaved(): boolean {
-    return this.running !== undefined || (this.shown.conflict === undefined && this.isChanged())
+    return this.running !== undefined || (this.shown.conflict === undefined && this.isPending())
   }
 
   async settle(): Promise<boolean> {
@@ -130,6 +133,7 @@ export class PageDocument implements PageSaver {
   discard = (): void => {
     this.unresolved.delete(this.kind, this.key)
     this.show({ text: this.saved, conflict: undefined })
+    this.unanswered = []
     // Read anew after a save under way, whose answer is not about the text shown from now on.
     if (this.running !== undefined) this.loaded = false
     this.settled()
@@ -189,11 +193,16 @@ export class PageDocument implements PageSaver {
     return this.loaded && this.shown.text !== this.saved
   }
 
+  /** Whether the server may have another text than the one on screen. */
+  private isPending(): boolean {
+    return this.isChanged() || (this.loaded && this.unanswered.length > 0)
+  }
+
   /** Saves what is unsaved now, unless a save is under way, which goes on with it. */
   private async save({ keepalive = false }: { keepalive?: boolean } = {}): Promise<void> {
     clearTimeout(this.timer)
     if (!this.loaded || this.running !== undefined || this.shown.conflict !== undefined) return
-    if (!this.isChanged()) {
+    if (!this.isPending()) {
       // Typed and erased again: nothing to save, and the page is clean once more.
       this.settled()
       return
@@ -208,32 +217,39 @@ export class PageDocument implements PageSaver {
   /** Never rejects. */
   private async send(sent: string, keepalive: boolean): Promise<void> {
     try {
-      const result = await savePageText(this.api, this.kind, this.key, sent, this.base, {
-        keepalive,
-        templateRevision: this.base === 0 ? this.templateRevision : undefined,
-        ...(this.canBeGone ? placeToComeBack(this.queryClient, this.key, this.seen) : {}),
-      })
-      if (!this.loaded) {
+      const result =
+        sent === this.saved ? await this.readBack() : await this.sendText(sent, keepalive)
+      // The answer to an earlier save was lost, and there is nothing else in this one.
+      const isOwn = (theirs: string) =>
+        mayBeStored(theirs, { sent, unanswered: this.unanswered, base: this.storedBase() })
+      if (result.status === 'nothing arrived') {
+        this.unanswered = []
+        this.retries = 0
+        this.running = undefined
+      } else if (!this.loaded) {
         // Discarded meanwhile.
         this.adopt(result.status === 'conflict' ? result.current : result.note)
         this.running = undefined
       } else if (result.status === 'conflict') {
         const base = this.saved
+        const own = isOwn(result.current.content)
         this.adopt(result.current)
         this.running = undefined
         // With what is on screen now: the user may have typed since it was sent.
-        if (this.merge(base, this.shown.text, result.current)) return
+        if (!own && this.merge(base, this.shown.text, result.current)) return
       } else {
+        const own = isOwn(result.note.content)
         this.adopt(result.note)
         this.running = undefined
         if (this.kind === 'day') void this.queryClient.invalidateQueries({ queryKey: ['notes'] })
         // Merged with changes from elsewhere: they go into the text on screen, which may have been
         // typed on since. That builds on the text sent, not on the merged one, which has them.
-        if (result.note.content !== sent && this.merge(sent, this.shown.text, result.note)) return
+        if (!own && this.merge(sent, this.shown.text, result.note)) return
       }
-    } catch {
+    } catch (error) {
       this.running = undefined
       this.failed = true
+      if (mayHaveArrived(error) && !this.unanswered.includes(sent)) this.unanswered.push(sent)
       if (!this.loaded) {
         this.settled()
         return
@@ -243,14 +259,39 @@ export class PageDocument implements PageSaver {
       this.retries += 1
       return
     }
-    if (this.isChanged()) void this.save()
+    if (this.isPending()) void this.save()
     else this.settled()
+  }
+
+  private sendText(text: string, keepalive: boolean) {
+    return savePageText(this.api, this.kind, this.key, text, this.base, {
+      keepalive,
+      templateRevision: this.base === 0 ? this.templateRevision : undefined,
+      ...(this.canBeGone ? placeToComeBack(this.queryClient, this.key, this.seen) : {}),
+    })
+  }
+
+  /**
+   * In place of a save, when what was typed is taken out again but may be stored: asks, as sending
+   * the old text would write on a page that nobody wrote on.
+   */
+  private async readBack() {
+    const current = await this.api.getNote(this.kind, this.key)
+    return current === null || current.revision <= this.base
+      ? ({ status: 'nothing arrived' } as const)
+      : ({ status: 'conflict', current } as const)
+  }
+
+  /** The text that the server merges a save from: it knows nothing of the template on screen. */
+  private storedBase(): string {
+    return this.base === 0 ? '' : this.saved
   }
 
   /** Takes `note` as the new base: the user's text now builds on top of it. */
   private adopt(note: Note): void {
     this.base = note.revision
     this.saved = note.content
+    this.unanswered = []
     this.retries = 0
     if (this.kind === 'note') {
       storeNote(this.queryClient, note)
@@ -320,6 +361,7 @@ export class PageDocument implements PageSaver {
     this.base = 0
     this.saved = ''
     this.templateRevision = undefined
+    this.unanswered = []
     this.failed = false
     this.retries = 0
     this.read = undefined
@@ -336,6 +378,9 @@ export class PageDocument implements PageSaver {
     for (const listener of this.listeners) listener()
   }
 }
+
+/** Whether the server may have stored a save that failed with `error`: it did not refuse it. */
+const mayHaveArrived = (error: unknown) => !(error instanceof ApiError) || error.status >= 500
 
 const documents = new WeakMap<Session, Map<string, PageDocument>>()
 

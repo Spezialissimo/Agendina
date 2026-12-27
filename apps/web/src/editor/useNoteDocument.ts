@@ -1,6 +1,6 @@
 import type { Note, PageKind } from '@agendina/contract'
 import { ROOT_NOTE } from '@agendina/core'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery, useQueryClient, type QueryClient, type QueryKey } from '@tanstack/react-query'
 import { useEffect, useMemo, useSyncExternalStore } from 'react'
 import type { Api } from '../api/client.ts'
 import { useSession } from '../auth/session.ts'
@@ -19,7 +19,16 @@ import { useUnresolvedPages } from './unresolved.ts'
  */
 export const noteQuery = (api: Api, kind: PageKind, key: string) => ({
   queryKey: ['note', kind, key],
-  queryFn: () => api.getNote(kind, key),
+  queryFn: async ({ client, queryKey }: { client: QueryClient; queryKey: QueryKey }) => {
+    const before = client.getQueryData<Note | null>(queryKey)
+    const read = await api.getNote(kind, key)
+    const now = client.getQueryData<Note | null>(queryKey)
+    // A slow read can cross a save, and then has the text from before it.
+    const isOlder =
+      now != null &&
+      (read === null ? kind !== 'note' && now !== before : read.revision < now.revision)
+    return isOlder ? now : read
+  },
   enabled: ({ state }: { state: { data?: Note | null | undefined } }) => !isDraft(state.data),
 })
 

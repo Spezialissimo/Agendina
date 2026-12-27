@@ -520,6 +520,117 @@ describe.each<[PageKind, string]>([
     })
   })
 
+  describe('when a save arrives and its answer is lost', () => {
+    const BASE = 'a\nb\nc'
+    const MINE = 'a\nb\nc\nmine'
+
+    /** Each of `sent` arrives, and the answer to it is lost. */
+    const loseAnswers = async (...texts: string[]) => {
+      await elsewhere(BASE)
+      await open()
+      for (const text of texts) {
+        const answers = holdRequests(server, /^PUT /, 'answer')
+        await type(text)
+        await waitFor(
+          async () => {
+            await later(1000)
+            expect(answers.count()).toBe(1)
+          },
+          { timeout: 4000 },
+        )
+        await answers.fail()
+      }
+      expect(status()).toBe('offline')
+    }
+
+    it.each([
+      ['at the same place', `${MINE} too`],
+      ['elsewhere', `top\n${MINE}`],
+      ['by taking it out', BASE],
+      ['by taking it out, and elsewhere', `top\n${BASE}`],
+    ])('goes on with what is typed %s, without a question', async (_, since) => {
+      await loseAnswers(MINE)
+      expect(await stored()).toBe(MINE)
+
+      await type(since)
+      await later(35_000)
+
+      expect(status()).toBe('saved')
+      expect(await field()).toHaveValue(since)
+      expect(await stored()).toBe(since)
+    })
+
+    it('goes on so too after several', async () => {
+      await loseAnswers(MINE, `top\n${MINE}`, `top\n${MINE} too`)
+
+      await type(`top\n${MINE} too, and more`)
+      await later(35_000)
+
+      expect(status()).toBe('saved')
+      expect(await stored()).toBe(`top\n${MINE} too, and more`)
+    })
+
+    it('merges what another device then changed elsewhere', async () => {
+      await loseAnswers(MINE)
+      await elsewhere('a THEIRS\nb\nc\nmine')
+
+      await type('a\nb typed\nc\nmine')
+      await later(35_000)
+
+      expect(status()).toBe('saved')
+      expect(await field()).toHaveValue('a THEIRS\nb typed\nc\nmine')
+      expect(await stored()).toBe('a THEIRS\nb typed\nc\nmine')
+    })
+
+    it('asks when another device then changed the same line', async () => {
+      await loseAnswers(MINE)
+      await elsewhere(`${BASE}\nmine THEIRS`)
+
+      await type(`${MINE} too`)
+      await later(35_000)
+
+      expect(status()).toBe('conflict')
+      expect(await field()).toHaveValue(`${MINE} too`)
+      expect(await stored()).toBe(`${BASE}\nmine THEIRS`)
+    })
+
+    it('writes nothing on a page that was not written on, when none has arrived', async () => {
+      if (kind === 'note') return
+      await open()
+      server.setOffline(true)
+      await type('typed')
+      await later(1000)
+      await type('')
+      server.setOffline(false)
+      await later(5000)
+
+      expect(status()).toBe('saved')
+      expect(await api.getNote(kind, pageKey)).toBeNull()
+    })
+  })
+
+  it('is the newest on coming back, when a read from before a save is answered after it', async () => {
+    const view = await open()
+    const reads = holdRequests(server, new RegExp(`^GET .*${pageKey}`), 'answer')
+    act(() => {
+      void queries.invalidateQueries({ queryKey: ['note'] })
+    })
+    await waitFor(() => {
+      expect(reads.count()).toBeGreaterThan(0)
+    })
+    await type('newest')
+    await later(1000)
+    expect(await stored()).toBe('newest')
+    await reads.release()
+    await later(100)
+    view.leave()
+    server.setOffline(true)
+
+    view.comeBack()
+
+    expect(await field()).toHaveValue('newest')
+  })
+
   it('is read anew after a clean page was left', async () => {
     const view = await open()
     await type('typed')
