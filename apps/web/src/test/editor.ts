@@ -1,3 +1,4 @@
+import { undo } from '@codemirror/commands'
 import { EditorView } from '@codemirror/view'
 import { act } from '@testing-library/react'
 
@@ -32,6 +33,14 @@ export function replaceText(editor: HTMLElement, text: string): void {
       changes: { from: 0, to: v.state.doc.length, insert: text },
       userEvent: 'input.type',
     })
+  })
+}
+
+/** Takes back the last change, as ⌘Z does. */
+export function undoIn(editor: HTMLElement): void {
+  const v = view(editor)
+  act(() => {
+    undo(v)
   })
 }
 

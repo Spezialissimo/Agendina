@@ -4,7 +4,14 @@ import { act, cleanup, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { Api } from '../api/client.ts'
 import { forgetOpenNotes } from '../notes/openNotes.ts'
-import { editorText, replaceText } from '../test/editor.ts'
+import {
+  cursorPosition,
+  editorText,
+  placeCursor,
+  replaceText,
+  typeInto,
+  undoIn,
+} from '../test/editor.ts'
 import { holdRequests } from '../test/heldSaves.ts'
 import { renderApp } from '../test/render.tsx'
 import { startTestServer, type TestServer } from '../test/server.ts'
@@ -245,5 +252,59 @@ describe.each<[PageKind, string, string, string]>([
       expect(await stored()).toBe(text('first', 'mine'))
     })
     expect(editorText(await editor())).toBe(text('first', 'mine'))
+  })
+
+  describe('when the server merges the save with a change from another device', () => {
+    const THEIRS = text('first THEIRS', 'last')
+
+    /** "mine" is on its way and "THEIRS" is there before it. */
+    const saveUnderWay = async (view: View) => {
+      const saves = holdRequests(server, new RegExp(`^PUT .*${key}`))
+      replaceText(await editor(), text('first', 'mine'))
+      await waitFor(
+        () => {
+          expect(saves.count()).toBe(1)
+        },
+        { timeout: 2000 },
+      )
+      await api.saveNote(kind, key, THEIRS, kind === 'note' ? 2 : 1)
+      return { view, saves }
+    }
+    const savedAs = (content: string) =>
+      waitFor(
+        async () => {
+          expect(await stored()).toBe(content)
+        },
+        { timeout: 3000 },
+      )
+
+    it('keeps that when one leaves, comes back and types on before the answer', async () => {
+      const { view, saves } = await saveUnderWay(await open())
+      await follow(view)
+      typeInto(await comeBack(view), ' too')
+
+      await saves.release()
+
+      await savedAs(text('first THEIRS', 'mine too'))
+      expect(editorText(await editor())).toBe(text('first THEIRS', 'mine too'))
+      expect(asked()).toBeNull()
+    })
+
+    it('keeps that when one types on, with the cursor, and undo takes back only that', async () => {
+      const { saves } = await saveUnderWay(await open())
+      const box = await editor()
+      typeInto(box, ' too')
+      placeCursor(box, editorText(box).length - 4)
+
+      await saves.release()
+
+      await savedAs(text('first THEIRS', 'mine too'))
+      expect(editorText(box)).toBe(text('first THEIRS', 'mine too'))
+      expect(cursorPosition(box)).toBe(editorText(box).length - 4)
+      undoIn(box)
+      expect(editorText(box)).toContain('first THEIRS')
+      expect(editorText(box)).not.toContain('too')
+      await savedAs(editorText(box))
+    })
   })
 })

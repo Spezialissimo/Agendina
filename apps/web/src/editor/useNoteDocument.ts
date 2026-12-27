@@ -45,7 +45,10 @@ export function useNoteDocument(kind: PageKind, key: string) {
     () => pageDocumentOf(kind, key, { api, queryClient, session, unresolved }),
     [kind, key, api, queryClient, session, unresolved],
   )
-  const { text, status, conflict, waits } = useSyncExternalStore(document.subscribe, document.get)
+  const { text, merged, status, conflict, waits } = useSyncExternalStore(
+    document.subscribe,
+    document.get,
+  )
 
   useEffect(() => document.open(), [document])
 
@@ -63,6 +66,7 @@ export function useNoteDocument(kind: PageKind, key: string) {
   const isUnsaved = status !== 'saved' && status !== 'loading'
   return {
     text,
+    merged,
     status: waits ? ('loading' satisfies SaveStatus) : status,
     conflict: waits ? undefined : conflict,
     edit: document.edit,

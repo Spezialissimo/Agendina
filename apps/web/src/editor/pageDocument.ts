@@ -22,6 +22,8 @@ interface Conflict {
 /** What an editor shows of the page. */
 interface Shown {
   text: string
+  /** `text`, when it was changed from elsewhere last, not typed. */
+  merged: string | undefined
   status: SaveStatus
   conflict: Conflict | undefined
   /** The conflict was left behind: it is not shown before `renew`. */
@@ -34,7 +36,13 @@ interface Read {
   template: Pick<Template, 'content' | 'revision'> | null | undefined
 }
 
-const NOTHING: Shown = { text: '', status: 'loading', conflict: undefined, waits: false }
+const NOTHING: Shown = {
+  text: '',
+  merged: undefined,
+  status: 'loading',
+  conflict: undefined,
+  waits: false,
+}
 
 /** The number of the last conflict screen, of any page. */
 let screens = 0
@@ -43,7 +51,7 @@ let screens = 0
  * The text of one page, for the editor that shows it, and its only saver: saved shortly after
  * typing, and again after a failure, also when the page is no longer on screen. An editor that
  * shows the page again goes on with what is still to be saved or decided. It merges in changes
- * saved elsewhere, and never overwrites text typed after a save was sent.
+ * saved elsewhere, and overwrites neither them nor text typed after a save was sent.
  */
 export class PageDocument implements PageSaver {
   readonly page: string
@@ -164,7 +172,7 @@ export class PageDocument implements PageSaver {
       this.show({ text })
       return
     }
-    this.show({ text, status: this.running === undefined ? 'dirty' : 'saving' })
+    this.show({ text, merged: undefined, status: this.running === undefined ? 'dirty' : 'saving' })
     this.session.pages.add(this)
     clearTimeout(this.timer)
     this.timer = setTimeout(() => void this.save(), SAVE_DELAY_MS)
@@ -173,7 +181,7 @@ export class PageDocument implements PageSaver {
   /** Ends a conflict with `text` for the page (saved on top of the other version). */
   resolve = (text: string): void => {
     this.unresolved.delete(this.kind, this.key)
-    this.show({ text, conflict: undefined, status: 'dirty' })
+    this.show({ text, merged: undefined, conflict: undefined, status: 'dirty' })
     void this.save()
   }
 
@@ -219,8 +227,9 @@ export class PageDocument implements PageSaver {
         this.adopt(result.note)
         this.running = undefined
         if (this.kind === 'day') void this.queryClient.invalidateQueries({ queryKey: ['notes'] })
-        // Merged with changes from elsewhere: show them, unless the user typed meanwhile.
-        if (this.shown.text === sent) this.show({ text: result.note.content })
+        // Merged with changes from elsewhere: they go into the text on screen, which may have been
+        // typed on since. That builds on the text sent, not on the merged one, which has them.
+        if (result.note.content !== sent && this.merge(sent, this.shown.text, result.note)) return
       }
     } catch {
       this.running = undefined
@@ -259,7 +268,7 @@ export class PageDocument implements PageSaver {
     const merged = merge3(base, mine, current.content)
     if (merged.status === 'clean') {
       this.unresolved.delete(this.kind, this.key)
-      this.show({ text: merged.text, conflict: undefined })
+      this.show({ text: merged.text, merged: merged.text, conflict: undefined })
       return false
     }
     clearTimeout(this.timer)
@@ -284,11 +293,12 @@ export class PageDocument implements PageSaver {
         revision === 0 && this.base === 0 && fromTemplate?.revision !== this.templateRevision
       if (revision <= this.base && !newTemplate) return
     }
+    const isNews = this.loaded
     this.loaded = true
     this.base = revision
     this.saved = note?.content ?? fromTemplate?.content ?? ''
     this.templateRevision = fromTemplate?.revision
-    this.show({ text: this.saved, status: 'saved' })
+    this.show({ text: this.saved, merged: isNews ? this.saved : undefined, status: 'saved' })
   }
 
   /** Nothing is left to be saved or decided. */

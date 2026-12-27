@@ -405,6 +405,121 @@ describe.each<[PageKind, string]>([
     expect(texts()).toEqual([])
   })
 
+  /** The other device saves `text` on top of what the server has. */
+  const elsewhere = async (text: string) => {
+    const note = await api.getNote(kind, pageKey)
+    await api.saveNote(kind, pageKey, text, note?.revision ?? 0)
+  }
+
+  describe('when the server merges a save with a change from another device', () => {
+    const BASE = 'a\nb\nc'
+    const THEIRS = 'a THEIRS\nb\nc'
+    const MINE = 'a\nb\nc\nmine'
+    type View = Awaited<ReturnType<typeof open>>
+
+    /** "mine" is on its way, `theirs` is there before it, and `since` is typed meanwhile. */
+    const typeOn = async (theirs: string, since: string, meanwhile?: (view: View) => void) => {
+      await elsewhere(BASE)
+      const view = await open()
+      expect(await field()).toHaveValue(BASE)
+      const saves = holdRequests(server, /^PUT /)
+      await type(MINE)
+      await later(750)
+      await elsewhere(theirs)
+      meanwhile?.(view)
+      await type(since)
+      return { view, saves }
+    }
+    const comeBack = (view: View) => {
+      view.leave()
+      view.comeBack()
+    }
+
+    it.each<[string, ((view: View) => void) | undefined]>([
+      ['staying on the page', undefined],
+      ['after leaving and coming back', comeBack],
+    ])('keeps that beside what was typed since, %s', async (_, meanwhile) => {
+      const { saves } = await typeOn(THEIRS, `${MINE} too`, meanwhile)
+
+      await saves.release()
+      await later(5000)
+
+      expect(await field()).toHaveValue(`${THEIRS}\nmine too`)
+      expect(await stored()).toBe(`${THEIRS}\nmine too`)
+      expect(status()).toBe('saved')
+    })
+
+    it.each([
+      ['the same line', THEIRS, 'a typed\nb\nc\nmine'],
+      ['the very place', 'a\nTHEIRS\nb\nc', 'a\ntyped\nb\nc\nmine'],
+    ])('asks when what was typed since is on %s', async (_, theirs, since) => {
+      const { saves } = await typeOn(theirs, since)
+
+      await saves.release()
+      await later(5000)
+
+      expect(status()).toBe('conflict')
+      expect(await field()).toHaveValue(since)
+      expect(await stored()).toBe(`${theirs}\nmine`)
+    })
+
+    it('keeps it while the page is not on screen', async () => {
+      const { view, saves } = await typeOn(THEIRS, `${MINE} too`)
+      view.leave()
+
+      await saves.release()
+      await later(5000)
+
+      expect(await stored()).toBe(`${THEIRS}\nmine too`)
+      expect(session.pages.size).toBe(0)
+      view.comeBack()
+      expect(await field()).toHaveValue(`${THEIRS}\nmine too`)
+    })
+
+    it('asks on coming back when that took place while the page was not on screen', async () => {
+      const { view, saves } = await typeOn(THEIRS, 'a typed\nb\nc\nmine')
+      view.leave()
+      await saves.release()
+      await later(5000)
+      expect(await stored()).toBe(`${THEIRS}\nmine`)
+
+      view.comeBack()
+
+      await waitFor(() => {
+        expect(status()).toBe('conflict')
+      })
+      expect(await field()).toHaveValue('a typed\nb\nc\nmine')
+    })
+
+    it('keeps it when typing goes on during the next save too', async () => {
+      const { saves } = await typeOn(THEIRS, `${MINE} too`)
+      const next = holdRequests(server, /^PUT /)
+      await saves.release()
+      await waitFor(() => {
+        expect(next.count()).toBeGreaterThan(0)
+      })
+      await elsewhere(`${THEIRS.replace('b', 'b THEIRS')}\nmine`)
+      await type(`${THEIRS}\nmine too, and more`)
+
+      await next.release()
+      await later(5000)
+
+      const all = 'a THEIRS\nb THEIRS\nc\nmine too, and more'
+      expect(await stored()).toBe(all)
+      expect(await field()).toHaveValue(all)
+    })
+
+    it('shows it when nothing was typed since', async () => {
+      const { saves } = await typeOn(THEIRS, MINE)
+
+      await saves.release()
+      await later(5000)
+
+      expect(await field()).toHaveValue(`${THEIRS}\nmine`)
+      expect(status()).toBe('saved')
+    })
+  })
+
   it('is read anew after a clean page was left', async () => {
     const view = await open()
     await type('typed')

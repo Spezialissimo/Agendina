@@ -233,9 +233,9 @@ export function PageEditor({
       reported.current.clear()
       return
     }
-    if (reported.current.has(value)) return
-    reported.current.clear()
     const merged = value === mergedValue
+    if (!merged && reported.current.has(value)) return
+    reported.current.clear()
     const changes = merged ? separateChanges(current, value) : minimalChange(current, value)
     const annotations = [External.of(true)]
     if (merged) annotations.push(Transaction.addToHistory.of(false))

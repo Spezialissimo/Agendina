@@ -121,6 +121,7 @@ export function PageText({
           label={label}
           placeholder={placeholder}
           value={document.text}
+          mergedValue={document.merged}
           onChange={document.edit}
           weekRule={weekRule}
           initialSelection={placeSelection(recalled, document.text.length)}
