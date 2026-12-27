@@ -1,6 +1,7 @@
 import type { Note, NoteKind } from '@agendina/contract'
 import { merge3, propagateTemplate, type DayKey, type MergeChunk } from '@agendina/core'
 import type { Api } from '../api/client.ts'
+import { savePageText } from '../editor/savePageText.ts'
 
 /** A page left as it was: the user changed lines that the template change also changes. */
 export interface PageConflict {
@@ -78,7 +79,7 @@ export async function savePage(
   content: string,
   next: { revision: number; content: string },
 ): Promise<PageConflict | undefined> {
-  const saved = await api.saveNote(kind, page.key, content, page.revision, {
+  const saved = await savePageText(api, kind, page.key, content, page.revision, {
     templateRevision: next.revision,
   })
   if (saved.status === 'saved') return undefined

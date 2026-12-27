@@ -83,7 +83,10 @@ export function shownDifferences(state: EditorState, items: PreviewItem[]): Diff
   const length = state.doc.length
   const widgets = items.filter(isWidget)
   const hidden = items.flatMap((item) => (item.kind === 'hide' ? [item] : []))
-  const written = state.facet(addresses)
+  // One that the preview does not hide is marked where it is.
+  const written = state
+    .facet(addresses)
+    .filter((a) => hidden.some((item) => item.from <= a.from && a.to <= item.to))
   const ranges = state
     .facet(differences)
     // A difference within an address that is written out is marked there, not on the link.

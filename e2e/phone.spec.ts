@@ -395,3 +395,25 @@ test('puts the cursor in a heading tapped near its top', async ({ page }) => {
   // On the heading, the line shows its markdown.
   await expect(page.locator('.cm-line', { hasText: '## Journal' })).toBeVisible()
 })
+
+test('goes where a tapped link leads, without the on-screen keyboard', async ({ page }) => {
+  const headers = { origin: new URL(page.url()).origin }
+  const saved = await page.request.put('/api/notes/day/2027-05-04', {
+    headers,
+    data: { content: 'first\n\nThen [Friday](/day/2027-05-07) comes', baseRevision: 0 },
+  })
+  expect(saved.ok()).toBe(true)
+  await page.goto('/day/2027-05-04')
+
+  await dayPage(page, '2027-05-04').getByRole('link', { name: 'Friday' }).tap()
+
+  await expect(page).toHaveURL(/2027-05-07$/)
+  await expect(dayPage(page, '2027-05-07')).toBeVisible()
+  // Two frames let a focus that is on its way land first.
+  await page.evaluate(
+    'new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))',
+  )
+  expect(
+    await page.evaluate<boolean>("document.activeElement?.closest('.cm-editor') != null"),
+  ).toBe(false)
+})

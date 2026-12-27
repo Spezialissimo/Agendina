@@ -4294,8 +4294,50 @@ a.button {
 
 .editor .cm-link {
   color: var(--ink);
-  text-decoration: underline;
-  text-underline-offset: 2px;
+  text-decoration: underline 1px var(--soft);
+  text-underline-offset: 4px;
+}
+
+.editor a.cm-link:focus-visible {
+  border-radius: 3px;
+}
+
+/* To a note that was deleted. */
+.editor .cm-link-gone {
+  color: var(--soft);
+  text-decoration-style: dotted;
+  text-decoration-thickness: 2px;
+}
+
+.editor :is(a.cm-link, .cm-link-arrow) {
+  cursor: pointer;
+}
+
+@media (hover: hover) {
+  .editor a.cm-link:hover {
+    text-decoration-thickness: 2px;
+    text-decoration-color: var(--ink);
+  }
+
+  .editor a.cm-link-gone:hover {
+    text-decoration-color: var(--soft);
+  }
+}
+
+.editor .cm-link-arrow {
+  display: inline-block;
+  margin-left: 3px;
+  color: var(--soft);
+}
+
+.editor .cm-link-arrow svg {
+  width: 12px;
+  height: 12px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 .editor .cm-bullet {

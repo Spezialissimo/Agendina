@@ -2,6 +2,8 @@ import type { PageRef } from '@agendina/core'
 import { useCallback, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { usePlannerContext } from './PlannerContext.tsx'
+import { useOpenLink } from './openLink.ts'
+import { useNoteTree } from '../notes/useNoteTree.ts'
 import { usePageFocus, type EditorFocusRequest } from './pageFocus.ts'
 import { nextTextSize, TEXT_SIZE_LABEL, useTextSize, writeTextSize } from './textSize.ts'
 import { ConflictResolver } from '../editor/ConflictResolver.tsx'
@@ -83,6 +85,8 @@ export function PageText({
   statusSlot: HTMLElement | null
 }) {
   const { weekRule } = usePlannerContext()
+  const openLink = useOpenLink()
+  const { tree } = useNoteTree()
   const unresolved = useUnresolvedPages()
   // Where the cursor was when this page was last used on this device (never sent to the server).
   const [recalled] = useState(() => recallPosition(loadPositions(browserStorage), { kind, key }))
@@ -123,6 +127,8 @@ export function PageText({
           onSelectionChange={rememberSelection}
           focusRequest={focusRequest}
           autoFocus={refocus}
+          onOpenLink={openLink}
+          noteTree={tree}
           onRemovedWithFocus={() => {
             lostFocus.current = true
           }}

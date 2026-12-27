@@ -15,6 +15,7 @@ import {
   keymap,
   WidgetType,
 } from '@codemirror/view'
+import type { LinkTarget } from '@agendina/core'
 import type { SyntaxNode } from '@lezer/common'
 import { findCheckboxes, isChecked, rowCheckboxes, toggleCheckbox } from './checkboxes.ts'
 import {
@@ -25,6 +26,18 @@ import {
   type Difference,
 } from './differences.ts'
 import { hiddenLines, region, type Rows, shownPart, shownRows, stateNames } from './shownPart.ts'
+import {
+  linkClass,
+  linkClicks,
+  linkDecoration,
+  linkElement,
+  linkOpener,
+  linksWithin,
+  noteTree,
+  WebArrowWidget,
+  webArrow,
+} from './openLinks.ts'
+import { linksIn, readLink } from './pageLinks.ts'
 import { fullTree, splitCells } from './tables.ts'
 
 /**
@@ -36,7 +49,8 @@ export type PreviewItem =
   | { kind: 'bullet'; from: number; to: number }
   | { kind: 'rule'; from: number; to: number }
   | { kind: 'line'; from: number; className: string }
-  | { kind: 'mark'; from: number; to: number; className: string }
+  /** `target` is for the words of a link that opens. */
+  | { kind: 'mark'; from: number; to: number; className: string; target?: LinkTarget }
   | { kind: 'checkbox'; from: number; to: number; checked: boolean; label: string }
   | { kind: 'table'; from: number; to: number }
   | { kind: 'address'; from: number; to: number; url: string }
@@ -123,23 +137,33 @@ export function livePreview(state: EditorState, { focused = true } = {}): Previe
           }
           return false
         }
-        case 'Link': {
-          const marks = node.getChildren('LinkMark')
-          const [open, close] = [marks[0], marks[1]]
-          const url = node.getChild('URL')
-          if (open === undefined || close === undefined || url === null) return
-          if (state.facet(addresses).some((a) => a.from === url.from)) {
-            const written = state.doc.sliceString(url.from, url.to)
+        case 'Link':
+        case 'Autolink':
+        case 'URL': {
+          const link = readLink(node, (from, to) => state.doc.sliceString(from, to))
+          // One that leads nowhere is text like any other, and one without words would be unseen.
+          if (link?.target === undefined) return
+          const { shown, address, target } = link
+          if (state.doc.sliceString(shown.from, shown.to).trim() === '') return
+          if (address !== shown && state.facet(addresses).some((a) => a.from === address.from)) {
+            const written = state.doc.sliceString(address.from, address.to)
             items.push({ kind: 'address', from: node.to, to: node.to, url: written })
           }
-          items.push({ kind: 'mark', from: open.to, to: close.from, className: 'cm-link' })
-          if (!raw(node.from)) {
-            items.push({ kind: 'hide', from: open.from, to: open.to })
-            items.push({ kind: 'hide', from: close.from, to: node.to })
+          const className = linkClass(state, target)
+          if (raw(node.from)) {
+            items.push({ kind: 'mark', ...shown, className })
+          } else {
+            items.push({ kind: 'mark', ...shown, className, target })
+            if (node.from < shown.from)
+              items.push({ kind: 'hide', from: node.from, to: shown.from })
+            if (shown.to < node.to) items.push({ kind: 'hide', from: shown.to, to: node.to })
           }
           // Children are still visited: link text can contain formatting.
           return
         }
+        case 'Escape':
+          if (!raw(node.from)) items.push({ kind: 'hide', from: node.from, to: node.from + 1 })
+          return
         case 'ListItem': {
           const mark = node.getChild('ListMark')
           const task = node.getChild('Task')
@@ -344,9 +368,19 @@ function checkboxInput(view: EditorView, checked: boolean, label: string): HTMLI
   input.className = 'cm-checkbox'
   input.checked = checked
   input.tabIndex = -1
-  input.setAttribute('aria-label', view.state.facet(stateNames) ? stateName(checked) : label)
+  const name = view.state.facet(stateNames) ? stateName(checked) : withoutAddresses(label)
+  input.setAttribute('aria-label', name)
   if (view.state.readOnly) input.setAttribute('aria-readonly', 'true')
   return input
+}
+
+/** A name with the words of its links only: an address with the key of a note says nothing. */
+function withoutAddresses(name: string): string {
+  if (!name.includes('](')) return name
+  return linksIn(name).reduceRight(
+    (text, { from, to, words }) => text.slice(0, from) + words + text.slice(to),
+    name,
+  )
 }
 
 const DIFFERS = 'cm-differs'
@@ -395,6 +429,98 @@ function nameIfScrolling(area: HTMLElement) {
   }
 }
 
+/** The links and escapes in the cells of a table, as positions in its source. */
+interface CellMarks {
+  links: {
+    from: number
+    to: number
+    shown: Difference
+    target: LinkTarget
+    /** Whether it is drawn as leading to a deleted note, for which the table is drawn again. */
+    className: string
+    /** Its address, if that is to be written out, and where it is. */
+    written?: Difference & { url: string }
+  }[]
+  /** The syntax that does not show. */
+  hidden: Difference[]
+}
+
+/** What the cells of the table at `table` do not show as it is written. */
+function cellMarks(state: EditorState, table: Difference): CellMarks {
+  const at = ({ from, to }: Difference) => ({ from: from - table.from, to: to - table.from })
+  const read = (from: number, to: number) => state.doc.sliceString(from, to)
+  const links = linksWithin(state, table)
+    .filter(({ shown }) => read(shown.from, shown.to).trim() !== '')
+    .map(({ from, to, shown, address, target }) => ({
+      ...at({ from, to }),
+      shown: at(shown),
+      target,
+      className: linkClass(state, target),
+      ...(address !== shown && state.facet(addresses).some((a) => a.from === address.from)
+        ? { written: { ...at(address), url: read(address.from, address.to) } }
+        : {}),
+    }))
+  const hidden = links.flatMap(({ from, to, shown }) => [
+    { from, to: shown.from },
+    { from: shown.to, to },
+  ])
+  fullTree(state).iterate({
+    ...{ from: table.from, to: table.to },
+    enter({ name, from }) {
+      if (name === 'Escape') hidden.push(at({ from, to: from + 1 }))
+    },
+  })
+  return { links, hidden: hidden.filter(({ from, to }) => from < to) }
+}
+
+/** What a cell shows of its text, which is at `cell` in the table's `source`. */
+function cellContent(
+  state: EditorState,
+  source: string,
+  cell: Difference,
+  parts: Difference[],
+  inline: CellMarks,
+): (Node | string)[] {
+  const within = ({ from, to }: Difference) => from >= cell.from && to <= cell.to
+  const links = inline.links.filter(within)
+  const hidden = inline.hidden.filter(within)
+  const isHidden = (at: number) => hidden.some(({ from, to }) => from <= at && at < to)
+  // A difference in what is hidden is shown on what stands for it, but not beside an address that
+  // is written out, which has its own mark.
+  const marks = parts
+    .filter((part) => !links.some(({ written: w }) => w && part.from >= w.from && part.to <= w.to))
+    .map((part) => {
+      for (let at = part.from; at < part.to; at++) if (!isHidden(at)) return part
+      const link = links.find(({ from, to }) => from <= part.from && part.to <= to)
+      return link?.shown ?? { from: part.from, to: part.to + 1 }
+    })
+  const edges = [cell, ...links.map(({ shown }) => shown), ...hidden, ...marks]
+  const cuts = [...new Set(edges.flatMap(({ from, to }) => [from, to]))].sort((a, b) => a - b)
+  const content: (Node | string)[] = []
+  const words = new Map(
+    links.map((link) => [link, linkElement(state, link.target, link.shown.from)] as const),
+  )
+  for (const [i, from] of cuts.slice(0, -1).entries()) {
+    const to = cuts[i + 1] ?? from
+    const has = (range: Difference) => range.from <= from && to <= range.to
+    const link = links.find(({ shown }) => has(shown))
+    if (!hidden.some(has)) {
+      const text = source.slice(from, to)
+      const piece = marks.some(has) ? differing(text) : text
+      const element = link && words.get(link)
+      if (element === undefined) content.push(piece)
+      else {
+        if (link?.shown.from === from) content.push(element)
+        element.append(piece)
+      }
+    }
+    if (link === undefined || link.shown.to !== to) continue
+    if (link.target.type === 'web') content.push(webArrow())
+    if (link.written !== undefined) content.push(new AddressWidget(link.written.url).toDOM())
+  }
+  return content
+}
+
 /** A table drawn as a grid; its checkbox cells stay clickable, and clicking a cell edits it. */
 class TableWidget extends WidgetType {
   constructor(
@@ -403,13 +529,16 @@ class TableWidget extends WidgetType {
     readonly marks: Difference[],
     /** The rows drawn, if not all of them. */
     readonly rows: Rows | undefined,
+    /** What its cells do not show as it is written, as positions in `source`. */
+    readonly inline: CellMarks,
   ) {
     super()
   }
   override eq(other: TableWidget) {
     return (
       other.source === this.source &&
-      JSON.stringify([other.marks, other.rows]) === JSON.stringify([this.marks, this.rows])
+      JSON.stringify([other.marks, other.rows, other.inline]) ===
+        JSON.stringify([this.marks, this.rows, this.inline])
     )
   }
   /** Watches for the table becoming wider than its room, or fitting it again. */
@@ -444,12 +573,12 @@ class TableWidget extends WidgetType {
         const raw = line.slice(cell.from, cell.to)
         const start = lineOffset + cell.from + raw.length - raw.trimStart().length
         const end = start + cell.text.length
-        /** The parts of the cell's text that differ, as positions in that text. */
+        /** The parts of the cell's text that differ. */
         const parts = this.marks
           .filter((mark) => mark.from < end && mark.to > start)
           .map((mark) => {
             unseen.delete(mark)
-            return { from: Math.max(mark.from, start) - start, to: Math.min(mark.to, end) - start }
+            return { from: Math.max(mark.from, start), to: Math.min(mark.to, end) }
           })
           .sort((a, b) => a.from - b.from)
         const box = boxes.find((b) => b.col === col)
@@ -463,14 +592,8 @@ class TableWidget extends WidgetType {
           input.dataset.offset = String(lineOffset + box.offset)
           element.append(parts.length === 0 ? input : differing(input))
         } else {
-          let done = 0
-          for (const part of parts) {
-            if (part.to <= done) continue
-            const from = Math.max(part.from, done)
-            element.append(cell.text.slice(done, from), differing(cell.text.slice(from, part.to)))
-            done = part.to
-          }
-          element.append(cell.text.slice(done))
+          const text = { from: start, to: end }
+          element.append(...cellContent(view.state, this.source, text, parts, this.inline))
         }
         row.append(element)
       })
@@ -645,8 +768,14 @@ function preview(state: EditorState): Preview {
         return Decoration.widget({ widget: new AddressWidget(item.url), side: 1 }).range(item.from)
       case 'line':
         return Decoration.line({ class: item.className }).range(item.from)
-      case 'mark':
-        return Decoration.mark({ class: item.className }).range(item.from, item.to)
+      case 'mark': {
+        const { className, target } = item
+        const mark =
+          target === undefined
+            ? Decoration.mark({ class: className })
+            : linkDecoration(state, className, target)
+        return mark.range(item.from, item.to)
+      }
       case 'checkbox':
         return Decoration.replace({ widget: new CheckboxWidget(item.checked, item.label) }).range(
           item.from,
@@ -664,15 +793,22 @@ function preview(state: EditorState): Preview {
                 to: Math.min(mark.to, item.to) - item.from,
               })),
             part === undefined ? undefined : shownRows(state, item, part),
+            cellMarks(state, item),
           ),
           block: true,
         }).range(item.from, item.to)
     }
   })
+  const arrows = items.flatMap((item) =>
+    item.kind === 'mark' && item.target?.type === 'web'
+      ? [Decoration.widget({ widget: new WebArrowWidget(), side: 1 }).range(item.to)]
+      : [],
+  )
   return {
     decorations: Decoration.set(
       [
         ...ranges,
+        ...arrows,
         ...blanks,
         ...emptyMarks,
         ...listMarks(state).filter(within).map(listDecoration),
@@ -696,7 +832,9 @@ const previewField = StateField.define<Preview>({
     const marked =
       tr.startState.facet(differences) !== tr.state.facet(differences) ||
       tr.startState.facet(addresses) !== tr.state.facet(addresses) ||
-      tr.startState.facet(shownPart) !== tr.state.facet(shownPart)
+      tr.startState.facet(shownPart) !== tr.state.facet(shownPart) ||
+      tr.startState.facet(noteTree) !== tr.state.facet(noteTree) ||
+      tr.startState.facet(linkOpener) !== tr.state.facet(linkOpener)
     return tr.docChanged || tr.selection !== undefined || reparsed || focusChanged || marked
       ? preview(tr.state)
       : value
@@ -710,6 +848,8 @@ const previewField = StateField.define<Preview>({
 /** The CodeMirror extension: recomputes the preview when the text, cursor, parse or focus changes. */
 export const livePreviewExtension = [
   focusedField,
+  // Before the clicks on a table's cells, which edit them.
+  linkClicks,
   clicks,
   blankLineKeys,
   EditorView.focusChangeEffect.of((_state, focusing) => setFocused.of(focusing)),

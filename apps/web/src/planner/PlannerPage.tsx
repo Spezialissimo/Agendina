@@ -54,6 +54,7 @@ import {
   titleInUse,
   writingField,
 } from '../editor/focusedEditor.ts'
+import type { OpenLink } from '../editor/openLinks.ts'
 import { addColumn, addRow } from '../editor/tables.ts'
 import { LayoutEditor } from '../layoutEditor/LayoutEditor.tsx'
 import { useLayoutDraft } from '../layoutEditor/useLayoutDraft.ts'
@@ -69,6 +70,8 @@ import {
   useOpenNotesHistory,
 } from '../notes/openNotes.ts'
 import { isNoteGone } from '../notes/deleteNote.ts'
+import { treeNow } from '../notes/useNoteTree.ts'
+import { OpenLinkContext, openLinkOn } from './openLink.ts'
 import { TopBar } from './TopBar.tsx'
 import { MonthPopupContext, PlannerContext } from './PlannerContext.tsx'
 import { PageFocus, PageFocusContext, focusTarget, type PageFocusApi } from './pageFocus.ts'
@@ -424,14 +427,33 @@ function Planner({
     },
     [pageFocus, weekRule, currentDay, active, reveal, openEdgesNow],
   )
-  /** Shows the top note in the notes browser, wherever that is, with the cursor in its text. */
-  const openTopNote = useCallback(() => {
-    if (active === undefined || weekRule === undefined || browserPanel === undefined) return
-    const day = currentDay()
-    reveal(resolveLayout(active.layout, day, weekRule), { panel: browserPanel })
-    browse(ROOT_NOTE)
-    if (pageFocus.mayMoveFocus()) pageFocus.request({ kind: 'note', key: ROOT_NOTE }, day)
-  }, [pageFocus, weekRule, currentDay, active, reveal, browserPanel, browse])
+  /** Shows a note in the notes browser, wherever that is, with the cursor in its text. */
+  const openNote = useCallback(
+    (key: string) => {
+      if (active === undefined || weekRule === undefined || browserPanel === undefined) return
+      const day = currentDay()
+      reveal(resolveLayout(active.layout, day, weekRule), { panel: browserPanel })
+      browse(key)
+      if (pageFocus.mayMoveFocus()) pageFocus.request({ kind: 'note', key }, day)
+    },
+    [pageFocus, weekRule, currentDay, active, reveal, browserPanel, browse],
+  )
+  const openLink = useMemo<OpenLink | undefined>(() => {
+    if (weekRule === undefined) return undefined
+    const desk = {
+      weekRule,
+      currentDay,
+      openDay: (day: DayKey, side: NoteKind) => {
+        focusAfterNavigation(day, side)
+        openDay(day, { replace: day === currentDay() })
+      },
+      openNote: browserPanel === undefined ? undefined : openNote,
+      notes: () => treeNow(queryClient),
+    }
+    return (target, how) => {
+      openLinkOn(desk, target, how)
+    }
+  }, [weekRule, currentDay, focusAfterNavigation, openDay, browserPanel, openNote, queryClient])
   /**
    * Opens a closed child from its bar. The bar goes away with its focus, so the cursor goes into
    * the child's selected page, or else its first page, unless by touch. A child without a page
@@ -724,7 +746,7 @@ function Planner({
           moveToPage('right')
           break
         case 'notes.open':
-          openTopNote()
+          openNote(ROOT_NOTE)
           break
         case 'note.new':
           pageFocus.lastWrittenPage()?.newNote?.()
@@ -788,7 +810,7 @@ function Planner({
       editTemplate,
       focusAfterNavigation,
       moveToPage,
-      openTopNote,
+      openNote,
       pageFocus,
       active,
       canEditLayout,
@@ -863,32 +885,34 @@ function Planner({
               {settings !== undefined && active !== undefined && live && !editingLayout && (
                 <PlannerContext value={plannerContext}>
                   <OpenNotesContext value={openNotesHere}>
-                    <DrawerFrame
-                      layout={resolveLayout(active.layout, focus, settings.weekRule)}
-                      openDrawers={openDrawers}
-                      nameOf={(node) => nodeTitle(node, locale, settings.weekRule)}
-                      onToggle={toggleDrawer}
-                      resizable={!active.preset}
-                      onResizeDrawer={(edge, size) => {
-                        update({
-                          ...settings,
-                          layouts: resizeDrawer(settings.layouts, active.id, edge, size),
-                        })
-                      }}
-                      renderNode={(node) => (
-                        <LayoutView
-                          layout={node}
-                          open={openChildren}
-                          onOpen={openChild}
-                          onResize={(splitId, sizes) => {
-                            update({
-                              ...settings,
-                              layouts: resizeLayout(settings.layouts, active.id, splitId, sizes),
-                            })
-                          }}
-                        />
-                      )}
-                    />
+                    <OpenLinkContext value={openLink}>
+                      <DrawerFrame
+                        layout={resolveLayout(active.layout, focus, settings.weekRule)}
+                        openDrawers={openDrawers}
+                        nameOf={(node) => nodeTitle(node, locale, settings.weekRule)}
+                        onToggle={toggleDrawer}
+                        resizable={!active.preset}
+                        onResizeDrawer={(edge, size) => {
+                          update({
+                            ...settings,
+                            layouts: resizeDrawer(settings.layouts, active.id, edge, size),
+                          })
+                        }}
+                        renderNode={(node) => (
+                          <LayoutView
+                            layout={node}
+                            open={openChildren}
+                            onOpen={openChild}
+                            onResize={(splitId, sizes) => {
+                              update({
+                                ...settings,
+                                layouts: resizeLayout(settings.layouts, active.id, splitId, sizes),
+                              })
+                            }}
+                          />
+                        )}
+                      />
+                    </OpenLinkContext>
                   </OpenNotesContext>
                 </PlannerContext>
               )}

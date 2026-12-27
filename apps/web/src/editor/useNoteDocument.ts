@@ -11,6 +11,7 @@ import { placeToComeBack, storeNote, useKnownNote, type NotePlace } from '../not
 import { useTemplateFor } from '../templates/useTemplate.ts'
 import { SAVE_DELAY_MS, retryDelay, type SaveStatus } from './autosave.ts'
 import { resolvedText } from './conflictViews.ts'
+import { savePageText } from './savePageText.ts'
 import { type Base, type Unresolved, useOwner, useUnresolvedPages } from './unresolved.ts'
 
 interface Sync {
@@ -241,7 +242,7 @@ export function useNoteDocument(kind: PageKind, key: string) {
       const sent = s.text
       setStatus('saving')
       try {
-        const result = await api.saveNote(kind, key, sent, s.base, {
+        const result = await savePageText(api, kind, key, sent, s.base, {
           keepalive,
           templateRevision: s.base === 0 ? s.templateRevision : undefined,
           ...(canBeGone ? placeToComeBack(queryClient, key, seen.current) : {}),

@@ -1,4 +1,4 @@
-import { ISO_WEEK, type WeekRule } from '@agendina/core'
+import { ISO_WEEK, type NoteTree, type WeekRule } from '@agendina/core'
 import { autocompletion } from '@codemirror/autocomplete'
 import { defaultKeymap, history, historyKeymap } from '@codemirror/commands'
 import {
@@ -12,6 +12,7 @@ import { EditorView, keymap, placeholder as hint, type KeyBinding } from '@codem
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
 import type { EditorFocusRequest } from '../planner/pageFocus.ts'
 import { focusAfterNavigation, rememberFocus } from './focusedEditor.ts'
+import { linkOpener, noteTree, type OpenLink } from './openLinks.ts'
 import { nestListItems } from './lists.ts'
 import { pageText } from './pageText.ts'
 import { slashSource } from './slashMenu.ts'
@@ -42,6 +43,10 @@ interface Props {
    * the cursor, and undo leaves it in place.
    */
   mergedValue?: string | undefined
+  /** Opens a link of the text. Without it from the start, links are drawn but lead nowhere. */
+  onOpenLink?: OpenLink | undefined
+  /** The notes there are, to tell links to deleted ones; `undefined` while that is not known. */
+  noteTree?: NoteTree | undefined
 }
 
 /** Applies an editor command if it applies here; false lets the key do its usual job. */
@@ -112,6 +117,8 @@ export function PageEditor({
   autoFocus = false,
   onRemovedWithFocus,
   mergedValue,
+  onOpenLink,
+  noteTree: tree,
 }: Props) {
   const host = useRef<HTMLDivElement>(null)
   const view = useRef<EditorView | undefined>(undefined)
@@ -126,10 +133,12 @@ export function PageEditor({
     [],
   )
   const [named] = useState(() => new Compartment())
+  const [knowing] = useState(() => new Compartment())
   const latestOnChange = useRef(onChange)
   const latestWeekRule = useRef(weekRule)
   const latestOnSelectionChange = useRef(onSelectionChange)
   const latestFocusRequest = useRef(focusRequest)
+  const latestOnOpenLink = useRef(onOpenLink)
   /** Texts reported through onChange since the parent last caught up with the editor. */
   const reported = useRef(new Set<string>())
 
@@ -138,7 +147,8 @@ export function PageEditor({
     latestWeekRule.current = weekRule
     latestOnSelectionChange.current = onSelectionChange
     latestFocusRequest.current = focusRequest
-  }, [onChange, weekRule, onSelectionChange, focusRequest])
+    latestOnOpenLink.current = onOpenLink
+  }, [onChange, weekRule, onSelectionChange, focusRequest, onOpenLink])
 
   useEffect(() => {
     if (host.current === null) return
@@ -174,6 +184,8 @@ export function PageEditor({
           autocompletion({ override: [slashSource(() => latestWeekRule.current)], icons: false }),
           menuTheme,
           named.of(nameOf(label)),
+          knowing.of(noteTree.of(tree)),
+          linkOpener.of(onOpenLink && ((target, how) => latestOnOpenLink.current?.(target, how))),
           EditorView.updateListener.of((update) => {
             const fromUser = update.transactions.some(
               (t) => t.annotation(External) !== true && t.docChanged,
@@ -204,6 +216,11 @@ export function PageEditor({
   useEffect(() => {
     view.current?.dispatch({ effects: named.reconfigure(nameOf(label)) })
   }, [label, named])
+
+  useEffect(() => {
+    if (view.current?.state.facet(noteTree) === tree) return
+    view.current?.dispatch({ effects: knowing.reconfigure(noteTree.of(tree)) })
+  }, [tree, knowing])
 
   // Apply text coming from outside (merges, other devices) as a minimal change. A `value` the
   // editor itself reported is only the parent catching up, possibly with an older text while the

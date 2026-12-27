@@ -365,3 +365,81 @@ test.describe('notes', () => {
     })
   })
 })
+
+test('notes: gone to by links in the text, and the web in a tab of its own', async ({
+  page,
+}, testInfo) => {
+  await enterAs(
+    page,
+    `links-${String(testInfo.retry)}-${String(testInfo.repeatEachIndex)}@example.com`,
+  )
+  await useLayout(page, WITH_NOTES)
+  const headers = { origin: new URL(page.url()).origin }
+  const key = '3f2a0000-0000-4000-8000-000000000001'
+  const text = [
+    'first line',
+    '',
+    `Beans in [the garden](/note/${key}) today`,
+    'Then [Friday](/day/2027-04-09)',
+    'As [they say](https://web.example/beans) there',
+  ].join('\n')
+  const made = await page.request.post('/api/notes/note', {
+    headers,
+    data: { key, title: 'Garden', parentKey: 'root' },
+  })
+  expect(made.ok()).toBe(true)
+  const saved = await page.request.put('/api/notes/day/2027-04-06', {
+    headers,
+    data: { content: text, baseRevision: 0 },
+  })
+  expect(saved.ok()).toBe(true)
+  await page.goto('/day/2027-04-06')
+  const day = dayPage(page, '2027-04-06')
+  const link = (name: string) => day.getByRole('link', { name })
+
+  await test.step('a click opens a note in the browser', async () => {
+    await link('the garden').click()
+    const garden = page.getByRole('region', { name: 'Garden', exact: true })
+    await expect(garden.getByRole('textbox', { name: 'Garden', exact: true })).toBeFocused()
+    await page.goBack()
+    await expect(page.getByRole('region', { name: 'Notes', exact: true })).toBeVisible()
+  })
+
+  await test.step('the web opens in a tab that cannot reach this one', async () => {
+    await page
+      .context()
+      .route('https://web.example/**', (route) =>
+        route.fulfill({ contentType: 'text/html', body: '<title>Beans</title>' }),
+      )
+    const opening = page.context().waitForEvent('page')
+    await link('they say').click()
+    const tab = await opening
+    await expect(tab).toHaveURL('https://web.example/beans')
+    expect(await tab.evaluate<unknown[]>('[window.opener, document.referrer]')).toEqual([null, ''])
+    await tab.close()
+    expect(page.context().pages()).toHaveLength(1)
+  })
+
+  await test.step('a drag over a link selects it', async () => {
+    const box = await link('the garden').boundingBox()
+    if (box === null) throw new Error('no link')
+    const y = box.y + box.height / 2
+    await page.mouse.move(box.x + 1, y)
+    await page.mouse.down()
+    await page.mouse.move(box.x + box.width / 2, y, { steps: 5 })
+    await page.mouse.move(box.x + box.width + 30, y, { steps: 5 })
+    await page.mouse.up()
+    await expect(page.getByRole('region', { name: 'Notes', exact: true })).toBeVisible()
+    expect(await page.evaluate<string>('String(getSelection())')).toContain('garden')
+  })
+
+  await test.step('on the line being edited, the key and a click open', async () => {
+    await day.getByText('Then').click()
+    await expect(day).toContainText('[Friday](/day/2027-04-09)')
+    await day.getByText('Friday').click()
+    await expect(page).toHaveURL(/2027-04-06$/)
+    await day.getByText('Friday').click({ modifiers: ['ControlOrMeta'] })
+    await expect(page).toHaveURL(/2027-04-09$/)
+    await expect(dayPage(page, '2027-04-09')).toBeFocused()
+  })
+})

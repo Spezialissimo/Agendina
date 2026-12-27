@@ -21,6 +21,7 @@ import {
   type CreateNoteRequest,
   type NoteKind,
   type PageKind,
+  type PageTarget,
   type Template,
   type UpdateNoteRequest,
   type UserSettings,
@@ -97,6 +98,11 @@ export class Api {
     }, hasEnded)
   }
 
+  /** Whether its account signed out for good: nothing is sent or read any more. */
+  get ended(): boolean {
+    return this.hasEnded()
+  }
+
   authState() {
     return this.call('GET', '/api/auth/state', AuthState)
   }
@@ -171,7 +177,8 @@ export class Api {
    * Saves on top of `baseRevision`; a conflict is a normal result, not an error. `keepalive` lets
    * the request finish even if the page is being closed. `templateRevision` records the template
    * revision the page is based on. `title` and `parentKey` are what a note that was deleted comes
-   * back with; one that is there keeps its own.
+   * back with; one that is there keeps its own. `links` are the pages the text links to; pages are
+   * saved with `savePageText`, which finds them.
    */
   async saveNote(
     kind: PageKind,
@@ -186,6 +193,7 @@ export class Api {
       templateRevision?: number | undefined
       title?: string | undefined
       parentKey?: string | undefined
+      links?: PageTarget[] | undefined
     } = {},
   ): Promise<SaveResult> {
     return this.saveOrConflict(
