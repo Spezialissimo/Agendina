@@ -1,10 +1,12 @@
 import { useEffect, useEffectEvent, useLayoutEffect, type RefObject } from 'react'
 
+/** What a press gives the focus to. */
+const TAKES_FOCUS = 'button, input, textarea, select, a[href], [contenteditable], [tabindex]'
 const STOPS = 'button:not(:disabled, [tabindex="-1"]), [tabindex="0"]'
 
 /**
- * Makes what is in `backdrop` modal: the keyboard stays in it, nothing behind it can be used, and
- * Escape is its own.
+ * Makes what is in `backdrop` modal: the keyboard stays in it, also with a press beside it or on
+ * its text, nothing behind it can be used, and Escape is its own.
  */
 export function useModal(
   backdrop: RefObject<HTMLElement | null>,
@@ -54,11 +56,17 @@ export function useModal(
       event.stopPropagation()
     }
     // On the document, before anything behind: the keys are the dialog's wherever the focus is.
+    const onPress = (event: MouseEvent) => {
+      if ((event.target as Element).closest(TAKES_FOCUS) === null) event.preventDefault()
+    }
+    const element = backdrop.current
+    element?.addEventListener('mousedown', onPress)
     document.addEventListener('keydown', listener, true)
     document.addEventListener('keydown', keep)
     return () => {
+      element?.removeEventListener('mousedown', onPress)
       document.removeEventListener('keydown', listener, true)
       document.removeEventListener('keydown', keep)
     }
-  }, [])
+  }, [backdrop])
 }

@@ -44,14 +44,7 @@ export function ConfirmDialog({ title, text, confirm, cancel, onConfirm, onCance
   })
 
   return createPortal(
-    <div
-      ref={backdrop}
-      className="confirm-backdrop"
-      // A press beside the dialog, or on its text, leaves the keyboard where it is.
-      onMouseDown={(event) => {
-        if ((event.target as Element).closest('button') === null) event.preventDefault()
-      }}
-    >
+    <div ref={backdrop} className="confirm-backdrop">
       <div
         className="popup confirm"
         role="alertdialog"
