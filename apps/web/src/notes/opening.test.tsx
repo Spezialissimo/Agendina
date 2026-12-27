@@ -890,6 +890,19 @@ describe('a note opened over a page', () => {
       expect(notice()).toBeNull()
     })
 
+    it('says nothing of a link when the note that is gone was opened from a card', async () => {
+      const { user } = await withCover()
+      await user.click(within(region('Apps')).getByRole('button', { name: /^Plan/ }))
+      await cursorIn('Plan')
+
+      await api.deleteNotes(PLAN, 1)
+      poll()
+
+      expect(await text(WEEK)).toBeVisible()
+      await act(() => new Promise((resolve) => setTimeout(resolve, 600)))
+      expect(notice()).toBeNull()
+    })
+
     it('says so under the top bar when the link is not on screen any more', async () => {
       const { user } = await open()
       const pressed = await link(WEEK, 'Apps')
