@@ -12,6 +12,19 @@ const PAGE = /^\/(note|day|week)\/([^/]+)$/
 /** With a host right after the slashes: browsers repair other ways to write it, each its own way. */
 const WEB = /^(?:https?:\/\/[^\s/\\?#]|mailto:[^\s])/i
 
+/** `URL` is in every browser and in Node, but in none of the types this package is built with. */
+declare const URL: new (address: string) => unknown
+
+/** Opening an address that cannot be parsed throws. */
+function canBeParsed(address: string): boolean {
+  try {
+    new URL(address)
+    return true
+  } catch {
+    return false
+  }
+}
+
 /**
  * What the address of a link leads to; undefined for one that is unsafe or unknown, which is drawn
  * as text. Text also comes from other devices, old pages and pasted markdown: this is the only way
@@ -20,7 +33,7 @@ const WEB = /^(?:https?:\/\/[^\s/\\?#]|mailto:[^\s])/i
 export function linkTarget(address: string): LinkTarget | undefined {
   // Browsers drop some control characters and outer spaces before they read an address.
   if (address !== address.trim() || /\p{Cc}/u.test(address)) return undefined
-  if (WEB.test(address)) return { type: 'web', url: address }
+  if (WEB.test(address)) return canBeParsed(address) ? { type: 'web', url: address } : undefined
   const [, kind, key = ''] = PAGE.exec(address) ?? []
   if (kind === 'note') {
     return key === ROOT_NOTE || NOTE_KEY.test(key)

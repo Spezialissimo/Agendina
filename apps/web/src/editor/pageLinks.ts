@@ -20,11 +20,42 @@ export interface Link extends TextRange {
 /** What a link's own node says: `target` is undefined where it leads nowhere. */
 type Written = Omit<Link, 'target'> & { target: LinkTarget | undefined }
 
-/** An address in the text without its angle brackets, escapes and `&amp;`. */
+/** The characters that named entities stand for, as far as they were met; or the entity itself. */
+const entities = new Map<string, string>()
+
+function readNamed(entity: string): string {
+  let meant = entities.get(entity)
+  if (meant === undefined) {
+    // The browser knows all of them. In a textarea nothing else is read as HTML.
+    const reader = document.createElement('textarea')
+    reader.innerHTML = entity
+    meant = reader.value
+    // HTML also takes the beginning of a name (`&notit;` as `¬it;`), markdown does not. What an
+    // entity stands for is never more than two characters, and what is left of that one is.
+    if (Array.from(meant).length > 2) meant = entity
+    entities.set(entity, meant)
+  }
+  return meant
+}
+
+function readNumeric(code: number): string {
+  const isCharacter = code > 0 && code <= 0x10ffff && !(code >= 0xd800 && code <= 0xdfff)
+  return String.fromCodePoint(isCharacter ? code : 0xfffd)
+}
+
+/** A backslash before punctuation, or an entity by its decimal, hexadecimal or name. */
+const WRITTEN = /\\([!-/:-@[-`{-~])|&#(\d{1,7});|&#x([\da-f]{1,6});|&[a-z][a-z\d]*;/gi
+
+/** An address in the text as markdown reads it: without angle brackets, escapes and entities. */
 function readAddress(written: string): string {
   return written
     .replace(/^<([^]*)>$/, '$1')
-    .replace(/\\([!-/:-@[-`{-~])|&amp;/g, (_, escaped: string | undefined) => escaped ?? '&')
+    .replace(WRITTEN, (entity, escaped?: string, decimal?: string, hex?: string) => {
+      if (escaped !== undefined) return escaped
+      if (decimal !== undefined) return readNumeric(parseInt(decimal, 10))
+      if (hex !== undefined) return readNumeric(parseInt(hex, 16))
+      return readNamed(entity)
+    })
 }
 
 /** Whether a node is among the words of an image, or of a link with an address of its own. */

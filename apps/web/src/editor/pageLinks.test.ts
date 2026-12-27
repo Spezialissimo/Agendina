@@ -98,12 +98,64 @@ describe('linksIn', () => {
     ['a link by reference', '[a][b]\n\n[b]: https://a.example'],
     ['an unsafe address', '[a](javascript:alert(1)) [b](data:text/html,x) [c](//a.example)'],
     ['an unsafe address in disguise', '[a](&#106;avascript:alert(1)) [b](java\\script:x)'],
+    ['a script with a letter as an entity', '[a](&#106;avascript:alert(1)) [b](&#x6A;avascript:x)'],
+    [
+      'a script with its colon as an entity',
+      '[a](javascript&colon;alert(1)) [b](javascript&#58;x)',
+    ],
+    ['a script split by an entity', '[a](java&Tab;script:x) [b](java&NewLine;script:x)'],
+    ['a script after an entity', '[a](&#1;javascript:x) [b](&Tab;javascript:x) [c](&nbsp;data:x)'],
+    [
+      'a web address with a control character',
+      '[a](https://a.example/&Tab;x) [b](https://&#10;a.b)',
+    ],
+    ['an address with an unknown character', '[a](https://a&#0;.example)'],
+    ['an address that cannot be read', '[a](https://[x) https://%zz <https://a.example:99999>'],
     ['a web address as the words of an unsafe one', '[https://a.example](javascript:alert(1))'],
     ['the same in bold', '[**https://a.example**](javascript:alert(1))'],
     ['an unknown page', '[a](/note/x) [b](/day/2026-02-30) [c](/day/2026-12-26/settings)'],
     ['a file', '[a](other.md) [b](#here)'],
   ])('leaves out %s', (_what, text) => {
     expect(found(text)).toEqual([])
+  })
+
+  it.each([
+    ['&quot;', '"'],
+    ['&amp;', '&'],
+    ['&amp;quot;', '&quot;'],
+    ['&lt;&GT;', '<>'],
+    ['&#34;&#x22;&#X22;', '"""'],
+    ['&auml;&NotEqualTilde;&Afr;', 'ä≂̸𝔄'],
+    ['&semi;', ';'],
+    ['\\&quot;', '&quot;'],
+    ['&unknown;&quot', '&unknown;&quot'],
+    ['&notit;', '&notit;'],
+    ['&constructor;', '&constructor;'],
+    ['&#12345678;', '&#12345678;'],
+    ['&#128512;', '😀'],
+    ['&#x110000;&#9999999;&#xD800;', '\ufffd\ufffd\ufffd'],
+  ])('reads %s in an address as markdown does', (written, meant) => {
+    expect(found(`[a](https://a.example/?q=${written})`)).toEqual([
+      `a → https://a.example/?q=${meant}`,
+    ])
+  })
+
+  it('reads a page whose address has entities in it', () => {
+    expect(found('[a](&sol;day/2026&#45;12-26)')).toEqual(['a → /day/2026-12-26'])
+  })
+
+  it('leaves an address in angle brackets as it shows', () => {
+    expect(found('<https://a.example/?a&amp;b>')).toEqual([
+      'https://a.example/?a&amp;b → https://a.example/?a&amp;b',
+    ])
+  })
+
+  it('leaves out a bare address whose scheme is in capitals, which markdown does not link', () => {
+    expect(found('HTTPS://A.example')).toEqual([])
+    expect(found('[a](HTTPS://A.example) <HTTPS://A.example>')).toEqual([
+      'a → HTTPS://A.example',
+      'HTTPS://A.example → HTTPS://A.example',
+    ])
   })
 
   it('goes by the address, whatever the words look like', () => {
