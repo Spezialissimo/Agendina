@@ -33,7 +33,7 @@ function pageBy(usual: Command, forward: boolean, extend: boolean): Command {
       userEvent: 'select',
       scrollIntoView: true,
       effects: isInView
-        ? EditorView.scrollIntoView(selection.main, { y: 'start', yMargin: at.top - top })
+        ? EditorView.scrollIntoView(selection.main.head, { y: 'start', yMargin: at.top - top })
         : [],
     })
     return true

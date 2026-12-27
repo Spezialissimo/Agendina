@@ -1,6 +1,6 @@
 import type { Note } from '@agendina/contract'
 import { ROOT_NOTE, type DayKey, type NoteView as DatedView } from '@agendina/core'
-import { cursorDocEnd } from '@codemirror/commands'
+import { cursorDocEnd, cursorDocStart } from '@codemirror/commands'
 import { EditorView } from '@codemirror/view'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { useMemo } from 'react'
@@ -249,6 +249,34 @@ describe.each(KINDS)('a long %s', (kind) => {
       expect(moved, key).toBeGreaterThan(room / 2)
       // No line is passed over.
       expect(moved, key).toBeLessThanOrEqual(room)
+    }
+  })
+
+  it.each([
+    ['the start', ['PageDown', 'PageDown', 'PageDown', 'PageUp', 'PageUp', 'PageUp']],
+    ['the end', ['PageUp', 'PageUp', 'PageUp', 'PageDown', 'PageDown', 'PageDown']],
+  ])('shows the cursor as ⇧ selects page by page from %s', async (from, keys) => {
+    text = Array.from({ length: 200 }, (_, i) => `line ${String(i + 1)}`).join('\n')
+    await show(kind)
+    editor().focus()
+    if (from === 'the end') cursorDocEnd(editor())
+    else cursorDocStart(editor())
+    await expect.poll(cursorShows).toBe(true)
+    await frames()
+    const start = cursor().head
+    const lineNumber = () => editor().state.doc.lineAt(cursor().head).number
+    const room = box('.page').bottom - box('.page > header').bottom
+
+    for (const [i, key] of keys.entries()) {
+      const press = `${String(i + 1)}: ${key}`
+      const before = lineNumber()
+      await userEvent.keyboard(`{Shift>}{${key}}{/Shift}`)
+      await frames(5)
+      expect(cursorShows(), press).toBe(true)
+      expect(cursor().anchor, press).toBe(start)
+      const moved = (lineNumber() - before) * 27 * (key === 'PageUp' ? -1 : 1)
+      expect(moved, press).toBeGreaterThan(room / 2)
+      expect(moved, press).toBeLessThanOrEqual(room)
     }
   })
 

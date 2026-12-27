@@ -1,8 +1,9 @@
 import { useEffect, useLayoutEffect, useRef, type RefObject } from 'react'
 
 /**
- * Leaves the pages in `view` scrolled as they were when that comes back after `hidden`. Safari
- * starts them at the top, unlike other browsers.
+ * Leaves the pages in `view` scrolled as they were when that comes back after `hidden`. WebKit
+ * forgets where a hidden scroller was when something in it has `container-type: inline-size`, as
+ * `.editor` has.
  */
 export function useKeptScroll(hidden: boolean, view: RefObject<HTMLElement | null>): void {
   const kept = useRef(new WeakMap<EventTarget, number>())
