@@ -2,7 +2,7 @@ import { QueryClientProvider, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState, type ReactNode } from 'react'
 import { ApiContext, useApi } from '../app/AppProviders.tsx'
 import { forgetWrittenIn } from '../editor/focusedEditor.ts'
-import { AuthClientContext } from './authClient.ts'
+import { askWhoIsSignedIn, AuthClientContext } from './authClient.ts'
 import { Accounts, SessionContext } from './session.ts'
 
 /** What is inside talks to the server for `userId` only, and no longer once signed out. */
@@ -20,7 +20,9 @@ export function SignedIn({
   const authClient = useQueryClient()
   // Of the account it was mounted for: what was written here is that account's.
   const [{ session, api: own, queryClient }] = useState(() =>
-    (accounts ?? new Accounts()).enter(userId, api),
+    (accounts ?? new Accounts()).enter(userId, api, () => {
+      askWhoIsSignedIn(authClient, userId)
+    }),
   )
   useEffect(() => {
     // What is left from before the login expired: now, not at its next try.

@@ -76,19 +76,24 @@ export class Api {
   /**
    * A client for what one account does. The server refuses it under any other account's session,
    * and nothing is written once `mayWrite` says no. Once it `hasEnded`, what is still answered is
-   * dropped.
+   * dropped. `refused` is told when the server does not take this account for the one signed in.
    */
-  forAccount(userId: string, mayWrite: () => boolean, hasEnded = () => false): Api {
-    return new Api((input, init = {}) => {
+  forAccount(
+    userId: string,
+    mayWrite: () => boolean,
+    hasEnded = () => false,
+    refused: () => void = () => undefined,
+  ): Api {
+    return new Api(async (input, init = {}) => {
       const method = init.method ?? 'GET'
       // Signing out is itself a POST.
       const isWrite = method !== 'GET' && !input.startsWith('/api/auth/')
-      if (isWrite && !mayWrite()) {
-        return Promise.reject(new Error('Signed out: not sent'))
-      }
+      if (isWrite && !mayWrite()) throw new Error('Signed out: not sent')
       const headers = new Headers(init.headers)
       headers.set('x-agendina-user', userId)
-      return this.fetchFn(input, { ...init, headers })
+      const response = await this.fetchFn(input, { ...init, headers })
+      if (response.status === 401) refused()
+      return response
     }, hasEnded)
   }
 
