@@ -29,7 +29,8 @@ export function useTypeAhead() {
     const first = longer.charAt(0)
     const repeated = longer === first.repeat(longer.length)
     const prefix = repeated ? first : longer
-    const start = repeated ? at + 1 : at
+    // `at` is -1 while the keys are on nothing.
+    const start = Math.max(repeated ? at + 1 : at, 0)
     for (let i = 0; i < labels.length; i++) {
       const to = (start + i) % labels.length
       if (labels[to]?.toLowerCase().startsWith(prefix) === true) return { typed: true, to }
