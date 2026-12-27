@@ -187,6 +187,7 @@ function focusDrawer(edge: Edge): void {
 
 /** The page that `found`, a panel, shows while the notes in `open` are. */
 function pageOn({ panel, view }: PagePanel, open: OpenNotes): PageRef & { panel: string } {
+  if (view.type === 'pinnedNote') return { kind: 'note', key: view.noteKey, panel }
   const note = view.type === 'notesBrowser' ? open.browser : open.covers[panel]?.note
   if (note !== undefined) return { kind: 'note', key: note, panel }
   // Without a note there, the panel shows its own page.
@@ -408,7 +409,9 @@ function Planner({
       const note = side === undefined ? pageFocus.noteInUse() : undefined
       const panel = resolvedPanels(resolved).find(({ id }) => id === note?.dataset.panel)
       const stays =
-        panel?.view.type === 'notesBrowser' || open.covers[panel?.id ?? ''] !== undefined
+        panel?.view.type === 'notesBrowser' ||
+        panel?.view.type === 'pinnedNote' ||
+        open.covers[panel?.id ?? ''] !== undefined
       if (note !== undefined && stays) {
         // The palette or a button may have taken the focus from it.
         if (!moveFocus || note.contains(document.activeElement)) return

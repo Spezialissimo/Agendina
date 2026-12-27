@@ -1,8 +1,9 @@
 import fc from 'fast-check'
 import { DRAWER_EDGES, type Drawers, type Layout, type LayoutNode } from './layout.ts'
+import { ROOT_NOTE } from './noteTree.ts'
 import type { LegacyLayout, LegacyNode } from './upgradeLayout.ts'
 
-type Leaf = 'note' | 'calendar' | 'notesBrowser'
+type Leaf = 'note' | 'calendar' | 'notesBrowser' | 'pinnedNote'
 
 type Shape =
   | { leaf: Leaf }
@@ -16,7 +17,7 @@ function shapes({ accordions }: { accordions: boolean }): fc.Arbitrary<Shape> {
   return fc.letrec<{ shape: Shape }>((tie) => ({
     shape: fc.oneof(
       { depthSize: 'small', withCrossShrink: true },
-      fc.record({ leaf: fc.constantFrom<Leaf>('note', 'calendar', 'notesBrowser') }),
+      fc.record({ leaf: fc.constantFrom<Leaf>('note', 'calendar', 'notesBrowser', 'pinnedNote') }),
       fc.record({
         group: accordions
           ? fc.constantFrom('split' as const, 'accordion' as const)
@@ -31,10 +32,15 @@ function shapes({ accordions }: { accordions: boolean }): fc.Arbitrary<Shape> {
   })).shape
 }
 
+/** The key of the `n`th pinned note of a random layout, from 0: first the top note. */
+export const pinnedKey = (n: number): string =>
+  n === 0 ? ROOT_NOTE : `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
+
 /** Builds trees from shapes, numbering ids and day pages across all of them. */
 function builder({ valid }: { valid: boolean } = { valid: false }) {
   let nodes = 0
   let pages = 0
+  let pins = 0
   let leaves = 0
   const others = new Set<Leaf>()
   const build = (s: Shape): LayoutNode => {
@@ -46,6 +52,9 @@ function builder({ valid }: { valid: boolean } = { valid: false }) {
       const first = leaves++ === 0
       if (leaf === 'note' || (valid && (first || others.has(leaf)))) {
         return { type: 'panel', id, panel: { type: 'note', kind: 'day', offset: pages++ } }
+      }
+      if (leaf === 'pinnedNote') {
+        return { type: 'panel', id, panel: { type: leaf, noteKey: pinnedKey(pins++) } }
       }
       others.add(leaf)
       return { type: 'panel', id, panel: { type: leaf } }
@@ -61,8 +70,9 @@ function builder({ valid }: { valid: boolean } = { valid: false }) {
 }
 
 /**
- * Random trees for property tests: splits (and accordions, when asked) of day pages, calendars and
- * notes browsers, with unique ids and each day shown once (day `n` is the `n`th page, in order).
+ * Random trees for property tests: splits (and accordions, when asked) of day pages, calendars,
+ * notes browsers and pinned notes, with unique ids, each note pinned once and each day shown once
+ * (day `n` is the `n`th page, in order).
  */
 export function anyLayout({ accordions }: { accordions: boolean }): fc.Arbitrary<LayoutNode> {
   return shapes({ accordions }).map((root) => builder()(root))

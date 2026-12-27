@@ -76,6 +76,25 @@ describe('UserSettings', () => {
     }
   })
 
+  // Whether the note exists is not checked: it can be deleted later, and nothing else may be lost.
+  it('reads layouts with a pinned note, whatever has become of the note, each as it was', () => {
+    const noteKey = '3f2a0000-0000-4000-8000-000000000001'
+    const withPin: Layout = layoutOf({
+      type: 'split',
+      id: 'pages',
+      direction: 'row',
+      children: [
+        { size: 0.5, node: { type: 'panel', id: 'p', panel: { type: 'pinnedNote', noteKey } } },
+        { size: 0.5, node: DAY_NODE },
+      ],
+    })
+    const layouts = withCustom(mornings, { id: 'custom-2', name: 'Plan', layout: withPin })
+
+    for (const schema of [UserSettings, SettingsUpdate]) {
+      expect(schema.parse({ ...DEFAULT_SETTINGS, layouts }).layouts).toEqual(layouts)
+    }
+  })
+
   it('keeps custom layouts saved before drawers', () => {
     const before = {
       ...DEFAULT_SETTINGS,

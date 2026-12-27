@@ -61,6 +61,8 @@ export function viewTitle(view: PanelView, locale: string, rule: WeekRule): stri
       return 'Calendar'
     case 'notesBrowser':
       return 'Notes'
+    case 'pinnedNote':
+      return 'Pinned note'
   }
 }
 

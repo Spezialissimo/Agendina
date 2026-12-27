@@ -14,6 +14,12 @@ const browser = (id: string): LayoutNode => ({
   id,
   panel: { type: 'notesBrowser' },
 })
+const pinned = (id: string, noteKey: string): LayoutNode => ({
+  type: 'panel',
+  id,
+  panel: { type: 'pinnedNote', noteKey },
+})
+const PLAN = '3f2a0000-0000-4000-8000-000000000001'
 /** A week strip panel, as the previous release stored it. */
 const strip = (id: string) =>
   ({ type: 'panel', id, panel: { type: 'weekStrip' } }) as unknown as LayoutNode
@@ -79,6 +85,34 @@ describe('LayoutSchema', () => {
         [note('d', 'day', 0), 1],
       ),
     ],
+    ['only a pinned note', pinned('p', 'root')],
+    ...['', 'plan', 'day/2026-12-26', PLAN.toUpperCase()].map((key): [string, LayoutNode] => [
+      `a pinned note with the key ${JSON.stringify(key)}`,
+      row('r', [pinned('p', key), 1], [note('d', 'day', 0), 1]),
+    ]),
+    [
+      'a pinned note without a key',
+      row(
+        'r',
+        [{ type: 'panel', id: 'p', panel: { type: 'pinnedNote' } } as never, 1],
+        [note('d', 'day', 0), 1],
+      ),
+    ],
+    [
+      'a pinned note with a field it does not have',
+      row(
+        'r',
+        [
+          {
+            type: 'panel',
+            id: 'p',
+            panel: { type: 'pinnedNote', noteKey: 'root', title: 'Notes' },
+          } as never,
+          1,
+        ],
+        [note('d', 'day', 0), 1],
+      ),
+    ],
     ['only a week strip', strip('s')],
     [
       'a week strip with a field it does not have',
@@ -125,6 +159,25 @@ describe('LayoutSchema', () => {
     })
 
     expect(LayoutSchema.parse(layout)).toEqual(layout)
+  })
+
+  it('accepts several pinned notes beside a notes browser, and keeps them as they are', () => {
+    const layout = layoutOf(
+      row('r', [pinned('a', 'root'), 1], [browser('b'), 1], [note('d', 'day', 0), 1]),
+      { right: { node: pinned('c', PLAN), size: 0.3, closeOnBlur: false } },
+    )
+
+    expect(LayoutSchema.parse(layout)).toEqual(layout)
+  })
+
+  it('rejects a note pinned a second time in a drawer', () => {
+    const layout = layoutOf(row('r', [pinned('a', PLAN), 1], [note('d', 'day', 0), 1]), {
+      left: { node: pinned('b', PLAN), size: 0.3, closeOnBlur: false },
+    })
+
+    expect(LayoutSchema.safeParse(layout).error?.issues.map((issue) => issue.message)).toEqual([
+      'Invalid layout: duplicate-page',
+    ])
   })
 
   it('rejects a second notes browser in a drawer', () => {

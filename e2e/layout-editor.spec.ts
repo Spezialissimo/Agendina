@@ -288,6 +288,55 @@ test.describe('in a narrow window', () => {
   })
 })
 
+test('a note is pinned by keyboard, over everything, and shows after a reload', async ({
+  page,
+}, testInfo) => {
+  await edit(page, FOUR, `pin-${String(testInfo.retry)}-${String(testInfo.repeatEachIndex)}`)
+  const headers = { origin: new URL(page.url()).origin }
+  const make = async (title: string) => {
+    const data = { key: crypto.randomUUID(), title, parentKey: 'root' }
+    expect((await page.request.post('/api/notes/note', { headers, data })).ok()).toBe(true)
+  }
+  for (let n = 1; n <= 40; n++) await make(`Note ${String(n)}`)
+  await page.reload()
+  await page.getByRole('button', { name: 'Edit Mine', exact: true }).click()
+
+  // The lower page: the tree has more room above it than below.
+  await page.locator('[data-panel-id="before"] [data-focus="frame"]').click()
+  await page.getByRole('button', { name: /^Page shows/ }).focus()
+  await page.keyboard.press('Enter')
+  await page.keyboard.press('End')
+  await page.keyboard.press('Enter')
+  const button = page.getByRole('button', { name: 'Pinned note: Notes. Choose another' })
+  await button.focus()
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('treeitem', { name: 'Notes', exact: true })).toBeFocused()
+  await page.keyboard.press('End')
+  const last = page.getByRole('treeitem', { name: 'Note 40', exact: true })
+  await expect(last).toBeFocused()
+  expect(
+    await page.evaluate<boolean>(`(() => {
+      const row = document.activeElement
+      const box = row.getBoundingClientRect()
+      return row.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2))
+    })()`),
+  ).toBe(true)
+  await page.keyboard.press('Enter')
+  const chosen = page.getByRole('button', { name: 'Pinned note: Note 40. Choose another' })
+  await expect(chosen).toBeFocused()
+
+  // Also where a pressed button does not take the focus: Safari.
+  await chosen.click()
+  await expect(page.getByRole('tree')).toBeVisible()
+  await chosen.click()
+  await expect(page.getByRole('tree')).toBeHidden()
+
+  await page.getByRole('button', { name: 'Save layout' }).click()
+  await page.getByRole('link', { name: 'Back to planner' }).click()
+  await page.reload()
+  await expect(page.getByRole('region', { name: 'Note 40', exact: true })).toBeVisible()
+})
+
 test('opened by keyboard, the editor’s focus ring is inside the window', async ({
   page,
   browserName,

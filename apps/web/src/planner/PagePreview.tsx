@@ -3,7 +3,9 @@ import { useQuery } from '@tanstack/react-query'
 import { useApi, useLocale } from '../app/AppProviders.tsx'
 import { MarkdownView } from '../editor/MarkdownView.tsx'
 import { noteQuery } from '../editor/useNoteDocument.ts'
+import { PinIcon } from '../app/icons.tsx'
 import { NoteCards } from '../notes/NoteCards.tsx'
+import { usePinnedNote } from '../notes/usePinnedNote.ts'
 import { useTemplateFor } from '../templates/useTemplate.ts'
 import { CalendarPage } from './CalendarPage.tsx'
 import { usePageKey } from './NotePage.tsx'
@@ -14,11 +16,21 @@ import { pageTitle } from './weeks.ts'
 /**
  * A page as the planner draws it, to look at: the layout editor shows it inside its frames.
  * Nothing in it takes focus or a pointer (the frame around it does), and screen readers get only
- * `label`, which says what the page is ("Day after").
+ * `label`, which says what the page is ("Day after"). `selected` pages have their controls above.
  */
-export function PagePreview({ view, label }: { view: PanelView; label: string }) {
+export function PagePreview({
+  view,
+  label,
+  selected = false,
+}: {
+  view: PanelView
+  label: string
+  selected?: boolean
+}) {
   if (view.type === 'note') return <NotePreview view={view} label={label} />
   if (view.type === 'notesBrowser') return <BrowserPreview label={label} />
+  if (view.type === 'pinnedNote')
+    return <PinnedPreview noteKey={view.noteKey} selected={selected} />
   return (
     <div className="page-preview calendar-preview">
       <p className="page-preview-label">{label}</p>
@@ -63,6 +75,33 @@ function BrowserPreview({ label }: { label: string }) {
       <div aria-hidden="true" inert>
         <NoteCards noteKey={ROOT_NOTE} onOpen={() => undefined} />
       </div>
+    </div>
+  )
+}
+
+/** A pinned note, or that it was deleted. "Pinned" is its label. */
+function PinnedPreview({ noteKey, selected }: { noteKey: string; selected: boolean }) {
+  const textSize = useTextSize('note')
+  const { title, isDeleted } = usePinnedNote(noteKey)
+  return (
+    <div className="page page-preview note-page pinned-preview" data-text-size={textSize}>
+      <p className="pinned-mark">
+        <PinIcon />
+        Pinned
+      </p>
+      <h2 className="note-title" aria-hidden="true">
+        {isDeleted ? 'This note was deleted' : title}
+      </h2>
+      {isDeleted ? (
+        selected && <p className="pinned-deleted">Choose another one above.</p>
+      ) : (
+        <>
+          <PreviewText kind="note" pageKey={noteKey} />
+          <div aria-hidden="true" inert>
+            <NoteCards noteKey={noteKey} onOpen={() => undefined} />
+          </div>
+        </>
+      )}
     </div>
   )
 }

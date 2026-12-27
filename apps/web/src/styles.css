@@ -1836,6 +1836,28 @@ button.week-grid-row[aria-current] {
   background: var(--rule);
 }
 
+/* The tree to choose a pinned note from: placed by ChoosePinned.tsx, and scrolls. */
+.choose-pinned {
+  position: absolute;
+  z-index: 7;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  padding: 6px;
+  outline: none;
+  cursor: default;
+}
+
+.choose-pinned > .tree-picker {
+  min-height: 0;
+}
+
+.choose-pinned > p {
+  margin: 0;
+  padding: 10px;
+  color: var(--soft);
+}
+
 .editor-toolbar .editor-move {
   gap: 6px;
   padding: 0 8px;
@@ -2838,6 +2860,32 @@ button.week-grid-row[aria-current] {
 
 .page-preview.note-page .page-preview-content {
   flex: none;
+}
+
+/* Its first row is where the path of a note is. */
+.page-preview.pinned-preview {
+  padding-top: 18px;
+}
+
+.pinned-mark {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  margin: 0;
+  color: var(--soft);
+}
+
+.pinned-mark svg {
+  width: 16px;
+  height: 16px;
+}
+
+.pinned-deleted {
+  margin: 8px 0 0;
+  font-size: 15px;
+  line-height: 23px;
 }
 
 .note-page > .page-preview-content > .markdown-view.editor {

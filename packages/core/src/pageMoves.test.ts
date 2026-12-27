@@ -90,6 +90,18 @@ describe('pageInDirection', () => {
     expect(move(layout, WEEK, 'right')).toBeUndefined()
   })
 
+  it('goes to a pinned note and back', () => {
+    const pinned: LayoutNode = {
+      type: 'panel',
+      id: 'pinned',
+      panel: { type: 'pinnedNote', noteKey: 'plan' },
+    }
+    const layout = row('pages', [pinned, 0.4], [note('day', 'day', 0), 0.6])
+
+    expect(move(layout, TODAY, 'left')).toEqual({ panel: 'pinned' })
+    expect(move(layout, { panel: 'pinned' }, 'right')).toEqual(TODAY)
+  })
+
   it('goes to the nearest page on that side', () => {
     const layout = row(
       'pages',

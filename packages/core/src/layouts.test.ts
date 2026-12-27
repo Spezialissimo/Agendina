@@ -355,6 +355,40 @@ describe('a single layout saved by the previous release', () => {
     expect(activeLayout(both, 'desktop').layout).toEqual(withPanel('calendar'))
   })
 
+  it('tells a pinned note from another one in its place', () => {
+    const pinning = (noteKey: string) =>
+      layoutOf(
+        split(
+          'pages',
+          [{ type: 'panel', id: 'p', panel: { type: 'pinnedNote', noteKey } }, 0.5],
+          [note('day', 'day', 0), 0.5],
+        ),
+      )
+    const layouts = adoptLegacyLayout(DEFAULT_LAYOUTS, pinning('root'))
+    expect(adoptLegacyLayout(layouts, pinning('root'))).toEqual(layouts)
+
+    const both = adoptLegacyLayout(layouts, pinning('plan'))
+
+    expect(desktopNames(both)).toEqual(['Open planner', 'Custom layout 1', 'Custom layout 2'])
+    expect(activeLayout(both, 'desktop').layout).toEqual(pinning('plan'))
+  })
+
+  it('duplicates a layout with a pinned note as it is', () => {
+    const pinning = layoutOf(
+      split(
+        'pages',
+        [{ type: 'panel', id: 'p', panel: { type: 'pinnedNote', noteKey: 'plan' } }, 0.5],
+        [note('day', 'day', 0), 0.5],
+      ),
+    )
+    const { layouts, id } = create(DEFAULT_LAYOUTS, pinning)
+
+    expect(duplicateLayout(layouts, id).custom.map(({ layout }) => layout)).toEqual([
+      pinning,
+      pinning,
+    ])
+  })
+
   it('duplicates a layout with a notes browser as it is', () => {
     const { layouts, id } = create(
       DEFAULT_LAYOUTS,

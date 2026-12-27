@@ -10,6 +10,7 @@ import {
   type Panel,
 } from './layout.ts'
 import { setDrawerSize } from './drawers.ts'
+import { contentKey, panelContent } from './layoutEdit.ts'
 
 /**
  * The layouts a user keeps (ADR 0005): the presets, which never change, and their own custom
@@ -332,6 +333,5 @@ function sameNode(a: LayoutNode, b: LayoutNode, compareSizes: boolean): boolean 
 }
 
 function samePanel(a: Panel, b: Panel): boolean {
-  if (a.type !== 'note' || b.type !== 'note') return a.type === b.type
-  return a.kind === b.kind && a.offset === b.offset
+  return contentKey(panelContent(a)) === contentKey(panelContent(b))
 }
