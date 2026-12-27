@@ -699,6 +699,74 @@ describe('a note opened over a page', () => {
       expect(await text(WEEK)).toBeVisible()
     })
 
+    describe('when a note cannot be made, and the step back takes its time', () => {
+      const message = () => screen.queryByText('The note could not be created.')
+      /** The note failed, but the browser is still going back from it; `arrive` ends that. */
+      const failSlowly = async () => {
+        const view = await withCover()
+        const held = holdRequests(server, /^POST \/api\/notes\/note/)
+        await view.user.click(within(region('Apps')).getByRole('button', { name: 'New note here' }))
+        await waitFor(() => {
+          expect(held.count()).toBe(1)
+        })
+        const { router } = view
+        const real = router.navigate.bind(router) as (...args: unknown[]) => Promise<void>
+        const steps: number[] = []
+        const navigate = vi.spyOn(router, 'navigate')
+        navigate.mockImplementation((...args: unknown[]) => {
+          if (typeof args[0] !== 'number') return real(...args)
+          steps.push(args[0])
+          return Promise.resolve()
+        })
+        await held.fail()
+        await rest()
+        expect(steps).toEqual([-1])
+        const arrive = async () => {
+          navigate.mockRestore()
+          await act(() => real(-1))
+          await rest()
+        }
+        return { view, arrive }
+      }
+
+      it('says so on the note it was to be in, and history goes on as before', async () => {
+        const { view, arrive } = await failSlowly()
+
+        await arrive()
+
+        expect(await text('Apps')).toBeVisible()
+        expect(message()).toBeVisible()
+        expect(panel('week0')).toHaveFocus()
+        await forward(view)
+        expect(await text(WEEK)).toBeVisible()
+        await back(view)
+        expect(await text('Apps')).toBeVisible()
+        expect(message()).toBeNull()
+        await back(view)
+        expect(await text(WEEK)).toBeVisible()
+        expect(edge(WEEK_EDGE)).toBeNull()
+      })
+
+      it.each([
+        [
+          'the page under it',
+          ({ user }: View) => user.click(screen.getByRole('button', { name: WEEK_EDGE })),
+        ],
+        ['another day', ({ user }: View) => user.keyboard(NEXT_DAY)],
+      ])('does not stay on that note when the step ends there, after %s', async (_, leave) => {
+        const { view, arrive } = await failSlowly()
+        await leave(view)
+        await rest()
+
+        await arrive()
+
+        expect(await text(WEEK)).toBeVisible()
+        expect(edge(WEEK_EDGE)).toBeNull()
+        await back(view)
+        expect(await text('Apps')).toBeVisible()
+      })
+    })
+
     it('delete it, with the focus on the page under it', async () => {
       const { user } = await withCover()
 

@@ -76,7 +76,7 @@ function writeBrowser(layoutId: string, note: string): void {
 export function forgetOpenNotes(): void {
   inThisTab.clear()
   lastCovers.clear()
-  takingBack = false
+  takingBack = undefined
   parents.clear()
 }
 
@@ -187,8 +187,11 @@ export function isDayCovered(state: unknown, day: DayKey): boolean {
   return count('day') < count()
 }
 
-/** Whether `takeBack` is going back: the browser stands where it should before it arrives. */
-let takingBack = false
+/**
+ * The note that `takeBack` is going back from. Until that arrives, which can take a moment, the
+ * browser already stands where it should, and a page still has the note over it.
+ */
+let takingBack: string | undefined
 
 /**
  * Opens again what was open whenever Back, Forward or a reload arrives at a history entry. Every
@@ -214,8 +217,8 @@ export function useOpenNotesHistory(
   useLayoutEffect(() => {
     if (arrivedBy !== NavigationType.Pop) return
     const found = notesInEntry(location.state)
-    const ownStep = takingBack
-    takingBack = false
+    const left = takingBack
+    takingBack = undefined
     if (found === undefined) return
     // From before a reload: what this tab has learnt since is newer.
     for (const [i, above] of (found.above ?? []).entries()) {
@@ -224,11 +227,17 @@ export function useOpenNotesHistory(
     }
     // After a step of its own the browser stands where it should: the note of this entry may have
     // turned out to be gone meanwhile.
-    const note = ownStep ? readBrowser(found.layout) : found.browser
+    const note = left !== undefined ? readBrowser(found.layout) : found.browser
     const browser = isGone(note) ? nearestAbove(note, (key) => !isGone(key)) : note
     writeBrowser(found.layout, browser)
-    if (browser === found.browser) return
-    const state = entryWith(location.state, found.layout, { browser, covers: found.covers })
+    // The step can end on the note it was to leave, when another entry was added meanwhile.
+    const covers =
+      left !== undefined && isGone(left)
+        ? Object.fromEntries(Object.entries(found.covers).filter(([, { note }]) => note !== left))
+        : found.covers
+    const isAsFound = Object.keys(covers).length === Object.keys(found.covers).length
+    if (browser === found.browser && isAsFound) return
+    const state = entryWith(location.state, found.layout, { browser, covers })
     void navigate(location.pathname, { replace: true, state })
   }, [location, arrivedBy, navigate, isGone])
 
@@ -416,10 +425,15 @@ export function useOpenNotesActionsIn(layoutId: string, currentDay: () => DayKey
         const open = now()
         if (open.covers[panelId] !== undefined) show(uncovered(open, panelId))
       },
-      /** The same for `note`, which is gone: Back does not return to it. */
-      dropCover: (panelId: string, note: string) => {
+      /**
+       * The same for `note`, which is gone: Back does not return to it. False when `takeBack` is
+       * about to put the note there that it came from.
+       */
+      dropCover: (panelId: string, note: string): boolean => {
+        if (takingBack === note) return false
         const open = now()
         if (open.covers[panelId]?.note === note) show(uncovered(open, panelId), { replace: true })
+        return true
       },
       /**
        * Moves the browser from `note`, which is gone, to the nearest place above for which
@@ -442,7 +456,7 @@ export function useOpenNotesActionsIn(layoutId: string, currentDay: () => DayKey
         writeBrowser(layoutId, back.browser)
         const entry = inEntry()
         if (entry?.added === true && noteAt(entry, place) === note) {
-          takingBack = true
+          takingBack = note
           void navigate(-1)
         } else {
           // Another day was opened meanwhile.

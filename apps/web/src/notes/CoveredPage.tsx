@@ -65,8 +65,7 @@ export function CoveredPage({
           }}
           takeBack={(made, before) => takeBack(place, made, before)}
           onGone={() => {
-            dropCover(panelId, note)
-            onGone(note)
+            if (dropCover(panelId, note)) onGone(note)
             return undefined
           }}
         />
