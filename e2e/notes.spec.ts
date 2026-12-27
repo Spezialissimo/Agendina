@@ -528,6 +528,56 @@ test('notes: a link in a page opens its note over the page, and there are ways b
   })
 })
 
+test('notes: linked to and created with "[[", then followed', async ({ page }, testInfo) => {
+  await enterAs(
+    page,
+    `brackets-${String(testInfo.retry)}-${String(testInfo.repeatEachIndex)}@example.com`,
+  )
+  const headers = { origin: new URL(page.url()).origin }
+  await page.request.post('/api/notes/note', {
+    headers,
+    data: { key: '3f2a0000-0000-4000-8000-000000000001', title: 'Garden', parentKey: 'root' },
+  })
+  const date = '2027-04-07'
+  await page.goto(`/day/${date}`)
+  const day = dayPage(page, date)
+  await day.click()
+
+  await page.keyboard.type('See [[gar')
+  const list = page.getByRole('listbox', { name: 'Link to' })
+  await expect(list.getByRole('option', { name: /^Garden/ })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  )
+  await page.keyboard.press('Enter')
+  await expect(list).toBeHidden()
+  await page.keyboard.type(' and [[tulips')
+  await expect(list).toBeVisible()
+  await page.keyboard.press('ArrowUp')
+  await page.keyboard.press('Enter')
+  const dialog = page.getByRole('dialog', { name: 'Where should “tulips” go?' })
+  await expect(dialog).toBeVisible()
+  await page.keyboard.press('ArrowDown')
+  await page.keyboard.press('Enter')
+  await dialog.getByRole('button', { name: 'Create in Garden' }).click()
+  await page.keyboard.type(' and [[')
+  await list.getByRole('option', { name: /^Tomorrow/ }).click()
+  await page.keyboard.press('Enter')
+
+  await savedOnServer(
+    page,
+    `day/${date}`,
+    /^See \[Garden\]\(\/note\/3f2a[\da-f-]+\) and \[tulips\]\(\/note\/[\da-f-]+\) and \[\w+day\]\(\/day\/[\d-]+\)\n$/,
+  )
+  await page.getByRole('link', { name: 'tulips', exact: true }).click()
+  const tulips = page.getByRole('region', { name: 'tulips', exact: true })
+  await expect(tulips.getByRole('textbox', { name: 'tulips', exact: true })).toBeFocused()
+  const { notes } = (await (await page.request.get('/api/notes/tree')).json()) as {
+    notes: { title: string; parentKey: string }[]
+  }
+  expect(notes.find(({ title }) => title === 'tulips')?.parentKey).toMatch(/^3f2a/)
+})
+
 test.describe('notes', () => {
   // The worker would send what is to fail here.
   test.use({ serviceWorkers: 'block' })
@@ -550,6 +600,32 @@ test.describe('notes', () => {
     await expect(notes).toBeVisible()
     await expect(page.getByRole('button', { name: /^Back to/ })).toBeVisible()
   })
+  test('a link to one that cannot be made goes back to what was typed, also after a reload', async ({
+    page,
+  }, testInfo) => {
+    await enterAs(
+      page,
+      `unlinked-${String(testInfo.retry)}-${String(testInfo.repeatEachIndex)}@example.com`,
+    )
+    await page.goto('/day/2027-04-08')
+    await page.route('**/api/notes/note', (route) => route.abort())
+    await dayPage(page, '2027-04-08').click()
+    await page.keyboard.type('Buy the [[packing list')
+    await expect(
+      page.getByRole('option', { name: /^Create “packing list” ?in Notes/ }),
+    ).toBeVisible()
+    await page.keyboard.press('Enter')
+    await page.keyboard.type(' soon')
+    await expect(dayPage(page, '2027-04-08')).toContainText('[packing list](/note/')
+
+    await expect(page.getByText('The note “packing list” could not be created.')).toBeVisible({
+      timeout: 10_000,
+    })
+    await savedOnServer(page, 'day/2027-04-08', 'Buy the [[packing list soon')
+    await page.reload()
+    await expect(dayPage(page, '2027-04-08')).toHaveText('Buy the [[packing list soon')
+  })
+
   test('a page left before its text is saved shows it on the way back, and goes on with it', async ({
     page,
   }, testInfo) => {

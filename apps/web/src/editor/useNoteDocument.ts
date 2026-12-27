@@ -54,7 +54,7 @@ export function useNoteDocument(kind: PageKind, key: string) {
     () => pageDocumentOf(kind, key, { api, queryClient, session, unresolved }),
     [kind, key, api, queryClient, session, unresolved],
   )
-  const { text, merged, status, conflict, waits } = useSyncExternalStore(
+  const { text, merged, status, conflict, waits, notMade } = useSyncExternalStore(
     document.subscribe,
     document.get,
   )
@@ -78,6 +78,9 @@ export function useNoteDocument(kind: PageKind, key: string) {
     merged,
     status: waits ? ('loading' satisfies SaveStatus) : status,
     conflict: waits ? undefined : conflict,
+    notMade,
+    /** The page itself, for what goes on when it is no longer on screen. */
+    document,
     edit: document.edit,
     resolve: document.resolve,
     discard: document.discard,

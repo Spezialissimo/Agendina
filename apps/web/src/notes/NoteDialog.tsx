@@ -15,6 +15,7 @@ export function NoteDialog({
   busy,
   onConfirm,
   onClose,
+  giveBack,
   children,
 }: {
   title: string
@@ -29,6 +30,8 @@ export function NoteDialog({
   busy: boolean
   onConfirm: () => void
   onClose: () => void
+  /** Gives the focus back as it closes, if not to where it was. */
+  giveBack?: () => void
   children: ReactNode
 }) {
   const id = useId()
@@ -39,6 +42,7 @@ export function NoteDialog({
       backdrop.current?.querySelector<HTMLElement>('[role="treeitem"][tabindex="0"]') ??
       cancel.current,
     onClose,
+    giveBack,
   })
 
   return createPortal(

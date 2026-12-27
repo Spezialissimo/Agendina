@@ -145,9 +145,16 @@ export class Api {
     return (await this.call('GET', `/api/notes/note/${key}/children`, NotesResponse)).notes
   }
 
-  /** Makes an empty note. May be sent again after a lost answer. */
-  async createNote(note: CreateNoteRequest): Promise<Note> {
-    return (await this.call('POST', '/api/notes/note', NoteResponse, note)).note
+  /**
+   * Makes an empty note. May be sent again after a lost answer. `keepalive` as in `saveNote`;
+   * `signal` gives the request up.
+   */
+  async createNote(
+    note: CreateNoteRequest,
+    { keepalive = false, signal }: { keepalive?: boolean; signal?: AbortSignal } = {},
+  ): Promise<Note> {
+    const res = await this.send('POST', '/api/notes/note', note, [], keepalive, signal)
+    return (await this.parse(res, NoteResponse)).note
   }
 
   /**

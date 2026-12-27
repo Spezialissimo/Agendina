@@ -81,6 +81,24 @@ export function PlusIcon() {
   )
 }
 
+/** A sheet with writing on it. */
+export function NoteIcon() {
+  return (
+    <Icon viewBox="0 0 16 16">
+      <path d="M4 2.5h8v11H4zM6 6h4M6 8.5h4" />
+    </Icon>
+  )
+}
+
+/** A leaf of a calendar: a day or a week. */
+export function DateIcon() {
+  return (
+    <Icon viewBox="0 0 16 16">
+      <path d="M3 3.5h10v10H3zM3 6.8h10M5.5 2v3M10.5 2v3" />
+    </Icon>
+  )
+}
+
 /** Six dots: something to take hold of. */
 export function GripIcon() {
   return (

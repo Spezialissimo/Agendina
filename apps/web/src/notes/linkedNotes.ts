@@ -1,0 +1,169 @@
+import type { Note } from '@agendina/contract'
+import { pageLink } from '@agendina/core'
+import type { QueryClient } from '@tanstack/react-query'
+import { ApiError, type Api } from '../api/client.ts'
+import { withinTime } from '../app/timeLimit.ts'
+import type { PageSaver, Session } from '../auth/session.ts'
+import { retryDelay } from '../editor/autosave.ts'
+import type { PageDocument } from '../editor/pageDocument.ts'
+import { withoutLinksTo, type WrittenLink } from '../editor/pageLinks.ts'
+import { draftNote, isDraft, isWritten, newNoteKey } from './newNote.ts'
+import { addToTree, refreshNoteLists, removeFromTree, storeNote } from './useNoteTree.ts'
+
+/** How long the server may take to answer, and how often it is asked. */
+const CREATE_LIMIT_MS = 10_000
+const TRIES = 3
+
+interface Desk {
+  api: Api
+  queryClient: QueryClient
+  session: Session
+}
+
+interface NewNote {
+  key: string
+  title: string
+  parentKey: string
+}
+
+/** A note that links were already written to: until the server has it, or they are taken back. */
+class NoteBeingMade implements PageSaver {
+  readonly page: string
+  private readonly links = new Map<PageDocument, { written: WrittenLink[]; release: () => void }>()
+  private ended = false
+  private readonly outcome: Promise<boolean>
+
+  constructor(
+    private readonly note: NewNote,
+    private readonly desk: Desk,
+    private readonly onEnd: (made: boolean) => void,
+  ) {
+    this.page = `note/${note.key}`
+    desk.session.pages.add(this)
+    // Shown and written in at once, like a note made with "New note here".
+    const { key, title, parentKey } = note
+    desk.queryClient.setQueryData<Note | null>(
+      ['note', 'note', key],
+      draftNote(key, parentKey, title),
+    )
+    addToTree(desk.queryClient, note)
+    this.outcome = this.create()
+  }
+
+  /** Made, taken back, or no longer wanted. */
+  private readonly isOver = (): boolean => this.ended
+
+  unsaved = (): boolean => !this.isOver()
+
+  settle = (): Promise<boolean> => this.outcome
+
+  discard(): void {
+    this.end(true)
+  }
+
+  /** The text with the link is saved then too, and must not lead to nothing. */
+  saveOnClosing(): void {
+    void this.desk.api.createNote(this.note, { keepalive: true }).catch(() => undefined)
+  }
+
+  /** A link to it was written on `page`, which is kept until it is known whether it stays. */
+  linkedFrom(page: PageDocument, link: WrittenLink): void {
+    const on = this.links.get(page) ?? { written: [], release: page.hold() }
+    on.written.push(link)
+    this.links.set(page, on)
+  }
+
+  /** Never rejects. Returns whether the note is there, or will be. */
+  private async create(): Promise<boolean> {
+    const { api, queryClient, session } = this.desk
+    const { key, title, parentKey } = this.note
+    for (let tries = 1; !this.isOver(); tries++) {
+      try {
+        const note = await withinTime(CREATE_LIMIT_MS, (signal) =>
+          api.createNote(this.note, { keepalive: true, signal }),
+        )
+        // Signed out or deleted meanwhile.
+        if (this.isOver()) return false
+        storeNote(queryClient, note)
+        this.end(true)
+        return true
+      } catch (error) {
+        if (tries === TRIES || this.isRefused(error, parentKey)) break
+        await new Promise((resolve) => setTimeout(resolve, retryDelay(tries - 1)))
+      }
+    }
+    if (this.isOver()) return false
+    session.pages.delete(this)
+    if (isWritten(queryClient, session, key)) {
+      this.end(true)
+      return true
+    }
+    queryClient.setQueryData<Note | null>(['note', 'note', key], null)
+    removeFromTree(queryClient, key)
+    // It may be there after all, with only the answers lost.
+    refreshNoteLists(queryClient)
+    for (const [page, { written }] of this.links) {
+      page.takeBack((text) => withoutLinksTo(text, key, written), title)
+    }
+    this.end(false)
+    return false
+  }
+
+  /** Asking again would change nothing, unless the note it goes into is itself only being made. */
+  private isRefused(error: unknown, parentKey: string): boolean {
+    if (!(error instanceof ApiError) || error.status >= 500) return false
+    const parent = ['note', 'note', parentKey]
+    return !isDraft(this.desk.queryClient.getQueryData<Note | null>(parent))
+  }
+
+  private end(made: boolean): void {
+    if (this.isOver()) return
+    this.ended = true
+    this.desk.session.pages.delete(this)
+    this.onEnd(made)
+    for (const { release } of this.links.values()) release()
+    this.links.clear()
+  }
+}
+
+/** The notes made for the links that are written with `[[`, in one session. */
+export class LinkedNotes {
+  private readonly making = new Map<string, NoteBeingMade>()
+  private readonly notMade = new Set<string>()
+
+  constructor(private readonly desk: Desk) {}
+
+  /** Makes a note, and returns the link to it, which is to be written now in place of `typed`. */
+  make(note: Omit<NewNote, 'key'>, page: PageDocument, typed: string): string {
+    const key = newNoteKey()
+    const link = pageLink(note.title, { kind: 'note', key })
+    const making = new NoteBeingMade({ ...note, key }, this.desk, (made) => {
+      this.making.delete(key)
+      if (!made) this.notMade.add(key)
+    })
+    this.making.set(key, making)
+    making.linkedFrom(page, { link, typed })
+    return link
+  }
+
+  /** `link` to note `key` is being written on `page`: it goes too if that note is not made. */
+  linked(key: string, page: PageDocument, link: WrittenLink): void {
+    this.making.get(key)?.linkedFrom(page, link)
+  }
+
+  /** Whether `text` links to a note that was not made, as it can again after an undo. */
+  hasLost(text: string): boolean {
+    return [...this.notMade].some((key) => text.includes(`(/note/${key})`))
+  }
+}
+
+const ofSessions = new WeakMap<Session, LinkedNotes>()
+
+export function linkedNotesOf(desk: Desk): LinkedNotes {
+  let notes = ofSessions.get(desk.session)
+  if (notes === undefined) {
+    notes = new LinkedNotes(desk)
+    ofSessions.set(desk.session, notes)
+  }
+  return notes
+}

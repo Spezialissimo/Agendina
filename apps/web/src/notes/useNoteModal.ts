@@ -11,14 +11,24 @@ import { giveFocusBack } from '../planner/writingPlace.ts'
  */
 export function useNoteModal(
   backdrop: RefObject<HTMLElement | null>,
-  { first, onClose }: { first: () => HTMLElement | null | undefined; onClose: () => void },
+  {
+    first,
+    onClose,
+    giveBack,
+  }: {
+    first: () => HTMLElement | null | undefined
+    onClose: () => void
+    /** Gives the focus back in another way. */
+    giveBack?: (() => void) | undefined
+  },
 ): void {
   const { store } = usePageFocus()
   useModal(backdrop, {
     first,
     onEscape: onClose,
     giveBack: (before) => {
-      giveFocusBack(before, store)
+      if (giveBack === undefined) giveFocusBack(before, store)
+      else giveBack()
     },
   })
   const onNavigation = useOnNavigation()

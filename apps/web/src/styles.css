@@ -2881,6 +2881,91 @@ button.week-grid-row[aria-current] {
   translate: -50%;
 }
 
+/* The pages to link to, under the line where "[[" is typed. */
+.link-list {
+  position: fixed;
+  z-index: 20;
+  top: 0;
+  left: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  width: 440px;
+  margin: 0;
+  padding: 6px;
+  list-style: none;
+  cursor: default;
+}
+
+.link-list > [role='option'] {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 40px;
+  padding: 0 12px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.link-list > [aria-selected='true'] {
+  background: var(--chip);
+}
+
+.link-list svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  color: var(--soft);
+  stroke-width: 1.3;
+}
+
+/* Its end goes first where a title and its place do not fit both. */
+.link-list-label {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  font-family: var(--font-writing);
+  font-size: 16px;
+  line-height: 22px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.link-list-label strong {
+  font-weight: 600;
+}
+
+.link-list-place {
+  flex: 0 9 auto;
+  min-width: 64px;
+  margin-left: auto;
+  overflow: hidden;
+  color: var(--soft);
+  font-size: 13px;
+  text-align: right;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.link-list > [aria-selected='true'] .link-list-place {
+  color: var(--ink);
+}
+
+.link-list-line {
+  height: 1px;
+  margin: 6px 0;
+  background: var(--rule);
+}
+
+@media (pointer: coarse) {
+  .link-list {
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .link-list > [role='option'] {
+    min-height: 52px;
+  }
+}
+
 /* A dialog about a note, with the tree. Its top stays where it is while the tree opens and
    closes, so that nothing moves away from under the pointer. */
 .note-dialog-backdrop {
@@ -4381,6 +4466,10 @@ a.button {
 }
 
 /* To a note that was deleted. */
+.editor .cm-link-brackets {
+  color: var(--soft);
+}
+
 .editor .cm-link-gone {
   color: var(--soft);
   text-decoration-style: dotted;

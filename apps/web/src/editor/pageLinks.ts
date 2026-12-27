@@ -122,6 +122,29 @@ export function linksOf(tree: Tree, read: Read, within?: TextRange): Link[] {
   return links
 }
 
+/** A link to a note being made, as it was put into a text, and what was typed there before. */
+export interface WrittenLink {
+  link: string
+  typed: string
+}
+
+/**
+ * `text` without its links to note `key`: those of `written` are again what was typed, and of any
+ * other, one that was changed since, the words stay.
+ */
+export function withoutLinksTo(text: string, key: string, written: readonly WrittenLink[]): string {
+  const read: Read = (from, to) => text.slice(from, to)
+  let left = ''
+  let done = 0
+  for (const { from, to, shown, target } of linksOf(parse(text), read)) {
+    if (target.type !== 'page' || target.page.kind !== 'note' || target.page.key !== key) continue
+    const typed = written.find(({ link }) => link === read(from, to))?.typed
+    left += read(done, from) + (typed ?? read(shown.from, shown.to))
+    done = to
+  }
+  return left + text.slice(done)
+}
+
 const SYNTAX = new Set(['EmphasisMark', 'StrikethroughMark', 'CodeMark'])
 
 /** The text of `range` as it shows: without the marks of its formatting and its escapes. */

@@ -29,6 +29,8 @@ interface Shown {
   conflict: Conflict | undefined
   /** The conflict was left behind: it is not shown before `renew`. */
   waits: boolean
+  /** The title of the note that was to be made for a link in the text, but could not be. */
+  notMade: string | undefined
 }
 
 /** What was read from the server for a page: `undefined` is not known yet, `null` not there. */
@@ -43,6 +45,7 @@ const NOTHING: Shown = {
   status: 'loading',
   conflict: undefined,
   waits: false,
+  notMade: undefined,
 }
 
 /** The number of the last conflict screen, of any page. */
@@ -60,6 +63,8 @@ export class PageDocument implements PageSaver {
   private readonly listeners = new Set<() => void>()
   /** How many editors show it. */
   private editors = 0
+  /** How many wait for it without showing it. */
+  private holders = 0
   private loaded = false
   /** The revision that the text is based on (0 before the note exists). */
   private base = 0
@@ -111,9 +116,38 @@ export class PageDocument implements PageSaver {
     this.editors += 1
     return () => {
       this.editors -= 1
-      if (this.editors === 0) this.show({ waits: this.shown.conflict !== undefined })
+      if (this.editors === 0) {
+        this.show({ waits: this.shown.conflict !== undefined, notMade: undefined })
+      }
       void this.save({ keepalive: true })
     }
+  }
+
+  /** Its text is kept, on screen or not, until what this returns is called. */
+  hold(): () => void {
+    this.holders += 1
+    return () => {
+      this.holders -= 1
+      void this.save()
+    }
+  }
+
+  /**
+   * Note `title` could not be made: `change` takes the links to it out of the text as it is by now,
+   * and the page says so, once it is on screen.
+   */
+  takeBack(change: (text: string) => string, title: string): void {
+    const { text, conflict } = this.shown
+    const without = change(text)
+    if (!this.loaded || without === text) return
+    this.show({ notMade: title })
+    if (conflict === undefined) {
+      this.edit(without)
+      return
+    }
+    if (this.merge(conflict.base, without, conflict.current)) return
+    this.show({ status: 'dirty' })
+    void this.save()
   }
 
   unsaved(): boolean {
@@ -351,10 +385,10 @@ export class PageDocument implements PageSaver {
   /** Nothing is left to be saved or decided. */
   private settled(): void {
     this.unlist()
-    if (this.editors === 0) {
+    if (this.editors + this.holders === 0) {
       // The next editor reads the page anew.
       this.empty()
-      this.show(NOTHING)
+      this.show({ ...NOTHING, notMade: this.shown.notMade })
       return
     }
     this.show({ status: this.loaded ? 'saved' : 'loading' })

@@ -9,15 +9,25 @@ import {
   type TransactionSpec,
 } from '@codemirror/state'
 import { EditorView, keymap, placeholder as hint, type KeyBinding } from '@codemirror/view'
-import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react'
 import type { EditorFocusRequest } from '../planner/pageFocus.ts'
 import { focusAfterNavigation, rememberFocus } from './focusedEditor.ts'
+import { askedWhere, linkMenu, linkMenuExtension, type Linking } from './linkMenu.ts'
+import { LinkPicker } from './LinkPicker.tsx'
 import { linkOpener, noteTree, type OpenLink } from './openLinks.ts'
 import { nestListItems } from './lists.ts'
 import { pageText } from './pageText.ts'
 import { slashSource } from './slashMenu.ts'
 import { moveToCell } from './tables.ts'
-import { minimalChange, separateChanges } from './textChange.ts'
+import { separateChanges } from './textChange.ts'
 
 interface Props {
   /** Accessible name, e.g. the page title. */
@@ -47,6 +57,8 @@ interface Props {
   onOpenLink?: OpenLink | undefined
   /** The notes there are, to tell links to deleted ones; `undefined` while that is not known. */
   noteTree?: NoteTree | undefined
+  /** Lets "[[" open a list of pages to link to; whether it is there is fixed from the start. */
+  linking?: Linking | undefined
 }
 
 /** Applies an editor command if it applies here; false lets the key do its usual job. */
@@ -119,6 +131,7 @@ export function PageEditor({
   mergedValue,
   onOpenLink,
   noteTree: tree,
+  linking,
 }: Props) {
   const host = useRef<HTMLDivElement>(null)
   const view = useRef<EditorView | undefined>(undefined)
@@ -139,6 +152,13 @@ export function PageEditor({
   const latestOnSelectionChange = useRef(onSelectionChange)
   const latestFocusRequest = useRef(focusRequest)
   const latestOnOpenLink = useRef(onOpenLink)
+  const latestLinking = useRef(linking)
+  const linkListId = useId()
+  const [picker, setPicker] = useState<Pick<Parameters<typeof LinkPicker>[0], 'menu' | 'asked'>>({
+    menu: undefined,
+    asked: undefined,
+  })
+  const currentView = useCallback(() => view.current, [])
   /** Texts reported through onChange since the parent last caught up with the editor. */
   const reported = useRef(new Set<string>())
 
@@ -148,7 +168,8 @@ export function PageEditor({
     latestOnSelectionChange.current = onSelectionChange
     latestFocusRequest.current = focusRequest
     latestOnOpenLink.current = onOpenLink
-  }, [onChange, weekRule, onSelectionChange, focusRequest, onOpenLink])
+    latestLinking.current = linking
+  }, [onChange, weekRule, onSelectionChange, focusRequest, onOpenLink, linking])
 
   useEffect(() => {
     if (host.current === null) return
@@ -200,6 +221,18 @@ export function PageEditor({
               latestOnSelectionChange.current?.({ anchor, head })
             }
           }),
+          // After the listener above, which reports the text: this one may change it once more.
+          linking === undefined
+            ? []
+            : [
+                linkMenuExtension(linkListId, () => latestLinking.current ?? linking),
+                EditorView.updateListener.of(({ view: { state } }) => {
+                  const [menu, asked] = [state.field(linkMenu), state.field(askedWhere)]
+                  setPicker((before) =>
+                    before.menu === menu && before.asked === asked ? before : { menu, asked },
+                  )
+                }),
+              ],
         ],
       }),
     })
@@ -236,10 +269,10 @@ export function PageEditor({
     const merged = value === mergedValue
     if (!merged && reported.current.has(value)) return
     reported.current.clear()
-    const changes = merged ? separateChanges(current, value) : minimalChange(current, value)
+    const changes = separateChanges(current, value)
     const annotations = [External.of(true)]
     if (merged) annotations.push(Transaction.addToHistory.of(false))
-    if (changes !== undefined) editor.dispatch({ changes, annotations })
+    editor.dispatch({ changes, annotations })
   }, [value, mergedValue])
 
   // After the editor is created (effects run in order), so a page that just loaded takes focus.
@@ -252,5 +285,12 @@ export function PageEditor({
     latestFocusRequest.current.done()
   }, [focusRequestId])
 
-  return <div ref={host} className="editor" data-editor="" />
+  return (
+    <>
+      <div ref={host} className="editor" data-editor="" />
+      {linking !== undefined && (
+        <LinkPicker id={linkListId} {...picker} linking={linking} editor={currentView} />
+      )}
+    </>
+  )
 }

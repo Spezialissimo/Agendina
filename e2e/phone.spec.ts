@@ -485,3 +485,38 @@ test('opens a note over the page it is linked from, whose edge leads back', asyn
   await page.goBack()
   await expect(garden).toBeVisible()
 })
+
+test('has the list that "[[" opens above the keyboard, with room for a finger', async ({
+  page,
+}) => {
+  const date = '2027-05-18'
+  const lines = Array.from({ length: 12 }, (_, i) => `line ${String(i)}`).join('\n')
+  await page.request.put(`/api/notes/day/${date}`, {
+    headers: { origin: new URL(page.url()).origin },
+    data: { baseRevision: 0, content: lines },
+  })
+  await page.goto(`/day/${date}`)
+  const day = dayPage(page, date)
+  await day.getByText('line 11').tap()
+  // What the on-screen keyboard leaves.
+  const { width, height } = page.viewportSize() ?? { width: 0, height: 0 }
+  await page.setViewportSize({ width, height: height - 300 })
+  await page.keyboard.press('End')
+  await page.keyboard.type(' [[we')
+
+  const list = page.getByRole('listbox', { name: 'Link to' })
+  await expect(list).toBeVisible()
+  const box = await list.boundingBox()
+  expect(box?.y).toBeGreaterThanOrEqual(0)
+  expect((box?.y ?? 0) + (box?.height ?? 0)).toBeLessThanOrEqual(height - 300)
+  expect(box?.x).toBeGreaterThanOrEqual(0)
+  expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(width)
+  const week = list.getByRole('option', { name: /^Week/ }).first()
+  expect((await week.boundingBox())?.height).toBeGreaterThanOrEqual(44)
+
+  await week.tap()
+
+  await expect(list).toBeHidden()
+  await expect(day).toBeFocused()
+  await savedOnServer(page, `day/${date}`, /line 11 \[Week \d+\]\(\/week\/[\d-]+\)$/)
+})

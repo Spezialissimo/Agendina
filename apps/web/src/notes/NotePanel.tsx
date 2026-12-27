@@ -6,7 +6,7 @@ import { ApiError } from '../api/client.ts'
 import { useApi } from '../app/AppProviders.tsx'
 import { useSession } from '../auth/session.ts'
 import { noteQuery } from '../editor/useNoteDocument.ts'
-import { draftNote, newNoteKey } from './newNote.ts'
+import { draftNote, isWritten, newNoteKey } from './newNote.ts'
 import { NotePath } from './NotePath.tsx'
 import { NoteView } from './NoteView.tsx'
 import { rememberPlace, rememberTree } from './openNotes.ts'
@@ -103,12 +103,8 @@ export function NotePanel({
     try {
       storeNote(queryClient, await api.createNote({ key: added, title: '', parentKey: parent }))
     } catch (error) {
-      const typed = [...session.pages].some(
-        (saver) => saver.page === `note/${added}` && saver.unsaved(),
-      )
-      const saved = (queryClient.getQueryData<Note | null>(queryKey)?.revision ?? 0) > 0
       // Where another account is by now is not for this one to change.
-      if (typed || saved || session.hasEnded() || session.isAway()) return
+      if (isWritten(queryClient, session, added) || session.hasEnded() || session.isAway()) return
       if (!(error instanceof ApiError)) unanswered.current = { key: added, parent }
       const back = takeBack(added, parent)
       queryClient.setQueryData<Note | null>(queryKey, null)

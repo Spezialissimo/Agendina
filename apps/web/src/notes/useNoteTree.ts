@@ -21,7 +21,14 @@ export const noteChildrenQuery = (api: Api, key: string) => ({
 /** All notes as they show; `undefined` while loading. */
 export function useNoteTree(): { tree: NoteTree | undefined; isError: boolean } {
   const api = useApi()
-  const { data, isError } = useQuery({ queryKey: TREE_KEY, queryFn: () => api.noteTree() })
+  const { data, isError } = useQuery({
+    queryKey: TREE_KEY,
+    queryFn: async ({ client }) => {
+      const read = await api.noteTree()
+      const drafts = client.getQueryData<TreeNotes>(TREE_KEY)?.filter(isBeingMade) ?? []
+      return [...read, ...drafts.filter(({ key }) => read.every((note) => note.key !== key))]
+    },
+  })
   const tree = useMemo(() => (data === undefined ? undefined : buildNoteTree(data)), [data])
   return { tree, isError }
 }
@@ -34,6 +41,25 @@ export function refreshNoteLists(queryClient: QueryClient): void {
     void queryClient.cancelQueries({ queryKey })
     void queryClient.invalidateQueries({ queryKey })
   }
+}
+
+/** A note that the server has not answered for yet. */
+const isBeingMade = ({ revision }: { revision: number }) => revision === 0
+
+/** Shows a note in the tree that is only being made: links to it work, and `[[` finds it. */
+export function addToTree(
+  queryClient: QueryClient,
+  note: { key: string; title: string; parentKey: string },
+): void {
+  const entry = { ...note, revision: 0, createdAt: new Date().toISOString() }
+  queryClient.setQueryData<TreeNotes>(TREE_KEY, (tree) => tree && [...tree, entry])
+}
+
+/** Takes it out again, as it was not made. */
+export function removeFromTree(queryClient: QueryClient, key: string): void {
+  queryClient.setQueryData<TreeNotes>(TREE_KEY, (tree) =>
+    tree?.filter((note) => note.key !== key || !isBeingMade(note)),
+  )
 }
 
 /** How long a question waits for the tree before it says what it knows. */
