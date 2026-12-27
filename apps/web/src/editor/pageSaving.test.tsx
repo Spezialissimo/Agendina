@@ -348,6 +348,45 @@ describe.each<[PageKind, string]>([
     expect(await field()).toHaveValue('one two')
   })
 
+  it('is the newest on coming back, when a save was answered after a newer one was read', async () => {
+    const view = await open()
+    await type('mine')
+    await later(1000)
+    const { revision } = (await api.getNote(kind, pageKey)) ?? { revision: 0 }
+    const saves = holdRequests(server, /^PUT /, 'answer')
+    await type('mine too')
+    await later(1000)
+    await api.saveNote(kind, pageKey, 'theirs', revision + 1)
+    await act(() => queries.invalidateQueries({ queryKey: ['note'] }))
+    await saves.release()
+    await later(100)
+    view.leave()
+    server.setOffline(true)
+
+    view.comeBack()
+
+    expect(await field()).toHaveValue('theirs')
+  })
+
+  it('waits for the decision when it is typed on in a conflict', async () => {
+    await open()
+    await type('base')
+    await later(1000)
+    const { revision } = (await api.getNote(kind, pageKey)) ?? { revision: 0 }
+    await api.saveNote(kind, pageKey, 'theirs', revision)
+    await type('mine')
+    await later(1000)
+    expect(status()).toBe('conflict')
+    sent = []
+
+    await type('mine too')
+    await later(5000)
+
+    expect(status()).toBe('conflict')
+    expect(await field()).toHaveValue('mine too')
+    expect(texts()).toEqual([])
+  })
+
   it('is read anew after a clean page was left', async () => {
     const view = await open()
     await type('typed')

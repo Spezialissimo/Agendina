@@ -263,8 +263,7 @@ export class PageDocument implements PageSaver {
       return false
     }
     clearTimeout(this.timer)
-    // Listed while it holds text that only exists here, but not saved until it is decided.
-    this.session.pages.add(this)
+    // It stays listed, with text that only exists here, but is not saved until it is decided.
     // Choices made about another version do not carry over.
     this.unresolved.add(this.kind, this.key)
     const conflict = { id: ++screens, base, current, chunks: merged.chunks }
