@@ -353,6 +353,38 @@ describe('deleting a note', () => {
       expect(await notes()).toEqual(['Apps', 'Home'])
     })
 
+    it('deletes nothing when a conflict came while the question was read', async () => {
+      const { user } = await open(PLAN, 'Plan')
+      await api.saveNote('note', PLAN, 'theirs', 1)
+      const save = holdRequests(server, /^PUT /)
+      replaceText(await text('Plan'), 'mine')
+      await ask(user)
+      await waitFor(() => {
+        expect(save.count()).toBe(1)
+      })
+      await save.release()
+      const conflict = () =>
+        screen.getByRole('group', {
+          name: 'This page also changed on another device',
+          hidden: true,
+        })
+      await waitFor(conflict)
+
+      for (let press = 0; press < 2; press++) {
+        await user.click(go())
+        expect(await inDialog().findByRole('alert')).toHaveTextContent(FAILED)
+        expect(await notes()).toEqual(ALL)
+      }
+
+      // Read by now: asked again, it can be deleted with it.
+      await user.click(keep())
+      expect(conflict()).toBeVisible()
+      await ask(user)
+      await user.click(go())
+      await closed()
+      expect(await notes()).toEqual(['Apps', 'Home'])
+    })
+
     it('deletes nothing when saving finds a conflict, which stays to be decided', async () => {
       const { user } = await open(PLAN, 'Plan')
       await api.saveNote('note', PLAN, 'theirs', 1)
@@ -625,6 +657,30 @@ describe('deleting a note', () => {
       await user.click(keep())
       expect(dialog()).not.toBeInTheDocument()
       await deletion.fail()
+    })
+
+    it('does not delete after all once it was given up, with what was typed since', async () => {
+      const { user } = await open(PLAN, 'Plan')
+      const deletion = holdRequests(server, /^DELETE /)
+      await ask(user)
+      fakeTimers()
+      await user.click(go())
+      await waitFor(() => {
+        expect(deletion.count()).toBe(1)
+      })
+      await later(10_000)
+      await inDialog().findByRole('alert')
+      await user.click(keep())
+      replaceText(await text('Plan'), 'typed since')
+      await later(1000)
+      await waitFor(async () => {
+        expect((await api.getNote('note', PLAN))?.content).toBe('typed since')
+      })
+
+      await deletion.release()
+
+      expect(await notes()).toEqual(ALL)
+      expect((await api.getNote('note', PLAN))?.content).toBe('typed since')
     })
   })
 

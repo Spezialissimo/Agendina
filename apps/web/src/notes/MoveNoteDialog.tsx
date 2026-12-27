@@ -1,10 +1,14 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useApi } from '../app/AppProviders.tsx'
+import { withinTime } from '../app/timeLimit.ts'
 import { NoteDialog } from './NoteDialog.tsx'
 import { titleOf } from './titleOf.ts'
 import { TreePicker } from './TreePicker.tsx'
 import { readTreeAgain, storeNote, useNoteTree } from './useNoteTree.ts'
+
+/** How long the server may take to answer. */
+const MOVE_LIMIT_MS = 10_000
 
 /** Asks where note `noteKey` goes, and moves it there with everything inside it. */
 export function MoveNoteDialog({
@@ -57,7 +61,10 @@ export function MoveNoteDialog({
     setMovingTo(parentKey)
     setFailedTo(undefined)
     try {
-      storeNote(queryClient, await api.updateNote(noteKey, { parentKey }))
+      const note = await withinTime(MOVE_LIMIT_MS, (signal) =>
+        api.updateNote(noteKey, { parentKey }, { signal }),
+      )
+      storeNote(queryClient, note)
       if (isOpen.current) onClose()
     } catch {
       // The place may be gone, lie inside the note by now, or have the note already.

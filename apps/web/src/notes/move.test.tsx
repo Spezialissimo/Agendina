@@ -539,6 +539,28 @@ describe('moving a note', () => {
     await tree.release()
   })
 
+  it('gives up when no answer comes in time, and does not move the note after all', async () => {
+    const { user } = await open(PLAN, 'Plan')
+    await startMoving(user)
+    await user.click(row('Home'))
+    const patch = holdRequests(server, /^PATCH /)
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true })
+    try {
+      await user.click(go())
+      await waitFor(() => {
+        expect(patch.count()).toBe(1)
+      })
+      await act(() => vi.advanceTimersByTimeAsync(10_000))
+      expect(await inDialog().findByRole('alert')).toHaveTextContent(FAILED)
+    } finally {
+      vi.useRealTimers()
+    }
+
+    await patch.release()
+
+    expect(await parentOf(PLAN)).toBe(APPS)
+  })
+
   describe('while the notes change elsewhere', () => {
     it('follows the tree, and drops a chosen place that is gone', async () => {
       const { user } = await open(PLAN, 'Plan')

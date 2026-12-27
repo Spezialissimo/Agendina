@@ -62,8 +62,8 @@ export async function dropCopies(queryClient: QueryClient, gone: ReadonlySet<str
 export async function readTreeAgain(queryClient: QueryClient): Promise<boolean> {
   refreshNoteLists(queryClient)
   // The reading that this began, not another one.
-  const reading = queryClient.refetchQueries({ queryKey: TREE_KEY }, { cancelRefetch: false })
-  await withinTime(TREE_LIMIT_MS, reading).catch(() => undefined)
+  const read = () => queryClient.refetchQueries({ queryKey: TREE_KEY }, { cancelRefetch: false })
+  await withinTime(TREE_LIMIT_MS, read).catch(() => undefined)
   const state = queryClient.getQueryState(TREE_KEY)
   return state?.status === 'success' && !state.isInvalidated
 }

@@ -134,22 +134,27 @@ export class Api {
     return (await this.call('POST', '/api/notes/note', NoteResponse, note)).note
   }
 
-  /** Changes a note's title, place or both; the last change wins. `keepalive` as in `saveNote`. */
+  /**
+   * Changes a note's title, place or both; the last change wins. `keepalive` as in `saveNote`;
+   * `signal` gives the request up.
+   */
   async updateNote(
     key: string,
     change: UpdateNoteRequest,
-    { keepalive = false }: { keepalive?: boolean } = {},
+    { keepalive = false, signal }: { keepalive?: boolean; signal?: AbortSignal } = {},
   ): Promise<Note> {
-    const res = await this.send('PATCH', `/api/notes/note/${key}`, change, [], keepalive)
+    const res = await this.send('PATCH', `/api/notes/note/${key}`, change, [], keepalive, signal)
     return (await this.parse(res, NoteResponse)).note
   }
 
   /**
    * Deletes a note and everything inside it: `count` notes, as the user agreed to. Rejects with
-   * `count_changed` when it is another number by now.
+   * `count_changed` when it is another number by now. `signal` gives the request up; one that the
+   * server has begun is not taken back.
    */
-  async deleteNotes(key: string, count: number): Promise<void> {
-    await this.send('DELETE', `/api/notes/note/${key}?count=${String(count)}`)
+  async deleteNotes(key: string, count: number, signal?: AbortSignal): Promise<void> {
+    const path = `/api/notes/note/${key}?count=${String(count)}`
+    await this.send('DELETE', path, undefined, [], false, signal)
   }
 
   /**

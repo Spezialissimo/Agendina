@@ -23,7 +23,7 @@ type Outcome =
   | 'deleted'
   /** Another number of notes than agreed to; none was deleted. */
   | 'count changed'
-  /** Something typed in them could not be saved; none was deleted. */
+  /** Something in them could not be saved, or came from elsewhere unseen; none was deleted. */
   | 'not saved'
   /** Stopped in time by the user; none was deleted. */
   | 'stopped'
@@ -38,15 +38,17 @@ type Outcome =
 export async function deleteNote(
   desk: Desk,
   keys: readonly string[],
+  /** Those there were when the user was asked: what came behind the question nobody has read. */
+  known: readonly string[],
   /** Asked right before the server is told: from then on there is no way back. */
   goesAhead: () => boolean,
 ): Promise<Outcome> {
   const { api, queryClient } = desk
   const [key] = keys
-  if (key === undefined || !(await saveAllIn(desk, keys))) return 'not saved'
+  if (key === undefined || !(await saveAllIn(desk, keys, known))) return 'not saved'
   if (!goesAhead()) return 'stopped'
   try {
-    await withinTime(DELETE_LIMIT_MS, api.deleteNotes(key, keys.length))
+    await withinTime(DELETE_LIMIT_MS, (signal) => api.deleteNotes(key, keys.length, signal))
   } catch (error) {
     await readTreeAgain(queryClient)
     const changed = error instanceof ApiError && error.code === 'count_changed'
@@ -58,16 +60,21 @@ export async function deleteNote(
 
 /**
  * Saves what is unsaved in `keys`, and in notes still being made inside them. False when some of
- * it could not be, or turned out to be in conflict with another device.
+ * it could not be, or is in a conflict with another device that is not `known`.
  */
-async function saveAllIn({ queryClient, session, unresolved }: Desk, keys: readonly string[]) {
-  const all = new Set([...keys, ...draftsIn(queryClient, keys)])
-  const pages = new Set([...all].map((key) => `note/${key}`))
-  const undecided = () => [...all].filter((key) => unresolved.get('note', key) !== undefined)
-  const before = undecided()
-  const unsaved = await session.save(({ page }) => pages.has(page))
-  return unsaved === 0 && undecided().every((key) => before.includes(key))
+async function saveAllIn(desk: Desk, keys: readonly string[], known: readonly string[]) {
+  const pages = new Set(withDrafts(desk, keys).map((key) => `note/${key}`))
+  const unsaved = await desk.session.save(({ page }) => pages.has(page))
+  return unsaved === 0 && conflictsIn(desk, keys).every((key) => known.includes(key))
 }
+
+/** Those of `keys`, and of notes still being made inside them, whose conflict is undecided. */
+export const conflictsIn = (desk: Desk, keys: readonly string[]): string[] =>
+  withDrafts(desk, keys).filter((key) => desk.unresolved.get('note', key) !== undefined)
+
+const withDrafts = ({ queryClient }: Desk, keys: readonly string[]) => [
+  ...new Set([...keys, ...draftsIn(queryClient, keys)]),
+]
 
 function draftsIn(queryClient: QueryClient, keys: readonly string[]): string[] {
   return queryClient

@@ -5,7 +5,7 @@ import { createPortal } from 'react-dom'
 import { useApi } from '../app/AppProviders.tsx'
 import { useSession } from '../auth/session.ts'
 import { useUnresolvedPages } from '../editor/unresolved.ts'
-import { deleteNote, dropDeleted } from './deleteNote.ts'
+import { conflictsIn, deleteNote, dropDeleted, type Desk } from './deleteNote.ts'
 import { treeNow, useNoteTree } from './useNoteTree.ts'
 import { useNoteModal } from './useNoteModal.ts'
 
@@ -17,12 +17,14 @@ interface Question {
   keys: readonly string[]
   /** How many are directly inside. */
   inside: number
+  /** Those in conflict with another device. */
+  conflicts: readonly string[]
 }
 
-const questionAbout = (tree: NoteTree, key: string): Question => ({
-  keys: tree.within(key),
-  inside: tree.childrenOf(key).length,
-})
+function questionAbout(desk: Desk, tree: NoteTree, key: string): Question {
+  const keys = tree.within(key)
+  return { keys, inside: tree.childrenOf(key).length, conflicts: conflictsIn(desk, keys) }
+}
 
 const notes = (count: number) => (count === 1 ? '1 note' : `${String(count)} notes`)
 
@@ -59,7 +61,7 @@ export function DeleteNoteDialog({
   // As it was when asked: a number that changes under the pointer would not be agreed to.
   const [question, setQuestion] = useState<Question>()
   if (question === undefined && tree?.has(noteKey) === true) {
-    setQuestion(questionAbout(tree, noteKey))
+    setQuestion(questionAbout(desk, tree, noteKey))
   }
   /** `saving` can still be stopped, `deleting` cannot. */
   const [doing, setDoing] = useState<'asking' | 'saving' | 'deleting'>('asking')
@@ -92,10 +94,10 @@ export function DeleteNoteDialog({
     if (isGone) void goneMeanwhile()
   }, [isGone])
 
-  const go = async ({ keys }: Question) => {
+  const go = async ({ keys, conflicts }: Question) => {
     setDoing('saving')
     setProblem(undefined)
-    const outcome = await deleteNote(desk, keys, () => {
+    const outcome = await deleteNote(desk, keys, conflicts, () => {
       if (!isOpen.current) return false
       setDoing('deleting')
       setSent(true)
@@ -108,7 +110,7 @@ export function DeleteNoteDialog({
     }
     setDoing('asking')
     const now = treeNow(desk.queryClient)
-    const next = now?.has(noteKey) === true ? questionAbout(now, noteKey) : undefined
+    const next = now?.has(noteKey) === true ? questionAbout(desk, now, noteKey) : undefined
     if (outcome === 'count changed' && next !== undefined && next.keys.length !== keys.length) {
       setQuestion(next)
       setProblem('The notes inside it changed meanwhile. Nothing was deleted.')

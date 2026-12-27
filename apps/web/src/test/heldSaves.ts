@@ -50,7 +50,8 @@ export function holdSaves(server: TestServer) {
 
 /**
  * Holds back the requests that `matches` ("PUT /api/notes/…"), from now until released: before they
- * reach the server, or, for `answer`, once it has answered. `count` says how many are waiting.
+ * reach the server, or, for `answer`, once it has answered. `count` says how many are waiting. One
+ * given up (aborted) fails like a browser's would, and does not go on when released.
  */
 export function holdRequests(
   server: TestServer,
@@ -60,14 +61,19 @@ export function holdRequests(
   const real = server.fetch
   let holding = true
   const waiting: ((arrives: boolean) => void)[] = []
-  const wait = () =>
-    new Promise<boolean>((resolve) => {
+  const wait = (signal: AbortSignal | null | undefined) =>
+    new Promise<boolean>((resolve, reject) => {
       waiting.push(resolve)
+      signal?.addEventListener('abort', () => {
+        const held = waiting.indexOf(resolve)
+        if (held !== -1) waiting.splice(held, 1)
+        reject(new DOMException('The request was aborted.', 'AbortError'))
+      })
     })
   server.fetch = async (input, init) => {
     const held = holding && matches.test(`${init?.method ?? 'GET'} ${input}`)
     const response = held && what === 'answer' ? await real(input, init) : undefined
-    if (held && !(await wait())) throw new TypeError('Failed to fetch')
+    if (held && !(await wait(init?.signal))) throw new TypeError('Failed to fetch')
     return response ?? real(input, init)
   }
   const letGo = (arrive: boolean) =>
