@@ -7,7 +7,9 @@ import { Session } from '../auth/session.ts'
 import { pageDocumentOf, type PageDocument } from '../editor/pageDocument.ts'
 import { withoutLinksTo } from '../editor/pageLinks.ts'
 import { startTestServer, type TestServer } from '../test/server.ts'
+import { dropDeleted, type Desk } from './deleteNote.ts'
 import { LinkedNotes } from './linkedNotes.ts'
+import { markOutdated } from './useNoteTree.ts'
 
 const KEY = '3f2a0000-0000-4000-8000-000000000001'
 const OTHER = '3f2a0000-0000-4000-8000-000000000002'
@@ -40,7 +42,11 @@ describe('a note made for a link', () => {
   let page: PageDocument
   let close: () => void
   /** What becomes of the requests to make a note, in turn; those after that arrive. */
-  let creations: ('lost' | 'refused')[]
+  let creations: ('lost' | 'refused' | 'held')[]
+  /** Loses the one that is held. */
+  let failHeld: () => void
+  let queryClient: QueryClient
+  let desk: Desk
   let asked: number
 
   beforeEach(async () => {
@@ -53,15 +59,21 @@ describe('a note made for a link', () => {
       if (init?.method === 'POST') {
         asked += 1
         const outcome = creations.shift()
-        if (outcome === 'lost') throw new TypeError('Failed to fetch')
+        if (outcome === 'held') {
+          await new Promise<void>((resolve) => {
+            failHeld = resolve
+          })
+        }
+        if (outcome === 'lost' || outcome === 'held') throw new TypeError('Failed to fetch')
         if (outcome === 'refused') return Response.json({ error: 'nope' }, { status: 400 })
       }
       return server.fetch(input, init)
     })
     session = new Session()
-    const desk = { api, session, queryClient: new QueryClient() }
+    queryClient = new QueryClient()
+    desk = { api, session, queryClient, unresolved: session.unresolved }
     notes = new LinkedNotes(desk)
-    page = pageDocumentOf('day', DAY, { ...desk, unresolved: session.unresolved })
+    page = pageDocumentOf('day', DAY, desk)
     close = page.open()
   })
 
@@ -150,5 +162,73 @@ describe('a note made for a link', () => {
     }, 3000)
     page.open()()
     expect(page.get().notMade).toBeUndefined()
+  })
+
+  describe('on a note that is deleted meanwhile', () => {
+    const HOME = OTHER
+    const INSIDE = '3f2a0000-0000-4000-8000-000000000003'
+    let home: PageDocument
+
+    /** The link on `key`, left at once, whose note is refused once `fail` is called. */
+    const linkOn = async (key: string) => {
+      await other.createNote({ key: HOME, title: 'Home', parentKey: ROOT_NOTE })
+      await other.createNote({ key: INSIDE, title: 'Inside', parentKey: HOME })
+      queryClient.setQueryData(['noteTree'], await other.noteTree())
+      const note = await other.getNote('note', key)
+      queryClient.setQueryData(['note', 'note', key], note)
+      home = pageDocumentOf('note', key, desk)
+      const leave = home.open()
+      home.take({ note, template: null })
+      creations = ['held', 'refused']
+      home.edit(`about ${notes.make(NEW, home, '[[packing list')}`)
+      leave()
+      await vi.waitFor(async () => {
+        expect((await other.getNote('note', key))?.content).toMatch(/^about \[packing/)
+        expect(home.unsaved()).toBe(false)
+      })
+    }
+    const fail = async () => {
+      failHeld()
+      await vi.waitFor(() => {
+        expect(asked).toBe(2)
+      }, 3000)
+      await new Promise((resolve) => setTimeout(resolve, 100))
+      await session.saveAll()
+    }
+    const titles = async () => (await other.noteTree()).map(({ title }) => title)
+
+    it.each([
+      ['that note', HOME],
+      ['one inside it', INSIDE],
+    ])('here: %s does not come back', async (_, key) => {
+      await linkOn(key)
+      await other.deleteNotes(HOME, 2)
+      await dropDeleted(desk, [HOME, INSIDE], false)
+      expect(home.get()).toMatchObject({ text: '', status: 'loading' })
+      await fail()
+      expect(await titles()).toEqual([])
+      expect(home.get()).toMatchObject({ text: '', notMade: undefined })
+    })
+
+    it.each([
+      ['that note, as the news says', HOME, true],
+      ['one inside it, as the news says', INSIDE, true],
+      ['that note, as the tree says', HOME, false],
+      ['one inside it, as the tree says', INSIDE, false],
+    ])('on another device: %s, does not come back', async (_, key, news) => {
+      await linkOn(key)
+      await other.deleteNotes(HOME, 2)
+      if (news) markOutdated(queryClient, { key, deleted: true, revision: 9 })
+      else queryClient.setQueryData(['noteTree'], await other.noteTree())
+      await fail()
+      expect(await titles()).toEqual([])
+      expect(home.get().text).toBe('')
+    })
+
+    it('goes on in one that is there, without the link', async () => {
+      await linkOn(HOME)
+      await fail()
+      expect((await other.getNote('note', HOME))?.content).toBe('about [[packing list')
+    })
   })
 })

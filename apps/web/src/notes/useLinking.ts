@@ -25,7 +25,7 @@ export function useLinking({ kind, key }: PageRef, document: PageDocument): Link
       linked: (page, link) => {
         if (page.kind === 'note') notes.linked(page.key, document, link)
       },
-      hasLost: (text) => notes.hasLost(text),
+      whenNotMade: (listener) => notes.whenNotMade(document, listener),
     }
   }, [api, queryClient, session, document, today, locale, weekRule, kind, key])
 }

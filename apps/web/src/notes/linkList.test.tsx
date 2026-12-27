@@ -1,5 +1,5 @@
 import { ROOT_NOTE, layoutOf, type LayoutNode } from '@agendina/core'
-import { redo } from '@codemirror/commands'
+import { isolateHistory, redo } from '@codemirror/commands'
 import { EditorView } from '@codemirror/view'
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -617,6 +617,173 @@ describe('the list that "[[" opens', () => {
         if (view !== null) redo(view)
       })
       expect(editorText(day)).toBe('Try the [[packing list today')
+    })
+
+    /** Types `words` as steps of their own to undo, as with pauses between them. */
+    const typeInSteps = (day: HTMLElement, words: string[]) => {
+      for (const word of words) {
+        act(() => {
+          EditorView.findFromDOM(day)?.dispatch({ annotations: isolateHistory.of('full') })
+        })
+        typeAtCursor(day, word)
+      }
+    }
+    const redoIn = (day: HTMLElement) => {
+      act(() => {
+        const view = EditorView.findFromDOM(day)
+        if (view !== null) redo(view)
+      })
+    }
+
+    it('one undo takes back only the last of what was typed since, and redo brings it again', async () => {
+      const { day } = await open('Try the ')
+      const held = holdRequests(server, CREATE)
+      typeAtCursor(day, '[[packing list')
+      press(day, 'Enter')
+      typeInSteps(day, [' one', ' two', ' three'])
+      refuse()
+      await held.fail()
+      await screen.findByText(failed, {}, { timeout: 4000 })
+
+      const steps = ['', ' one', ' one two', ' one two three'].map(
+        (typed) => `Try the [[packing list${typed}`,
+      )
+      expect(editorText(day)).toBe(steps[3])
+      undoIn(day)
+      expect(editorText(day)).toBe(steps[2])
+      undoIn(day)
+      expect(editorText(day)).toBe(steps[1])
+      undoIn(day)
+      expect(editorText(day)).toBe(steps[0])
+      // The link is no step any more: this is what was typed for it.
+      undoIn(day)
+      expect(editorText(day)).toBe('Try the ')
+      for (const step of steps) {
+        redoIn(day)
+        expect(editorText(day)).toBe(step)
+      }
+      undoIn(day)
+      typeInSteps(day, [' more'])
+      await waitFor(
+        async () => {
+          expect(await saved()).toBe('Try the [[packing list one two more')
+        },
+        { timeout: 3000 },
+      )
+    })
+
+    it('redo does not bring back a link that was undone before the failure', async () => {
+      const { day } = await open('Try the ')
+      const held = holdRequests(server, CREATE)
+      typeAtCursor(day, '[[packing list')
+      press(day, 'Enter')
+      typeInSteps(day, [' one'])
+      undoIn(day)
+      undoIn(day)
+      const failing = refuse()
+      await held.fail()
+      await waitFor(
+        () => {
+          expect(failing.refused).toBe(1)
+        },
+        { timeout: 4000 },
+      )
+      await act(() => new Promise((resolve) => setTimeout(resolve, 50)))
+
+      redoIn(day)
+      expect(editorText(day)).toBe('Try the [[packing list one')
+    })
+
+    it('undo does not bring the link back on a page that was left and opened again', async () => {
+      const { day, router } = await open('Try the ')
+      const held = holdRequests(server, CREATE)
+      typeAtCursor(day, '[[packing list')
+      press(day, 'Enter')
+      await act(() => router.navigate('/day/2027-01-06'))
+      await act(() => router.navigate('/day/2026-12-26'))
+      const again = await text(DAY)
+      expect(editorText(again)).toMatch(/\/note\//)
+      refuse()
+      await held.fail()
+      await screen.findByText(failed, {}, { timeout: 4000 })
+      expect(editorText(again)).toBe('Try the [[packing list')
+
+      undoIn(again)
+      expect(editorText(again)).toBe('Try the [[packing list')
+      await waitFor(
+        async () => {
+          expect(await saved()).toBe('Try the [[packing list')
+        },
+        { timeout: 3000 },
+      )
+    })
+
+    describe('with only the answers lost', () => {
+      /** The note is made, but this device gets no answer that says so. */
+      const loseAnswers = () => {
+        const real = server.fetch
+        const state = { lost: 0 }
+        server.fetch = async (input, init) => {
+          const response = await real(input, init)
+          if (!CREATE.test(`${init?.method ?? 'GET'} ${input}`)) return response
+          state.lost += 1
+          throw new TypeError('Failed to fetch')
+        }
+        return state
+      }
+
+      it('undo works as everywhere once the note is there, also over links to it', async () => {
+        const { day } = await open()
+        loseAnswers()
+        typeAtCursor(day, '[[packing list')
+        press(day, 'Enter')
+        await screen.findByText(failed, {}, { timeout: 6000 })
+        // The tree is read again, and has it.
+        await screen.findByRole('button', { name: /^packing list/ })
+        typeInSteps(day, [' and [[packing l'])
+        press(day, 'Enter')
+        const linked = editorText(day)
+        expect(linked).toMatch(/^\[\[packing list and \[packing list\]\(\/note\//)
+        typeInSteps(day, [' one', ' two', ' three'])
+
+        undoIn(day)
+        expect(editorText(day)).toBe(`${linked} one two`)
+        undoIn(day)
+        undoIn(day)
+        expect(editorText(day)).toBe(linked)
+        redoIn(day)
+        expect(editorText(day)).toBe(`${linked} one`)
+      }, 15_000)
+
+      it('the link stays when the notes, read again meanwhile, have it', async () => {
+        const { day } = await open()
+        const losing = loseAnswers()
+        typeAtCursor(day, '[[packing list')
+        press(day, 'Enter')
+        await waitFor(() => {
+          expect(losing.lost).toBe(1)
+        })
+        news()
+        await waitFor(
+          () => {
+            expect(losing.lost).toBe(3)
+          },
+          { timeout: 6000 },
+        )
+        await act(() => new Promise((resolve) => setTimeout(resolve, 100)))
+
+        expect(editorText(day)).toMatch(linkTo)
+        expect(screen.queryByText(failed)).toBeNull()
+        // It opens as the server has it, not as it was made here.
+        const [, key = ''] = linkTo.exec(editorText(day)) ?? []
+        await api.saveNote('note', key, 'socks', 1)
+        typeAtCursor(day, '\n')
+        fireEvent.click(await screen.findByRole('link', { name: 'packing list' }))
+        const note = await text('packing list')
+        await waitFor(() => {
+          expect(editorText(note)).toBe('socks')
+        })
+      }, 15_000)
     })
 
     it('says nothing when the link was taken out already', async () => {

@@ -3,7 +3,8 @@ import { ROOT_NOTE, merge3, type MergeChunk } from '@agendina/core'
 import type { QueryClient } from '@tanstack/react-query'
 import type { Api } from '../api/client.ts'
 import type { PageSaver, Session } from '../auth/session.ts'
-import { placeToComeBack, storeNote, type NotePlace } from '../notes/useNoteTree.ts'
+import { isDraft } from '../notes/newNote.ts'
+import { placeToComeBack, storeNote, treeNow, type NotePlace } from '../notes/useNoteTree.ts'
 import { SAVE_DELAY_MS, retryDelay, type SaveStatus } from './autosave.ts'
 import { savePageText } from './savePageText.ts'
 import { mayBeStored, withUnanswered } from './unanswered.ts'
@@ -63,8 +64,8 @@ export class PageDocument implements PageSaver {
   private readonly listeners = new Set<() => void>()
   /** How many editors show it. */
   private editors = 0
-  /** How many wait for it without showing it. */
-  private holders = 0
+  /** Those that wait for it without showing it. */
+  private readonly holders = new Set<object>()
   private loaded = false
   /** The revision that the text is based on (0 before the note exists). */
   private base = 0
@@ -125,10 +126,10 @@ export class PageDocument implements PageSaver {
 
   /** Its text is kept, on screen or not, until what this returns is called. */
   hold(): () => void {
-    this.holders += 1
+    const holder = {}
+    this.holders.add(holder)
     return () => {
-      this.holders -= 1
-      void this.save()
+      if (this.holders.delete(holder)) void this.save()
     }
   }
 
@@ -140,6 +141,8 @@ export class PageDocument implements PageSaver {
     const { text, conflict } = this.shown
     const without = change(text)
     if (!this.loaded || without === text) return
+    // Saving it would bring the note back. Text still to be saved does so in any case.
+    if (this.canBeGone && !this.unsaved() && conflict === undefined && this.isDeleted()) return
     this.show({ notMade: title })
     if (conflict === undefined) {
       this.edit(without)
@@ -148,6 +151,17 @@ export class PageDocument implements PageSaver {
     if (this.merge(conflict.base, without, conflict.current)) return
     this.show({ status: 'dirty' })
     void this.save()
+  }
+
+  private isDeleted(): boolean {
+    const note = this.queryClient.getQueryData<Note | null>(['note', 'note', this.key])
+    return note === null || (!isDraft(note) && treeNow(this.queryClient)?.has(this.key) === false)
+  }
+
+  /** The note was deleted: nothing here waits for it any more, or brings it back. */
+  drop(): void {
+    this.holders.clear()
+    this.discard()
   }
 
   unsaved(): boolean {
@@ -385,7 +399,7 @@ export class PageDocument implements PageSaver {
   /** Nothing is left to be saved or decided. */
   private settled(): void {
     this.unlist()
-    if (this.editors + this.holders === 0) {
+    if (this.editors + this.holders.size === 0) {
       // The next editor reads the page anew.
       this.empty()
       this.show({ ...NOTHING, notMade: this.shown.notMade })
@@ -420,6 +434,11 @@ export class PageDocument implements PageSaver {
 }
 
 const documents = new WeakMap<Session, Map<string, PageDocument>>()
+
+/** Forgets the text of those of the notes `keys`, which were deleted, that this session has. */
+export function dropPages(session: Session, keys: ReadonlySet<string>): void {
+  for (const key of keys) documents.get(session)?.get(`note/${key}`)?.drop()
+}
 
 /** The text of a page: the same one for everything in this session that shows it. */
 export function pageDocumentOf(

@@ -1,6 +1,6 @@
 import { ISO_WEEK, type NoteTree, type WeekRule } from '@agendina/core'
 import { autocompletion } from '@codemirror/autocomplete'
-import { defaultKeymap, history, historyKeymap } from '@codemirror/commands'
+import { defaultKeymap, historyKeymap } from '@codemirror/commands'
 import {
   Annotation,
   Compartment,
@@ -24,6 +24,7 @@ import { askedWhere, linkMenu, linkMenuExtension, type Linking } from './linkMen
 import { LinkPicker } from './LinkPicker.tsx'
 import { linkOpener, noteTree, type OpenLink } from './openLinks.ts'
 import { nestListItems } from './lists.ts'
+import { changeThroughout, pageHistory } from './pageHistory.ts'
 import { pageText } from './pageText.ts'
 import { slashSource } from './slashMenu.ts'
 import { moveToCell } from './tables.ts'
@@ -179,7 +180,7 @@ export function PageEditor({
         doc: value,
         ...(initialSelection === undefined ? {} : { selection: initialSelection }),
         extensions: [
-          history(),
+          pageHistory(),
           keymap.of([
             // Tab moves between table cells, nests list items, and elsewhere does nothing but stays
             // in the editor. Esc then Tab still leaves it (CodeMirror checks that before keymaps);
@@ -221,7 +222,6 @@ export function PageEditor({
               latestOnSelectionChange.current?.({ anchor, head })
             }
           }),
-          // After the listener above, which reports the text: this one may change it once more.
           linking === undefined
             ? []
             : [
@@ -254,6 +254,17 @@ export function PageEditor({
     if (view.current?.state.facet(noteTree) === tree) return
     view.current?.dispatch({ effects: knowing.reconfigure(noteTree.of(tree)) })
   }, [tree, knowing])
+
+  // In every version that undo leads to: a link to a note that is not there must not come back.
+  const whenNotMade = linking?.whenNotMade
+  useEffect(
+    () =>
+      whenNotMade?.((removals) => {
+        // The page has them out already.
+        if (view.current) changeThroughout(view.current, removals, [External.of(true)])
+      }),
+    [whenNotMade],
+  )
 
   // Apply text coming from outside (merges, other devices) as a minimal change. A `value` the
   // editor itself reported is only the parent catching up, possibly with an older text while the

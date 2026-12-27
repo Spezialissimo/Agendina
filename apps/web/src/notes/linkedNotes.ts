@@ -5,10 +5,11 @@ import { ApiError, type Api } from '../api/client.ts'
 import { withinTime } from '../app/timeLimit.ts'
 import type { PageSaver, Session } from '../auth/session.ts'
 import { retryDelay } from '../editor/autosave.ts'
+import type { Linking } from '../editor/linkMenu.ts'
 import type { PageDocument } from '../editor/pageDocument.ts'
-import { withoutLinksTo, type WrittenLink } from '../editor/pageLinks.ts'
-import { draftNote, isDraft, isWritten, newNoteKey } from './newNote.ts'
-import { addToTree, refreshNoteLists, removeFromTree, storeNote } from './useNoteTree.ts'
+import { linkRemovals, withoutLinksTo, type WrittenLink } from '../editor/pageLinks.ts'
+import { draftNote, forgetDraft, isDraft, isWritten, newNoteKey } from './newNote.ts'
+import { addToTree, refreshNoteLists, removeFromTree, storeNote, treeNow } from './useNoteTree.ts'
 
 /** How long the server may take to answer, and how often it is asked. */
 const CREATE_LIMIT_MS = 10_000
@@ -36,7 +37,9 @@ class NoteBeingMade implements PageSaver {
   constructor(
     private readonly note: NewNote,
     private readonly desk: Desk,
-    private readonly onEnd: (made: boolean) => void,
+    /** Not made: `written` were the links to it on `page`. */
+    private readonly onTakenBack: (page: PageDocument, written: WrittenLink[]) => void,
+    private readonly onEnd: () => void,
   ) {
     this.page = `note/${note.key}`
     desk.session.pages.add(this)
@@ -58,7 +61,7 @@ class NoteBeingMade implements PageSaver {
   settle = (): Promise<boolean> => this.outcome
 
   discard(): void {
-    this.end(true)
+    this.end()
   }
 
   /** The text with the link is saved then too, and must not lead to nothing. */
@@ -85,7 +88,7 @@ class NoteBeingMade implements PageSaver {
         // Signed out or deleted meanwhile.
         if (this.isOver()) return false
         storeNote(queryClient, note)
-        this.end(true)
+        this.end()
         return true
       } catch (error) {
         if (tries === TRIES || this.isRefused(error, parentKey)) break
@@ -94,8 +97,10 @@ class NoteBeingMade implements PageSaver {
     }
     if (this.isOver()) return false
     session.pages.delete(this)
-    if (isWritten(queryClient, session, key)) {
-      this.end(true)
+    const isStored = (treeNow(queryClient)?.get(key)?.revision ?? 0) > 0
+    if (isStored || isWritten(queryClient, session, key)) {
+      if (isStored) forgetDraft(queryClient, key)
+      this.end()
       return true
     }
     queryClient.setQueryData<Note | null>(['note', 'note', key], null)
@@ -104,8 +109,9 @@ class NoteBeingMade implements PageSaver {
     refreshNoteLists(queryClient)
     for (const [page, { written }] of this.links) {
       page.takeBack((text) => withoutLinksTo(text, key, written), title)
+      this.onTakenBack(page, written)
     }
-    this.end(false)
+    this.end()
     return false
   }
 
@@ -116,20 +122,22 @@ class NoteBeingMade implements PageSaver {
     return !isDraft(this.desk.queryClient.getQueryData<Note | null>(parent))
   }
 
-  private end(made: boolean): void {
+  private end(): void {
     if (this.isOver()) return
     this.ended = true
     this.desk.session.pages.delete(this)
-    this.onEnd(made)
+    this.onEnd()
     for (const { release } of this.links.values()) release()
     this.links.clear()
   }
 }
 
+type NotMade = Parameters<Linking['whenNotMade']>[0]
+
 /** The notes made for the links that are written with `[[`, in one session. */
 export class LinkedNotes {
   private readonly making = new Map<string, NoteBeingMade>()
-  private readonly notMade = new Set<string>()
+  private readonly listeners = new Map<PageDocument, Set<NotMade>>()
 
   constructor(private readonly desk: Desk) {}
 
@@ -137,10 +145,17 @@ export class LinkedNotes {
   make(note: Omit<NewNote, 'key'>, page: PageDocument, typed: string): string {
     const key = newNoteKey()
     const link = pageLink(note.title, { kind: 'note', key })
-    const making = new NoteBeingMade({ ...note, key }, this.desk, (made) => {
-      this.making.delete(key)
-      if (!made) this.notMade.add(key)
-    })
+    const making = new NoteBeingMade(
+      { ...note, key },
+      this.desk,
+      (on, written) => {
+        const removals = (text: string) => linkRemovals(text, key, written)
+        for (const listener of this.listeners.get(on) ?? []) listener(removals)
+      },
+      () => {
+        this.making.delete(key)
+      },
+    )
     this.making.set(key, making)
     making.linkedFrom(page, { link, typed })
     return link
@@ -151,9 +166,14 @@ export class LinkedNotes {
     this.making.get(key)?.linkedFrom(page, link)
   }
 
-  /** Whether `text` links to a note that was not made, as it can again after an undo. */
-  hasLost(text: string): boolean {
-    return [...this.notMade].some((key) => text.includes(`(/note/${key})`))
+  /** As `Linking` has it, for `page`. */
+  whenNotMade(page: PageDocument, listener: NotMade): () => void {
+    const ofPage = this.listeners.get(page) ?? new Set()
+    this.listeners.set(page, ofPage.add(listener))
+    return () => {
+      ofPage.delete(listener)
+      if (ofPage.size === 0) this.listeners.delete(page)
+    }
   }
 }
 

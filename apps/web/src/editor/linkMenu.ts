@@ -9,7 +9,7 @@ import {
   type PageRef,
   type WeekRule,
 } from '@agendina/core'
-import { isolateHistory, redo, undo } from '@codemirror/commands'
+import { isolateHistory } from '@codemirror/commands'
 import {
   Facet,
   Prec,
@@ -24,6 +24,7 @@ import { cleanTitle } from '../notes/noteTitle.ts'
 import { noteTree } from './openLinks.ts'
 import type { WrittenLink } from './pageLinks.ts'
 import { fullTree } from './tables.ts'
+import type { TextChange } from './textChange.ts'
 
 /** What the list needs to know of the page it is on, and what it does there. */
 export interface Linking {
@@ -36,8 +37,11 @@ export interface Linking {
   make: (note: { title: string; parentKey: string }, typed: string) => string
   /** A link to a page that was in the list is being written. */
   linked: (page: PageRef, link: WrittenLink) => void
-  /** Whether a text links to a note that could not be made. */
-  hasLost: (text: string) => boolean
+  /**
+   * Calls `listener` when a note that this page links to could not be made, with what takes the
+   * links to it out of a text, until what this returns is called.
+   */
+  whenNotMade: (listener: (removals: (text: string) => TextChange[]) => void) => () => void
 }
 
 /** What the list works with, as it is now; without it, there is no list. */
@@ -300,12 +304,6 @@ export const linkMenuExtension = (id: string, linking: () => Linking) => [
     const menu = state.field(linkMenu)
     if (menu === undefined || menu.rows.length === 0) return Decoration.none
     return Decoration.set(BRACKETS.range(menu.from, menu.from + 2))
-  }),
-  // A link to a note that could not be made does not come back: the steps with it are passed over.
-  EditorView.updateListener.of(({ transactions, state, view }) => {
-    const back = transactions.some((tr) => tr.isUserEvent('undo'))
-    if (!back && !transactions.some((tr) => tr.isUserEvent('redo'))) return
-    if (linking().hasLost(state.doc.toString())) (back ? undo : redo)(view)
   }),
 ]
 

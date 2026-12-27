@@ -21,7 +21,7 @@ const LINKING: Linking = {
   ...{ today: '2026-12-26', weekRule: ISO_WEEK, locale: 'en-US', parentKey: 'root' },
   make: ({ title }) => `[${title}](/note/${HOME})`,
   linked: () => undefined,
-  hasLost: () => false,
+  whenNotMade: () => () => undefined,
 }
 
 function Harness({

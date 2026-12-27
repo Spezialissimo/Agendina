@@ -37,3 +37,10 @@ export const isDraft = (note: Note | null | undefined) => note?.revision === 0
 export const isWritten = (queryClient: QueryClient, session: Session, key: string): boolean =>
   (queryClient.getQueryData<Note | null>(['note', 'note', key])?.revision ?? 0) > 0 ||
   [...session.pages].some((saver) => saver.page === `note/${key}` && saver.unsaved())
+
+/** Note `key` is on the server after all: it is read from there, not shown as it was made here. */
+export function forgetDraft(queryClient: QueryClient, key: string): void {
+  const queryKey = ['note', 'note', key]
+  if (!isDraft(queryClient.getQueryData<Note | null>(queryKey))) return
+  queryClient.getQueryCache().find({ queryKey, exact: true })?.reset()
+}

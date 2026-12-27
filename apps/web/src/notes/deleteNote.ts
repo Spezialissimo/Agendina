@@ -3,6 +3,7 @@ import type { QueryClient } from '@tanstack/react-query'
 import { ApiError, type Api } from '../api/client.ts'
 import { withinTime } from '../app/timeLimit.ts'
 import type { Session } from '../auth/session.ts'
+import { dropPages } from '../editor/pageDocument.ts'
 import type { UnresolvedPages } from '../editor/unresolved.ts'
 import { isDraft } from './newNote.ts'
 import { dropCopies, readTreeAgain, treeNow } from './useNoteTree.ts'
@@ -112,6 +113,7 @@ export async function dropDeleted(
   const gone = new Set(keys.filter((key) => tree?.has(key) !== true))
   await dropCopies(queryClient, gone)
   for (const key of gone) unresolved.delete('note', key)
+  dropPages(session, gone)
   for (const saver of [...session.pages]) {
     if (gone.has(saver.page.replace(/^note\//, ''))) saver.discard()
   }

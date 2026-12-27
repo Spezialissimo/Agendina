@@ -2,6 +2,7 @@ import type { PageTarget } from '@agendina/contract'
 import { linkTarget, pageAddress, type LinkTarget, type TextRange } from '@agendina/core'
 import { IterMode, type SyntaxNode, type Tree } from '@lezer/common'
 import { parse } from './readPage.ts'
+import type { TextChange } from './textChange.ts'
 
 /** A list of links has at most this many (ADR 0017); a text can have more. */
 const MAX_TARGETS = 1000
@@ -129,17 +130,29 @@ export interface WrittenLink {
 }
 
 /**
- * `text` without its links to note `key`: those of `written` are again what was typed, and of any
- * other, one that was changed since, the words stay.
+ * What takes the links to note `key` out of `text`: those of `written` are again what was typed,
+ * and of any other, one that was changed since, the words stay.
  */
-export function withoutLinksTo(text: string, key: string, written: readonly WrittenLink[]): string {
+export function linkRemovals(
+  text: string,
+  key: string,
+  written: readonly WrittenLink[],
+): TextChange[] {
+  // Most texts have none, and reading them as markdown takes time.
+  if (!text.includes(key)) return []
   const read: Read = (from, to) => text.slice(from, to)
+  return linksOf(parse(text), read).flatMap(({ from, to, shown, target }) => {
+    if (target.type !== 'page' || target.page.kind !== 'note' || target.page.key !== key) return []
+    const typed = written.find(({ link }) => link === read(from, to))?.typed
+    return [{ from, to, insert: typed ?? read(shown.from, shown.to) }]
+  })
+}
+
+export function withoutLinksTo(text: string, key: string, written: readonly WrittenLink[]): string {
   let left = ''
   let done = 0
-  for (const { from, to, shown, target } of linksOf(parse(text), read)) {
-    if (target.type !== 'page' || target.page.kind !== 'note' || target.page.key !== key) continue
-    const typed = written.find(({ link }) => link === read(from, to))?.typed
-    left += read(done, from) + (typed ?? read(shown.from, shown.to))
+  for (const { from, to, insert } of linkRemovals(text, key, written)) {
+    left += text.slice(done, from) + insert
     done = to
   }
   return left + text.slice(done)
