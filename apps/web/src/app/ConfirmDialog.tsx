@@ -1,7 +1,8 @@
-import { useEffect, useEffectEvent, useId, useLayoutEffect, useRef } from 'react'
+import { useId, useRef } from 'react'
 import { createPortal } from 'react-dom'
 import { usePageFocus } from '../planner/pageFocus.ts'
 import { focusWritingPlace } from '../planner/writingPlace.ts'
+import { useModal } from './useModal.ts'
 
 interface Props {
   title: string
@@ -30,48 +31,17 @@ export function ConfirmDialog({ title, text, confirm, cancel, onConfirm, onCance
     onCancel()
   }
 
-  useLayoutEffect(() => {
-    const before = document.activeElement
-    const behind = [...document.body.children].filter(
-      (element) => element !== backdrop.current && !element.hasAttribute('inert'),
-    )
-    for (const element of behind) element.setAttribute('inert', '')
-    cancelButton.current?.focus()
-    return () => {
-      // First: nothing inert takes the focus.
-      for (const element of behind) element.removeAttribute('inert')
+  useModal(backdrop, {
+    first: () => cancelButton.current,
+    onEscape: stay,
+    giveBack: (before) => {
       if (before instanceof HTMLElement && before !== document.body && before.isConnected) {
         before.focus({ preventScroll: true })
       } else if (stayed.current) {
         focusWritingPlace(pageFocus)
       }
-    }
-  }, [pageFocus])
-
-  const onKeyDown = useEffectEvent((event: KeyboardEvent) => {
-    if (event.key === 'Escape') {
-      event.preventDefault()
-      event.stopPropagation()
-      stay()
-    } else if (event.key === 'Tab') {
-      event.preventDefault()
-      const buttons = [...(backdrop.current?.querySelectorAll('button') ?? [])]
-      const at = buttons.indexOf(document.activeElement as HTMLButtonElement)
-      const step = event.shiftKey ? -1 : 1
-      buttons[(at + step + buttons.length) % buttons.length]?.focus()
-    }
+    },
   })
-
-  // On the document, before anything behind: the keys are the question's wherever the focus is.
-  useEffect(() => {
-    const listener = (event: KeyboardEvent) => {
-      onKeyDown(event)
-    }
-    document.addEventListener('keydown', listener, true)
-    return () => {
-      document.removeEventListener('keydown', listener, true)
-    }
-  }, [])
 
   return createPortal(
     <div

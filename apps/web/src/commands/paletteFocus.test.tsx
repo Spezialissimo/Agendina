@@ -1,5 +1,5 @@
 import { ROOT_NOTE, layoutOf, type Drawers, type Layout, type LayoutNode } from '@agendina/core'
-import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { Api } from '../api/client.ts'
 import { forgetOpenNotes } from '../notes/openNotes.ts'
@@ -46,6 +46,8 @@ describe('the focus after the command palette', () => {
   })
 
   afterEach(async () => {
+    // First: an app still on screen would remember its open notes for the next test.
+    cleanup()
     localStorage.clear()
     forgetOpenNotes()
     await server.close()

@@ -722,6 +722,9 @@ function Planner({
         case 'note.new':
           pageFocus.lastWrittenPage()?.newNote?.()
           break
+        case 'note.move':
+          pageFocus.lastWrittenPage()?.move?.()
+          break
         case 'drawer.toggleAll':
           toggleAllDrawers()
           break
@@ -908,6 +911,7 @@ function Planner({
                 if (id === 'layout.edit') return canEditLayout
                 if (id === 'notes.open') return browserPanel !== undefined
                 if (id === 'note.new') return pageFocus.lastWrittenPage()?.newNote !== undefined
+                if (id === 'note.move') return pageFocus.lastWrittenPage()?.move !== undefined
                 // They would change another page than the one whose title is written in.
                 if (id.startsWith('editor.')) return titleInUse() === undefined
                 if (id === 'drawer.toggleAll') return Object.keys(layout?.drawers ?? {}).length > 0

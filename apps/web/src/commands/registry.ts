@@ -63,6 +63,7 @@ export const COMMANDS = [
   },
   { id: 'notes.open', title: 'Open Notes', context: 'global', defaultBindings: [] },
   { id: 'note.new', title: 'New note here', context: 'global', defaultBindings: [] },
+  { id: 'note.move', title: 'Move to…', context: 'global', defaultBindings: [] },
   {
     id: 'drawer.toggleAll',
     title: 'Toggle drawers',

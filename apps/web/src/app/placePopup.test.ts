@@ -82,6 +82,17 @@ describe('placing the list of a button', () => {
     expect(place(box(300, 100, 140, 36))).toEqual(box(300, 142, 290, 500))
   })
 
+  it('is in line with the right side of the button where that is asked for', () => {
+    const at = placeList({
+      size: list,
+      button: box(600, 100, 36, 36),
+      align: 'right',
+      bounds: window,
+    })
+
+    expect(at).toEqual({ left: 346, top: 142, height: 500 })
+  })
+
   it('stays inside the window on the right', () => {
     expect(place(box(900, 100, 100, 36))).toEqual(box(718, 142, 290, 500))
   })

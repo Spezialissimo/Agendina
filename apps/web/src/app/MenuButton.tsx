@@ -25,12 +25,19 @@ export function MenuButton({
   name,
   menuName,
   className,
+  menuClassName = '',
+  align = 'left',
+  disabled = false,
   items,
   children,
 }: {
   name: string
   menuName: string
   className?: string
+  menuClassName?: string
+  /** The side of the button that the menu is in line with. */
+  align?: 'left' | 'right'
+  disabled?: boolean
   items: readonly Item[]
   children: ReactNode
 }) {
@@ -46,13 +53,15 @@ export function MenuButton({
         title={name}
         aria-haspopup="menu"
         aria-expanded={open}
+        // Not `disabled`, which would drop the focus.
+        aria-disabled={disabled || undefined}
         onClick={() => {
-          setOpen(!open)
+          setOpen(!open && !disabled)
         }}
         onKeyDown={(event) => {
           if (event.key !== 'ArrowDown') return
           event.preventDefault()
-          setOpen(true)
+          setOpen(!disabled)
         }}
       >
         {children}
@@ -60,6 +69,8 @@ export function MenuButton({
       {open && (
         <Menu
           name={menuName}
+          className={menuClassName}
+          align={align}
           items={items}
           button={button}
           onClose={() => {
@@ -74,11 +85,15 @@ export function MenuButton({
 /** The open menu, which has the focus. Outside the page, which would cut it off. */
 function Menu({
   name,
+  className,
+  align,
   items,
   button,
   onClose,
 }: {
   name: string
+  className: string
+  align: 'left' | 'right'
   items: readonly Item[]
   button: RefObject<HTMLButtonElement | null>
   onClose: () => void
@@ -93,6 +108,7 @@ function Menu({
     const { left, top, height } = placeList({
       size: { width: element.offsetWidth, height: element.offsetHeight },
       button: anchor,
+      align,
       bounds: {
         left: MARGIN,
         top: MARGIN,
@@ -104,7 +120,7 @@ function Menu({
     element.style.top = `${String(top)}px`
     element.style.maxHeight = `${String(height)}px`
     element.querySelector('button')?.focus({ preventScroll: true })
-  }, [button])
+  }, [button, align])
 
   // What moves the button away from it closes it, and so does a press elsewhere, also a finger's.
   useEffect(() => {
@@ -144,7 +160,13 @@ function Menu({
   }
 
   return createPortal(
-    <div ref={menu} className="popup menu" role="menu" aria-label={name} onKeyDown={onKeyDown}>
+    <div
+      ref={menu}
+      className={`popup menu ${className}`}
+      role="menu"
+      aria-label={name}
+      onKeyDown={onKeyDown}
+    >
       {items.map(({ key, label, onChoose }) => (
         <button
           key={key}
@@ -152,6 +174,8 @@ function Menu({
           role="menuitem"
           tabIndex={-1}
           onClick={() => {
+            // The item goes, and what it opens gives the focus back to where it was.
+            button.current?.focus({ preventScroll: true })
             onClose()
             onChoose()
           }}
