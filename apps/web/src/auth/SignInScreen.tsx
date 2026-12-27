@@ -4,7 +4,7 @@ import { ApiError } from '../api/client.ts'
 import { useApi } from '../app/AppProviders.tsx'
 import { AccountForm } from './AccountForm.tsx'
 import { AuthCard, FormError } from './AuthCard.tsx'
-import { enterAccount } from './AuthGate.tsx'
+import { enterAccount } from './authClient.ts'
 import { Field } from './Field.tsx'
 import { authErrorMessage } from './messages.ts'
 

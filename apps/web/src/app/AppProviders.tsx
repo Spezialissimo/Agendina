@@ -31,6 +31,11 @@ const EnvironmentContext = createContext<Environment | undefined>(undefined)
 /** Another API client than the environment's, for a part of the app. */
 export const ApiContext = createContext<Api | undefined>(undefined)
 
+export const newQueryClient = () =>
+  new QueryClient({
+    defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false } },
+  })
+
 export function AppProviders({
   api = new Api(),
   now = () => new Date(),
@@ -42,12 +47,7 @@ export function AppProviders({
   onNavigation = () => () => undefined,
   children,
 }: Partial<Environment> & { children: ReactNode }) {
-  const [queryClient] = useState(
-    () =>
-      new QueryClient({
-        defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false } },
-      }),
-  )
+  const [queryClient] = useState(newQueryClient)
   const [environment] = useState<Environment>(() => ({
     api,
     now,

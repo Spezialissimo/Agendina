@@ -542,7 +542,8 @@ describe('the notes browser', () => {
       await meanwhile?.(view)
       await view.user.click(level('Apps'))
       await standsOn('Apps')
-      const queryClient = mounted.mock.contexts[0] as QueryClient
+      // The account's: the one mounted before it knows only who is signed in.
+      const queryClient = mounted.mock.contexts.at(-1) as QueryClient
       await act(rest)
       queryClient.removeQueries({ queryKey: ['note', 'note', PLAN] })
       return view

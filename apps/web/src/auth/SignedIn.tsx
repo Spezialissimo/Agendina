@@ -1,5 +1,7 @@
+import { QueryClientProvider, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState, type ReactNode } from 'react'
 import { ApiContext, useApi } from '../app/AppProviders.tsx'
+import { AuthClientContext } from './authClient.ts'
 import { Accounts, SessionContext } from './session.ts'
 
 /** What is inside talks to the server for `userId` only, and no longer once signed out. */
@@ -14,15 +16,22 @@ export function SignedIn({
   children: ReactNode
 }) {
   const api = useApi()
+  const authClient = useQueryClient()
   // Of the account it was mounted for: what was written here is that account's.
-  const [{ session, api: own }] = useState(() => (accounts ?? new Accounts()).enter(userId, api))
+  const [{ session, api: own, queryClient }] = useState(() =>
+    (accounts ?? new Accounts()).enter(userId, api),
+  )
   useEffect(() => {
     // What is left from before the login expired: now, not at its next try.
     void session.saveAll()
   }, [session])
   return (
     <ApiContext value={own}>
-      <SessionContext value={session}>{children}</SessionContext>
+      <AuthClientContext value={authClient}>
+        <QueryClientProvider client={queryClient}>
+          <SessionContext value={session}>{children}</SessionContext>
+        </QueryClientProvider>
+      </AuthClientContext>
     </ApiContext>
   )
 }

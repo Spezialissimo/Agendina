@@ -1,5 +1,7 @@
+import type { QueryClient } from '@tanstack/react-query'
 import { createContext, useContext, useState } from 'react'
 import type { Api } from '../api/client.ts'
+import { newQueryClient } from '../app/AppProviders.tsx'
 import { UnresolvedPages } from '../editor/unresolved.ts'
 
 /** Text of one page, or its title, that the server may not have yet. */
@@ -93,10 +95,12 @@ export class Session {
   }
 }
 
-/** A session with the API client that writes for it. */
+/** A session with the API client that writes for it, and what was read or answered for it. */
 interface Account {
   session: Session
   api: Api
+  /** Its own, so that an answer that comes once another account is signed in is not shown to it. */
+  queryClient: QueryClient
 }
 
 /** The accounts signed in to in this tab, at most one at a time. */
@@ -105,7 +109,7 @@ export class Accounts {
 
   /**
    * Account `userId` is signed in: the same session as before, unless that was signed out, so that
-   * what is unsaved in it still has its one saver.
+   * what is unsaved in it still has its one saver. What was read before is read again.
    */
   enter(userId: string, api: Api): Account {
     for (const [id, { session }] of this.known) {
@@ -115,9 +119,14 @@ export class Accounts {
     let account = this.known.get(userId)
     if (account === undefined) {
       const session = new Session()
-      account = { session, api: api.forAccount(userId, () => session.open) }
+      account = {
+        session,
+        api: api.forAccount(userId, () => session.open),
+        queryClient: newQueryClient(),
+      }
       this.known.set(userId, account)
     }
+    account.queryClient.clear()
     account.session.reopen()
     return account
   }

@@ -39,6 +39,7 @@ import {
 } from 'react'
 import { Navigate, useNavigate, useParams } from 'react-router'
 import { ConfirmDialog } from '../app/ConfirmDialog.tsx'
+import { useAuthClient } from '../auth/authClient.ts'
 import { useSession } from '../auth/session.ts'
 import { UnresolvedContext } from '../editor/unresolved.ts'
 import { useApi, useLocale, useScreen, useToday } from '../app/AppProviders.tsx'
@@ -218,6 +219,7 @@ function Planner({
   const navigate = useNavigate()
   const openDay = useOpenDay()
   const queryClient = useQueryClient()
+  const authClient = useAuthClient()
   const { settings, isError, saveFailed, update, save, flush } = useSettings()
   const live = useLiveUpdates()
   const [paletteOpen, setPaletteOpen] = useState(false)
@@ -600,14 +602,14 @@ function Planner({
     try {
       await api.logout()
       session.end()
-      await queryClient.resetQueries()
+      await authClient.resetQueries()
     } catch {
       session.reopen()
       setSignOutFailed(true)
       setSigningOut(false)
       signOutUnderWay.current = false
     }
-  }, [api, queryClient, session])
+  }, [api, authClient, session])
   /**
    * Signs out, once nothing is lost by it or the user has agreed to the loss: conflicts are asked
    * about first, then text that cannot be saved, and last what `leave` asks. Staying at any of them

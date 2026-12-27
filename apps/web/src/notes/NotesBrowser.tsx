@@ -83,7 +83,8 @@ export function NotesBrowser({ panelId }: { panelId: string }) {
         (saver) => saver.page === `note/${added}` && saver.unsaved(),
       )
       const saved = (queryClient.getQueryData<Note | null>(queryKey)?.revision ?? 0) > 0
-      if (typed || saved || session.hasEnded()) return
+      // Where another account is by now is not for this one to change.
+      if (typed || saved || session.hasEnded() || session.isAway()) return
       if (!(error instanceof ApiError)) unanswered.current = { key: added, parent }
       const back = takeBack(added, parent)
       queryClient.setQueryData<Note | null>(queryKey, null)

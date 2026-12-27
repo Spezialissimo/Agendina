@@ -1,25 +1,11 @@
-import { useQuery, type QueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 import { Outlet } from 'react-router'
-import { useApi } from '../app/AppProviders.tsx'
 import { AccountForm } from './AccountForm.tsx'
 import { AuthCard } from './AuthCard.tsx'
+import { useAuthState } from './authClient.ts'
 import { Accounts } from './session.ts'
 import { SignedIn } from './SignedIn.tsx'
 import { SignInScreen } from './SignInScreen.tsx'
-
-export const AUTH_QUERY = ['auth'] as const
-
-/** After signing in or up: what was read for whoever was signed in before is forgotten. */
-export function enterAccount(queryClient: QueryClient) {
-  queryClient.removeQueries({ predicate: (query) => query.queryKey[0] !== AUTH_QUERY[0] })
-  return queryClient.invalidateQueries({ queryKey: AUTH_QUERY })
-}
-
-export function useAuthState() {
-  const api = useApi()
-  return useQuery({ queryKey: AUTH_QUERY, queryFn: () => api.authState() })
-}
 
 /** Shows first-run setup or sign-in until there is a session, then the requested page. */
 export function AuthGate() {

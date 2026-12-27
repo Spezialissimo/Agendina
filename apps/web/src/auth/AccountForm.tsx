@@ -3,7 +3,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useRef, useState, type SubmitEvent } from 'react'
 import { useApi } from '../app/AppProviders.tsx'
 import { AuthCard, FormError } from './AuthCard.tsx'
-import { enterAccount } from './AuthGate.tsx'
+import { enterAccount } from './authClient.ts'
 import { Field } from './Field.tsx'
 import { authErrorMessage } from './messages.ts'
 
