@@ -1,5 +1,6 @@
 import fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
+import { drawerWithPage, revealPage } from './accordions.ts'
 import { ISO_WEEK } from './calendar.ts'
 import {
   DRAWER_EDGES,
@@ -230,8 +231,16 @@ describe('whereNoteOpens', () => {
           if (source?.view.type === 'note') expect(panelId).toBe(from)
         }
 
-        // Applied, with its panel brought on screen, it shows there, and nothing else moved.
+        // Applied, with its panel brought on screen, it shows there and can be edited there.
         const next = openNoteAt(layout, open, opening, note)
+        const drawer = drawerWithPage(layout, { panel: panelId })
+        const shown = shownNotes(layout, next, {
+          openChildren: revealPage(layout, { panel: panelId }, on.openChildren),
+          openDrawers: drawer === undefined ? on.openDrawers : [...on.openDrawers, drawer],
+        })
+        expect(shown.get(panelId)).toMatchObject({ note, editable: true })
+
+        // Nothing else moved.
         const all = resolvedPanels(layout).map(({ id }) => id)
         const after = coversOn(layout, next.covers)
         const shownThere = panel?.view.type === 'notesBrowser' ? next.browser : after[panelId]?.note
