@@ -2,7 +2,9 @@ import { screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { COMMANDS } from '../commands/registry.ts'
 import { placeCursor } from '../test/editor.ts'
+import { Api } from '../api/client.ts'
 import { renderApp } from '../test/render.tsx'
+import { settingsWithLayout } from '../test/settings.ts'
 import { startTestServer, type TestServer } from '../test/server.ts'
 import { forgetUnsavedTextSizes, readTextSize, writeTextSize } from './textSize.ts'
 
@@ -196,6 +198,28 @@ describe('text size', () => {
 
       expect(size(DAY)).toBe('large')
       expect(size(WEEK)).toBe('medium')
+    })
+
+    it('cycles the week page when nothing was written in and no selected day is on screen', async () => {
+      const page = (id: string, kind: 'day' | 'week', offset: number) => ({
+        size: 1,
+        node: { type: 'panel', id, panel: { type: 'note', kind, offset } } as const,
+      })
+      await new Api(server.fetch).saveSettings(
+        settingsWithLayout({
+          type: 'split',
+          id: 'pages',
+          direction: 'row',
+          children: [page('week', 'week', 0), page('after', 'day', 1)],
+        }),
+      )
+      const { user } = renderApp(server, '/day/2026-10-26')
+      await screen.findByRole('textbox', { name: WEEK })
+
+      await runCommand(user)
+
+      expect(size(WEEK)).toBe('large')
+      expect(size('Tuesday, October 27, 2026')).toBe('medium')
     })
 
     it('cycles the page whose editor has focus', async () => {

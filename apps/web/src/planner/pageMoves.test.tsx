@@ -1,8 +1,8 @@
 import type { LayoutNode } from '@agendina/core'
-import { screen, waitFor, within } from '@testing-library/react'
+import { act, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { Api } from '../api/client.ts'
-import { editorText, placeCursor, selectionOf } from '../test/editor.ts'
+import { editorText, placeCursor, replaceText, selectionOf } from '../test/editor.ts'
 import { renderApp } from '../test/render.tsx'
 import { settingsWithLayout } from '../test/settings.ts'
 import { startTestServer, type TestServer } from '../test/server.ts'
@@ -141,6 +141,74 @@ describe('moving the cursor between pages', () => {
     await user.keyboard(LEFT)
 
     await expectFocusIn(WEDNESDAY)
+  })
+
+  describe('with the week, yesterday and today side by side', () => {
+    beforeEach(async () => {
+      await api.saveSettings(
+        settingsWithLayout({
+          type: 'split',
+          id: 'pages',
+          direction: 'row',
+          children: [
+            { size: 1, node: note('week', 'week', 0) },
+            { size: 1, node: note('yesterday', 'day', -1) },
+            { size: 1, node: note('today', 'day', 0) },
+          ],
+        }),
+      )
+    })
+    const conflictNotice = () =>
+      waitFor(
+        () => {
+          const found = document.querySelector<HTMLElement>('.conflict')
+          if (found === null) throw new Error('No conflict yet')
+          return found
+        },
+        { timeout: 3000 },
+      )
+
+    it('starts from the page whose editor a conflict took the place of', async () => {
+      await api.saveNote('week', '2026-10-26', 'one', 0)
+      const { user } = await open('/day/2026-10-28')
+      const week = await editor('Week 44')
+      placeCursor(week, 0)
+      replaceText(week, 'mine')
+      await api.saveNote('week', '2026-10-26', 'theirs', 1)
+      await conflictNotice()
+
+      await user.keyboard(RIGHT)
+
+      // Not the selected day, which is where a move starts from nowhere.
+      await expectFocusIn(TUESDAY)
+    })
+
+    it('starts from the page with the focus, though another was written in last', async () => {
+      await api.saveNote('day', '2026-10-27', 'one', 0)
+      const { user } = await open('/day/2026-10-28')
+      replaceText(await editor(TUESDAY), 'mine')
+      placeCursor(await editor('Week 44'), 0)
+      await api.saveNote('day', '2026-10-27', 'theirs', 1)
+      const conflict = await conflictNotice()
+      act(() => {
+        within(conflict).getAllByRole('button')[0]?.focus()
+      })
+      expect(conflict).toContainElement(document.activeElement as HTMLElement)
+
+      await user.keyboard(RIGHT)
+
+      await expectFocusIn(WEDNESDAY)
+    })
+
+    it('starts from the page last written in when the palette has the focus', async () => {
+      const { user } = await open('/day/2026-10-28')
+      placeCursor(await editor(TUESDAY), 0)
+
+      await user.keyboard('{Meta>}k{/Meta}')
+      await user.keyboard('page to the left{Enter}')
+
+      await expectFocusIn('Week 44')
+    })
   })
 
   it('keeps the side it moved to when navigating to another day', async () => {

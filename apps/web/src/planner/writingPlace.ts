@@ -1,4 +1,4 @@
-import { focusField, writingField } from '../editor/focusedEditor.ts'
+import { returnFocus, writingField } from '../editor/focusedEditor.ts'
 import type { PageFocus } from './pageFocus.ts'
 
 /**
@@ -11,5 +11,5 @@ export function focusWritingPlace(pageFocus: PageFocus): void {
     document.querySelector<HTMLElement>('.planner-view:not([hidden]) .conflict-notice')?.focus()
   }
   // By touch, a cursor in the page would bring up the on-screen keyboard.
-  else if (pageFocus.mayMoveFocus()) focusField(field)
+  else if (pageFocus.mayMoveFocus()) returnFocus(field)
 }

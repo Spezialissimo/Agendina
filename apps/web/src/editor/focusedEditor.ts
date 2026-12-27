@@ -37,11 +37,16 @@ export function focusedEditor(): EditorView | undefined {
 export const writingField = (): HTMLElement | undefined =>
   titleInUse() ?? focusedEditor()?.contentDOM
 
-/** Gives `field` keyboard focus with its cursor where it was; the page does not scroll. */
-export function focusField(field: HTMLElement): void {
-  // Through CodeMirror, which puts its own cursor back.
-  const editor = EditorView.findFromDOM(field)
-  if (editor === null) field.focus({ preventScroll: true })
+/** Whether `element` is itself typed in: the text of an editor, or a title. */
+export const isWritingField = (element: HTMLElement): boolean =>
+  element.matches('.cm-content, [data-page-title]')
+
+/** Gives `element` keyboard focus, a field with its cursor where it was, without scrolling. */
+export function returnFocus(element: HTMLElement): void {
+  // Through CodeMirror, which puts its own cursor back. It would also find the editor inside a
+  // panel, which is not what had the focus.
+  const editor = isWritingField(element) ? EditorView.findFromDOM(element) : null
+  if (editor === null) element.focus({ preventScroll: true })
   else editor.focus()
 }
 

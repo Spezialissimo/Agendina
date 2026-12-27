@@ -11,7 +11,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { Api } from '../api/client.ts'
 import { COMMANDS } from '../commands/registry.ts'
 import { forgetOpenDrawers } from '../planner/openDrawers.ts'
-import { editorText, placeCursor, selectionOf } from '../test/editor.ts'
+import { editorText, placeCursor, replaceText, selectionOf } from '../test/editor.ts'
 import { holdRequests } from '../test/heldSaves.ts'
 import { rest, tap } from '../test/pointer.ts'
 import { renderApp } from '../test/render.tsx'
@@ -178,6 +178,57 @@ describe('the notes browser by keyboard', () => {
     })
   })
 
+  /** Moves the browser to Apps by its card, and back with the browser's Back button. */
+  const openAppsAndBack = async ({ user, router }: Awaited<ReturnType<typeof open>>) => {
+    await user.click(await screen.findByRole('button', { name: /^Apps/ }))
+    await cursorIn('Apps')
+    await act(() => router.navigate(-1))
+    await text('Notes')
+    await waitFor(() => {
+      expect(browser()).toHaveFocus()
+    })
+  }
+  /** The next question about changes, as when the window is come back to. */
+  const news = () =>
+    act(async () => {
+      window.dispatchEvent(new Event('focus'))
+      await rest()
+    })
+
+  describe('moving on from a note with the focus on its panel', () => {
+    it('starts there after Back', async () => {
+      const view = await open(BETWEEN)
+      await openAppsAndBack(view)
+
+      await view.user.keyboard(LEFT)
+
+      await cursorIn(WEEK)
+    })
+
+    it('starts there after Back from the palette too', async () => {
+      const view = await open(BETWEEN)
+      await openAppsAndBack(view)
+
+      await view.user.keyboard(PALETTE)
+      await view.user.keyboard('page to the left{Enter}')
+
+      await cursorIn(WEEK)
+    })
+
+    it('starts there after the note was deleted elsewhere', async () => {
+      const { user } = await open(BETWEEN, PLAN)
+      placeCursor(await text('Plan'), 0)
+      await api.deleteNotes(PLAN, 1)
+      await news()
+      await text('Apps')
+      expect(browser()).toHaveFocus()
+
+      await user.keyboard(LEFT)
+
+      await cursorIn(WEEK)
+    })
+  })
+
   describe.each(['title', 'day'])('a key that types, in the %s', (where) => {
     const openIn = async (platform: Platform) => {
       const view = await open(BETWEEN, APPS, {}, platform)
@@ -303,6 +354,24 @@ describe('the notes browser by keyboard', () => {
       })
     })
   })
+
+  it.each(['touch', 'mouse'])(
+    'Settings gives the focus back to the panel of a note, by %s, and not to its text',
+    async (how) => {
+      const view = await open(BETWEEN, ROOT_NOTE, { 'settings.open': ['Mod+KeyJ'] })
+      await openAppsAndBack(view)
+      await view.user.keyboard('{Meta>}j{/Meta}')
+      const link = await screen.findByRole('link', { name: 'Back to planner' })
+
+      if (how === 'touch') tap(link)
+      else await view.user.click(link)
+
+      await waitFor(() => {
+        expect(document.activeElement).not.toBe(document.body)
+      })
+      expect(browser()).toHaveFocus()
+    },
+  )
 
   it('other fields still keep every key to themselves', async () => {
     const { user, router } = await open(BETWEEN, APPS)
@@ -539,6 +608,55 @@ describe('the notes browser by keyboard', () => {
       await act(rest)
       expect(card).toHaveFocus()
     })
+
+    it.each(['a card', 'the panel'])(
+      'from the palette stays in the note when the focus was on %s, not in a field',
+      async (where) => {
+        const { user } = await open(BETWEEN, APPS)
+        const card = await screen.findByRole('button', { name: /^Plan/ })
+        const day = await text(DAY)
+        placeCursor(day, 0)
+        act(() => {
+          if (where === 'a card') card.focus()
+          else browser()?.focus()
+        })
+
+        await user.keyboard(PALETTE)
+        await user.keyboard('next day{Enter}')
+
+        await text(TUESDAY)
+        await act(rest)
+        expect(browser()).toContainElement(document.activeElement as HTMLElement)
+      },
+    )
+
+    it.each(['by key', 'by touch'])(
+      'from the palette %s stays in the note whose text is in conflict',
+      async (how) => {
+        await api.saveNote('note', APPS, 'one', 1)
+        const { user } = await open(BETWEEN, APPS)
+        const put = holdRequests(server, /^PUT /)
+        placeCursor(await text('Apps'), 0)
+        replaceText(await text('Apps'), 'mine')
+        await api.saveNote('note', APPS, 'theirs', 2)
+        await waitFor(() => {
+          expect(put.count()).toBe(1)
+        })
+        await put.release()
+        await waitFor(() => {
+          expect(browser()?.querySelector('.conflict')).not.toBeNull()
+        })
+        await act(rest)
+
+        await user.keyboard(PALETTE)
+        if (how === 'by key') await user.keyboard('next day{Enter}')
+        else tap(screen.getByRole('option', { name: /^Next day/ }))
+
+        await text(TUESDAY)
+        await act(rest)
+        expect(browser()).toContainElement(document.activeElement as HTMLElement)
+      },
+    )
 
     it('leaves the accordion part open that the note is in', async () => {
       const { user, router } = await open(IN_ACCORDION, APPS)

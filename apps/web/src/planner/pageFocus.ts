@@ -77,6 +77,8 @@ export class PageFocus {
    * or anywhere in a note.
    */
   side: PageKind | undefined
+  /** The panel of the note the user was last in, while `side` says so. */
+  private notePanel: HTMLElement | undefined
   private lastInput: 'keyboard' | 'pointer' | 'touch' | undefined
   private readonly shown = new Set<ShownPage>()
   /** The page whose editor or title had focus last. */
@@ -102,15 +104,21 @@ export class PageFocus {
     return [...this.shown].find((page) => isSamePage(page, this.lastWritten))
   }
 
-  /** The page being written in: `lastWrittenPage`, else the selected day, else the selected week. */
+  /** The page being written in: `lastWrittenPage`, else the selected day, else the week. */
   writingPage(): ShownPage | undefined {
     const selected = [...this.shown].filter((p) => p.selected)
     return this.lastWrittenPage() ?? selected.find((p) => p.kind === 'day') ?? selected[0]
   }
 
-  /** Whether the user is in a note on screen, or was before using what keeps the side. */
-  inNote(): boolean {
-    return this.side === 'note' && [...this.shown].some((page) => page.kind === 'note')
+  /** The panel of the note that the user is in, or was before using what keeps the side. */
+  noteInUse(): HTMLElement | undefined {
+    return this.side === 'note' && this.notePanel?.isConnected === true ? this.notePanel : undefined
+  }
+
+  /** The panel that a move to another page starts from: the one with the focus, if any has. */
+  panelInUse(): string | undefined {
+    const focused = document.activeElement?.closest<HTMLElement>('[data-panel]')
+    return (focused ?? this.noteInUse())?.dataset.panel ?? this.lastWrittenPage()?.panel
   }
 
   get = (): FocusRequest | undefined => this.current
@@ -169,9 +177,10 @@ export class PageFocus {
     if (!(target instanceof Element)) return
     const page = target.closest<HTMLElement>('[data-page-kind]')
     const kind = PageKind.safeParse(page?.dataset.pageKind).data
-    if (kind === 'note' || (kind !== undefined && target.closest('[data-editor]') !== null))
+    if (kind === 'note' || (kind !== undefined && target.closest('[data-editor]') !== null)) {
       this.side = kind
-    else if (target.closest('[data-keeps-page-side]') === null) this.side = undefined
+      this.notePanel = kind === 'note' ? (page ?? undefined) : undefined
+    } else if (target.closest('[data-keeps-page-side]') === null) this.side = undefined
   }
 
   private set(request: FocusRequest | undefined): void {

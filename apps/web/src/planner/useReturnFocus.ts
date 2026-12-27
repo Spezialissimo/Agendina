@@ -1,12 +1,12 @@
 import { useInsertionEffect, useLayoutEffect, useMemo, useRef } from 'react'
-import { focusField, WRITTEN_IN, writingField } from '../editor/focusedEditor.ts'
+import { isWritingField, returnFocus, writingField } from '../editor/focusedEditor.ts'
 import type { PageFocus } from './pageFocus.ts'
 
 /**
  * Gives focus back when the planner comes into view again after `hidden`. Where it is in the
  * planner is noted as that is hidden. A command run from a pop-up over it (the command palette)
- * calls `remember` first, which then notes the page editor or title last used. Put `viewRef` on the hidden
- * element.
+ * calls `remember` first, which then notes the page editor or title last used. Put `viewRef` on the
+ * hidden element.
  */
 export function useReturnFocus(hidden: boolean, pageFocus: PageFocus) {
   const viewRef = useRef<HTMLDivElement>(null)
@@ -39,7 +39,7 @@ export function useReturnFocus(hidden: boolean, pageFocus: PageFocus) {
       return
     }
     // By touch, a cursor in the page would bring up the on-screen keyboard.
-    if (element.closest(WRITTEN_IN) === null || pageFocus.mayMoveFocus()) focusField(element)
+    if (!isWritingField(element) || pageFocus.mayMoveFocus()) returnFocus(element)
   }, [hidden, pageFocus])
 
   return useMemo(

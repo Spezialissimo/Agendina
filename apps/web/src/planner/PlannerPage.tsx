@@ -49,7 +49,7 @@ import { useShortcuts } from '../commands/useShortcuts.ts'
 import { toggleAtCursor } from '../editor/checkboxes.ts'
 import {
   applyToFocusedEditor,
-  focusField,
+  returnFocus,
   titleInUse,
   writingField,
 } from '../editor/focusedEditor.ts'
@@ -358,12 +358,13 @@ function Planner({
       }: { moveFocus?: boolean; keepOpenPage?: boolean } = {},
     ) => {
       if (layout === undefined || weekRule === undefined) return
-      if (side === undefined && pageFocus.inNote()) {
+      const note = side === undefined ? pageFocus.noteInUse() : undefined
+      if (note !== undefined) {
         // The palette or a button may have taken the focus from it.
-        const field = writingField()
-        const note = field?.closest('[data-page-kind="note"]')
-        if (field === undefined || note == null || note.contains(document.activeElement)) return
-        if (moveFocus && pageFocus.mayMoveFocus()) focusField(field)
+        if (!moveFocus || note.contains(document.activeElement)) return
+        const field = pageFocus.mayMoveFocus() ? writingField() : undefined
+        // The panel itself can always have it, and brings up no on-screen keyboard.
+        returnFocus(field !== undefined && note.contains(field) ? field : note)
         return
       }
       const resolved = resolveLayout(layout, day, weekRule)
@@ -386,15 +387,15 @@ function Planner({
     [pageFocus, layout, weekRule, active, reveal],
   )
   /**
-   * Puts the cursor in the page on that side of the one being written in, or, before any page
-   * was, in the selected day page. The selected day stays the same.
+   * Puts the cursor in the page on that side of the one with the focus, else of the one last
+   * written in, or, before any page was, in the selected day page. The selected day stays the same.
    */
   const moveToPage = useCallback(
     (direction: Direction) => {
       if (active === undefined || weekRule === undefined) return
       const day = currentDay()
       const resolved = resolveLayout(active.layout, day, weekRule)
-      const from = pageFocus.lastWrittenPage()
+      const from = pageFocus.panelInUse()
       if (from === undefined) {
         const target = focusTarget(resolved, 'day')
         if (target === undefined) return
@@ -404,7 +405,7 @@ function Planner({
       }
       const target = pageInDirection(
         resolved,
-        { panel: from.panel },
+        { panel: from },
         direction,
         readOpenChildren(active.id),
         openEdgesNow().filter((edge) => resolved.drawers[edge] !== undefined),

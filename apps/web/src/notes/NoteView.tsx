@@ -115,6 +115,7 @@ export function NoteView(props: Props) {
       data-writing={writing || undefined}
       data-page-kind="note"
       data-page-key={noteKey}
+      data-panel={panelId}
       data-text-size={textSize}
       tabIndex={-1}
       onFocus={(event) => {

@@ -56,6 +56,7 @@ export function NotePage({ panelId, view }: { panelId: string; view: NoteView })
       data-writing={writing || undefined}
       data-page-kind={view.kind}
       data-page-key={view.key}
+      data-panel={panelId}
       data-text-size={textSize}
       onFocus={(event) => {
         if (event.target.closest('[data-editor]') !== null) {
