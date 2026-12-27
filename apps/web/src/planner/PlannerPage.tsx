@@ -87,6 +87,7 @@ import {
 } from '../notes/openNotes.ts'
 import { AskedPage } from '../notes/AskedPage.tsx'
 import { isNoteGone } from '../notes/deleteNote.ts'
+import { LinkedFromContext } from '../notes/LinkedFrom.tsx'
 import { OpenPageContext, type OpenPage } from '../notes/useOpenPage.ts'
 import { DeletedNotice } from './DeletedNotice.tsx'
 import { OpenLinkContext, openLinkOn } from './openLink.ts'
@@ -959,38 +960,40 @@ function Planner({
                   <OpenNotesContext value={openNotesHere}>
                     <OpenLinkContext value={openLink}>
                       <OpenPageContext value={openPage}>
-                        <AskedPage isGone={isGone} sayDeleted={sayDeleted} />
-                        <DrawerFrame
-                          layout={resolveLayout(active.layout, focus, settings.weekRule)}
-                          openDrawers={openDrawers}
-                          nameOf={(node) => nodeTitle(node, locale, settings.weekRule)}
-                          onToggle={toggleDrawer}
-                          resizable={!active.preset}
-                          onResizeDrawer={(edge, size) => {
-                            update({
-                              ...settings,
-                              layouts: resizeDrawer(settings.layouts, active.id, edge, size),
-                            })
-                          }}
-                          renderNode={(node) => (
-                            <LayoutView
-                              layout={node}
-                              open={openChildren}
-                              onOpen={openChild}
-                              onResize={(splitId, sizes) => {
-                                update({
-                                  ...settings,
-                                  layouts: resizeLayout(
-                                    settings.layouts,
-                                    active.id,
-                                    splitId,
-                                    sizes,
-                                  ),
-                                })
-                              }}
-                            />
-                          )}
-                        />
+                        <LinkedFromContext value={settings.linkedFrom}>
+                          <AskedPage isGone={isGone} sayDeleted={sayDeleted} />
+                          <DrawerFrame
+                            layout={resolveLayout(active.layout, focus, settings.weekRule)}
+                            openDrawers={openDrawers}
+                            nameOf={(node) => nodeTitle(node, locale, settings.weekRule)}
+                            onToggle={toggleDrawer}
+                            resizable={!active.preset}
+                            onResizeDrawer={(edge, size) => {
+                              update({
+                                ...settings,
+                                layouts: resizeDrawer(settings.layouts, active.id, edge, size),
+                              })
+                            }}
+                            renderNode={(node) => (
+                              <LayoutView
+                                layout={node}
+                                open={openChildren}
+                                onOpen={openChild}
+                                onResize={(splitId, sizes) => {
+                                  update({
+                                    ...settings,
+                                    layouts: resizeLayout(
+                                      settings.layouts,
+                                      active.id,
+                                      splitId,
+                                      sizes,
+                                    ),
+                                  })
+                                }}
+                              />
+                            )}
+                          />
+                        </LinkedFromContext>
                       </OpenPageContext>
                     </OpenLinkContext>
                   </OpenNotesContext>

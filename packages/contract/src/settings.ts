@@ -68,6 +68,8 @@ export const SettingsUpdate = z.object({
     .record(z.string().max(100), z.array(Binding).max(5))
     .refine((keymap) => Object.keys(keymap).length <= 200, 'Too many commands'),
   layouts: Layouts,
+  /** Whether a page ends with the pages that link to it. The previous release does not know it. */
+  linkedFrom: z.boolean().default(true),
   // Focus mode is gone (ADR 0013): a stored or sent `focusMode` is dropped, like any unknown key.
 })
 export type SettingsUpdate = z.infer<typeof SettingsUpdate>
@@ -100,6 +102,7 @@ export const DEFAULT_SETTINGS: UserSettings = {
   weekRule: ISO_WEEK,
   keymap: {},
   layouts: DEFAULT_LAYOUTS,
+  linkedFrom: true,
 }
 
 export const SettingsResponse = z.object({ settings: UserSettings })

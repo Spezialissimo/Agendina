@@ -6,6 +6,7 @@ import type { Api } from '../api/client.ts'
 import { useApi } from '../app/AppProviders.tsx'
 import { withinTime } from '../app/timeLimit.ts'
 import { retryDelay } from '../editor/autosave.ts'
+import { dropBacklinksFrom } from './backlinks.ts'
 
 type TreeNotes = NoteTreeResponse['notes']
 
@@ -78,6 +79,7 @@ export async function dropCopies(queryClient: QueryClient, gone: ReadonlySet<str
     keys.map(({ note }) => queryClient.cancelQueries({ queryKey: note, exact: true })),
   )
   queryClient.setQueryData<TreeNotes>(TREE_KEY, (tree) => tree?.filter(({ key }) => !gone.has(key)))
+  dropBacklinksFrom(queryClient, gone)
   for (const { note, inside } of keys) {
     if (queryClient.getQueryData(note) !== undefined) queryClient.setQueryData(note, null)
     queryClient.removeQueries({ queryKey: inside, exact: true, type: 'inactive' })

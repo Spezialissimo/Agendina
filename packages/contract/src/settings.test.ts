@@ -259,6 +259,31 @@ describe('UserSettings', () => {
   })
 })
 
+describe('the "Linked from" switch', () => {
+  // As the previous release stores and sends them.
+  const before = {
+    ...DEFAULT_SETTINGS,
+    weekRule: US_WEEK,
+    keymap: { 'palette.open': ['Mod+KeyP'] },
+    layouts: withCustom(mornings),
+    linkedFrom: undefined,
+  }
+
+  it.each([
+    ['stored', UserSettings],
+    ['sent', SettingsUpdate],
+  ])('is on in settings %s without it, which keep everything else', (_, schema) => {
+    expect(schema.parse(before)).toEqual({ ...before, linkedFrom: true })
+  })
+
+  it.each([
+    ['stored', UserSettings],
+    ['sent', SettingsUpdate],
+  ])('stays off in settings %s with it off', (_, schema) => {
+    expect(schema.parse({ ...before, linkedFrom: false }).linkedFrom).toBe(false)
+  })
+})
+
 describe('SettingsUpdate', () => {
   // The release before named layouts sent only the single `layout`; it is no longer supported.
   it('requires the named layouts, and drops a single layout sent with them', () => {

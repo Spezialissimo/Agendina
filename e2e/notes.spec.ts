@@ -528,6 +528,68 @@ test('notes: a link in a page opens its note over the page, and there are ways b
   })
 })
 
+test('notes: what links to a page is listed at its end, and gone to from there', async ({
+  page,
+}, testInfo) => {
+  await enterAs(
+    page,
+    `from-${String(testInfo.retry)}-${String(testInfo.repeatEachIndex)}@example.com`,
+  )
+  const headers = { origin: new URL(page.url()).origin }
+  const garden = '3f2a0000-0000-4000-8000-000000000001'
+  await page.request.post('/api/notes/note', {
+    headers,
+    data: { key: garden, title: 'Garden', parentKey: 'root' },
+  })
+  await page.goto('/day/2027-04-06')
+  const text = (name: string) => page.getByRole('textbox', { name, exact: true })
+  const listed = page.getByRole('region', { name: 'Linked from' })
+  const week = page.locator('[data-page-kind="week"]')
+
+  await test.step('a link typed in the day shows on its note, once it is saved', async () => {
+    await dayPage(page, '2027-04-06').click()
+    await page.keyboard.type('- [ ] Sow in the [[Garden')
+    await expect(page.getByRole('option').first()).toContainText('Garden')
+    await page.keyboard.press('Enter')
+    await page.keyboard.type(' today')
+    await page.goto(`/note/${garden}`)
+    await expect(text('Garden')).toBeFocused()
+    await expect(listed.getByRole('button')).toHaveText([
+      // With the year, unless it is this one.
+      /^Tuesday, Apr 6(, 2027)?Sow in the Garden today$/,
+    ])
+  })
+
+  await test.step('its entry goes there', async () => {
+    await listed.getByRole('button').click()
+    await expect(dayPage(page, '2027-04-06')).toBeFocused()
+    await expect(page).toHaveURL(/2027-04-06$/)
+  })
+
+  await test.step('a link typed in the day shows on the week beside it', async () => {
+    await expect(week).toBeVisible()
+    await page.keyboard.press('ControlOrMeta+End')
+    await page.keyboard.press('Enter')
+    await page.keyboard.type('all of [week 14](/week/2027-04-08)')
+    // The next poll brings it.
+    await expect(week.getByRole('button', { name: /^Tuesday, Apr 6/ })).toContainText(
+      'all of week 14',
+      { timeout: 15_000 },
+    )
+  })
+
+  await test.step('the switch in Settings takes it away', async () => {
+    await page.getByRole('button', { name: 'Settings' }).click()
+    await page.getByRole('link', { name: 'General' }).click()
+    const shown = page.getByRole('switch', { name: 'Show Linked from' })
+    await expect(shown).toBeChecked()
+    await shown.click()
+    await page.getByRole('link', { name: 'Back to planner' }).click()
+    await expect(week).toBeVisible()
+    await expect(listed).toHaveCount(0)
+  })
+})
+
 test('notes: linked to and created with "[[", then followed', async ({ page }, testInfo) => {
   await enterAs(
     page,

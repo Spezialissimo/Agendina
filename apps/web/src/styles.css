@@ -2653,7 +2653,7 @@ button.week-grid-row[aria-current] {
   margin-top: 8px;
 }
 
-.note-page:has(> .note-cards) > .editor {
+.page:has(> :is(.note-cards, .linked-from)) > .editor {
   flex: none;
   min-height: 0;
 }
@@ -2752,6 +2752,52 @@ button.week-grid-row[aria-current] {
   font: 13px / 18px var(--font-ui);
 }
 
+/* The pages that link to this one, at its end. */
+.linked-from {
+  flex: none;
+  margin-top: 26px;
+  padding-top: 18px;
+  border-top: 1px solid var(--rule);
+}
+
+.linked-from h3 {
+  margin: 0 0 5px;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 20px;
+}
+
+/* Its words are in line with the text; pointed at, it reaches out on both sides. */
+.linked-from button {
+  display: block;
+  width: calc(100% + 20px);
+  margin: 0 -10px;
+  padding: 7px 10px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--soft);
+  font: 16px / 22px var(--font-writing);
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.linked-from :is(strong, span) {
+  display: block;
+}
+
+.linked-from strong {
+  font-weight: 600;
+}
+
+.linked-from :is(strong:not([data-untitled]), mark) {
+  color: var(--ink);
+}
+
+.linked-from mark {
+  background: none;
+}
+
 /* In the layout editor it has the header of a page. */
 .page-preview.note-page {
   padding-top: 26px;
@@ -2816,6 +2862,10 @@ button.week-grid-row[aria-current] {
 
   .note-card:hover {
     border-color: var(--ink);
+  }
+
+  .linked-from button:hover {
+    background: var(--desk);
   }
 }
 

@@ -79,6 +79,25 @@ export function pageLabel(kind: NoteKind, key: DayKey, locale: string, rule: Wee
     : weekTitle(key, rule)
 }
 
+/** What a page is called away from the planner: "Thursday, Dec 24", "Week 51", or with its year. */
+export function pageName(
+  kind: NoteKind,
+  key: DayKey,
+  locale: string,
+  rule: WeekRule,
+  today: DayKey,
+): string {
+  const thisYear = today.slice(0, 4)
+  if (kind === 'week') {
+    const year = String(weekNumber(key, rule).year)
+    return year === thisYear ? weekTitle(key, rule) : `${weekTitle(key, rule)}, ${year}`
+  }
+  return format(key, locale, {
+    ...{ weekday: 'long', month: 'short', day: 'numeric' },
+    ...(key.startsWith(thisYear) ? {} : { year: 'numeric' }),
+  })
+}
+
 /** E.g. "Week 44": the number of the week containing `day`. */
 export function weekTitle(day: DayKey, rule: WeekRule): string {
   return `Week ${String(weekNumber(day, rule).week)}`

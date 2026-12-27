@@ -7,6 +7,7 @@ import { noteQuery } from '../editor/useNoteDocument.ts'
 import { useOpenLink } from '../planner/openLink.ts'
 import { useFocusRequest, usePageFocus } from '../planner/pageFocus.ts'
 import { useTextSize } from '../planner/textSize.ts'
+import { LinkedFrom } from './LinkedFrom.tsx'
 import { NoteCards } from './NoteCards.tsx'
 import { NotePath } from './NotePath.tsx'
 import { useLevels } from './NotePanel.tsx'
@@ -77,6 +78,7 @@ export function NoteReader({
         />
       )}
       <NoteCards noteKey={noteKey} onOpen={onOpen} />
+      {note != null && <LinkedFrom kind="note" pageKey={noteKey} />}
     </section>
   )
 }
