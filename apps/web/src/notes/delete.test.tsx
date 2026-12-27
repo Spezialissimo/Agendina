@@ -1,4 +1,4 @@
-import { ROOT_NOTE, layoutOf, type LayoutNode } from '@agendina/core'
+import { ROOT_NOTE, buildNoteTree, layoutOf, type LayoutNode } from '@agendina/core'
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Api } from '../api/client.ts'
@@ -8,7 +8,7 @@ import { rest } from '../test/pointer.ts'
 import { renderApp } from '../test/render.tsx'
 import { startTestServer, type TestServer } from '../test/server.ts'
 import { settingsWithLayout } from '../test/settings.ts'
-import { forgetOpenNotes } from './openNotes.ts'
+import { forgetOpenNotes, rememberTree } from './openNotes.ts'
 
 const key = (n: number) => `3f2a0000-0000-4000-8000-${String(n).padStart(12, '0')}`
 const APPS = key(1)
@@ -315,6 +315,77 @@ describe('deleting a note', () => {
       look.disconnect()
       expect([...seen].filter((each) => each.endsWith('Untitled'))).toEqual([])
     })
+  })
+
+  it.each(['the app opened on', 'was just made'])(
+    'Back after a reload goes to the note above one that %s and was deleted elsewhere',
+    async (how) => {
+      const first = await open(
+        how === 'was just made' ? APPS : PLAN,
+        how === 'was just made' ? 'Apps' : 'Plan',
+      )
+      if (how === 'was just made') {
+        await first.user.click(within(browser()).getByRole('button', { name: 'New note here' }))
+        await standsOn('Untitled')
+      }
+      await act(rest)
+      const made = browser().dataset.pageKey ?? ''
+      const at = first.router.state.location
+      await first.user.click(screen.getByRole('button', { name: 'Next week' }))
+      await text('Monday, November 2, 2026')
+      await act(rest)
+      // With the browser elsewhere, so that no other entry knows where the note was.
+      await first.user.click(within(browser()).getByRole('button', { name: 'Notes' }))
+      await standsOn('Notes')
+      const entries = [at, first.router.state.location]
+      first.unmount()
+      forgetOpenNotes()
+      await api.deleteNotes(made, how === 'was just made' ? 1 : 3)
+      const { router } = renderApp(server, entries)
+      await text('Monday, November 2, 2026')
+      await act(rest)
+
+      await act(() => router.navigate(-1))
+
+      await text(DAY)
+      await standsOn('Apps')
+    },
+  )
+
+  it('opens the note of an entry without its place, when it is learnt right after Back', async () => {
+    const at = { layout: layoutId, covers: {} }
+    const { router } = renderApp(server, [
+      { pathname: '/day/2026-10-26', state: { openNotes: { ...at, browser: IDEAS } } },
+      { pathname: '/day/2026-10-26', state: { openNotes: { ...at, browser: APPS } } },
+    ])
+    await standsOn('Apps')
+    const tree = buildNoteTree(await api.noteTree())
+
+    await act(async () => {
+      const going = router.navigate(-1)
+      rememberTree(tree)
+      await going
+    })
+    await act(rest)
+
+    await standsOn('Ideas')
+    expect(router.state.location.state).toMatchObject({
+      openNotes: { browser: IDEAS, above: [PLAN, APPS, ROOT_NOTE] },
+    })
+  })
+
+  it('keeps the question open while the notes load, and the history entry learns the place', async () => {
+    const tree = holdRequests(server, /^GET .*tree/)
+    const { user, router } = await open(PLAN, 'Plan')
+    await user.click(more())
+    await user.click(screen.getByRole('menuitem', { name: 'Delete…' }))
+    expect(dialog()).toBeVisible()
+
+    await tree.release()
+    await act(rest)
+
+    expect(router.state.location.state).toMatchObject({ openNotes: { above: [APPS, ROOT_NOTE] } })
+    expect(dialog()).toHaveAccessibleName('Delete 3 notes?')
   })
 
   it.each(['title', 'conflict'])(

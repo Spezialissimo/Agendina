@@ -1,4 +1,5 @@
 import { useEffect, useEffectEvent, type RefObject } from 'react'
+import { NavigationType } from 'react-router'
 import { useOnNavigation } from '../app/AppProviders.tsx'
 import { useModal } from '../app/useModal.ts'
 import { usePageFocus } from '../planner/pageFocus.ts'
@@ -24,8 +25,9 @@ export function useNoteModal(
   const close = useEffectEvent(onClose)
   useEffect(
     () =>
-      onNavigation(() => {
-        close()
+      onNavigation(({ historyAction }) => {
+        // A history entry that only learns something is not left.
+        if (historyAction !== NavigationType.Replace) close()
       }),
     [onNavigation],
   )

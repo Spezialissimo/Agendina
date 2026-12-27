@@ -98,7 +98,7 @@ const notesInEntry = (state: unknown) => EntryState.safeParse(state).data?.openN
 function entryWith(state: unknown, layout: string, { browser, covers }: OpenNotes) {
   const others = typeof state === 'object' ? state : {}
   const added = notesInEntry(state)?.added
-  const above = levelsAbove(browser).slice(0, MOST_LEVELS)
+  const above = placeOf(browser)
   return { ...others, openNotes: { layout, browser, covers, above, ...(added && { added }) } }
 }
 
@@ -181,10 +181,31 @@ export function useOpenNotesHistory(
       stop()
     }
   }, [layoutId, navigate, currentPath, currentState, onNavigation])
+
+  // An entry made before the notes were loaded learns where its note is.
+  useEffect(() => {
+    const learn = () => {
+      // Back or Forward that is not rendered yet comes first: it still has to open its notes.
+      if (currentState() !== location.state) return
+      const found = notesInEntry(location.state)
+      if (found === undefined || (found.above ?? []).length > 0) return
+      if (placeOf(found.browser).length === 0) return
+      const state = entryWith(location.state, found.layout, found)
+      void navigate(currentPath(), { replace: true, state })
+    }
+    learn()
+    placeListeners.add(learn)
+    return () => {
+      placeListeners.delete(learn)
+    }
+  }, [location, navigate, currentPath, currentState])
 }
 
 /** Note → the note it was in when it was last seen: where to go once it is gone. */
 const parents = new Map<string, string>()
+
+/** Told when this tab has learnt where notes are. */
+const placeListeners = new Set<() => void>()
 
 /** Keeps where every note of `tree` is, also of those that were not opened yet. */
 export function rememberTree(tree: NoteTree): void {
@@ -192,6 +213,7 @@ export function rememberTree(tree: NoteTree): void {
     const parent = tree.parentOf(key)
     if (parent !== undefined) parents.set(key, parent)
   }
+  for (const listener of placeListeners) listener()
 }
 
 /** Keeps where note `key` is: in the last of `levels`, each of which is in the one before. */
@@ -214,6 +236,9 @@ function levelsAbove(note: string): string[] {
   }
   return [...levels]
 }
+
+/** As a history entry holds it. */
+const placeOf = (note: string) => levelsAbove(note).slice(0, MOST_LEVELS)
 
 const nearestAbove = (note: string, isThere: (key: string) => boolean): string =>
   levelsAbove(note).find(isThere) ?? ROOT_NOTE

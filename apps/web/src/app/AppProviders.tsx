@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createContext, useContext, useState, type ReactNode } from 'react'
+import type { NavigationType } from 'react-router'
 import type { Platform, Screen } from '@agendina/core'
 import { Api } from '../api/client.ts'
 import { UI_LOCALE } from '../locale.ts'
@@ -24,7 +25,7 @@ interface Environment {
   /** The state of the router's current history entry, also read at call time. */
   currentState: () => unknown
   /** Calls `listener` after each change of the router's state, before React renders it. */
-  onNavigation: (listener: () => void) => () => void
+  onNavigation: (listener: (change: { historyAction: NavigationType }) => void) => () => void
 }
 
 const EnvironmentContext = createContext<Environment | undefined>(undefined)
