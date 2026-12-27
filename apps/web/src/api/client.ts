@@ -194,6 +194,7 @@ export class Api {
       title?: string | undefined
       parentKey?: string | undefined
       links?: PageTarget[] | undefined
+      onlyLinks?: boolean | undefined
     } = {},
   ): Promise<SaveResult> {
     return this.saveOrConflict(

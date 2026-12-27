@@ -29,6 +29,8 @@ interface SaveOptions {
   appliesFrom?: string | undefined
   /** The pages the text links to (see SaveNoteRequest). The text is never read to check them. */
   links?: readonly PageTarget[] | undefined
+  /** The page is not made or brought back (see SaveNoteRequest). */
+  onlyLinks?: boolean | undefined
   /** For notes, with `parentKey`: used only when the note is not there (see SaveNoteRequest). */
   title?: string | undefined
   parentKey?: string | undefined
@@ -98,7 +100,7 @@ export async function saveNote(
   content: string,
   baseRevision: number,
   now: Date,
-  { templateRevision, appliesFrom, links, title, parentKey }: SaveOptions = {},
+  { templateRevision, appliesFrom, links, onlyLinks, title, parentKey }: SaveOptions = {},
 ): Promise<SaveResult> {
   return changeNotes<SaveResult>(db, userId, async (trx) => {
     const current = await findRow(trx, userId, kind, key, { includeDeleted: true })
@@ -107,6 +109,7 @@ export async function saveNote(
         ? undefined
         : await templateOf(trx, userId, kind, templateRevision)
     const isThere = current !== undefined && current.deleted_at === null
+    if (onlyLinks === true && !isThere) throw new ApiError(404, 'not_found')
     const place =
       kind === 'note' && !isThere
         ? await placeOfMissing(trx, userId, key, title, parentKey)

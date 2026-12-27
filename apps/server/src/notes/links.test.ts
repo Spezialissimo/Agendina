@@ -29,6 +29,7 @@ interface Body {
   links?: PageTarget[]
   title?: string
   parentKey?: string
+  onlyLinks?: boolean
 }
 
 describe.each(testDatabases())('page links on $kind', ({ create }) => {
@@ -340,6 +341,33 @@ describe.each(testDatabases())('page links on $kind', ({ create }) => {
       await save(PAGE, { content: 'back', baseRevision: 2 })
 
       expect(await linking(note(A))).toEqual([])
+    })
+  })
+
+  describe('a list alone, for the text that it says', () => {
+    it.each([PAGE, week(SATURDAY)])('is stored, and never brings back the page', async (page) => {
+      await write(page, [])
+      await put(page, { content: 'text', baseRevision: 1, links: [note(A)], onlyLinks: true })
+      expect(await linking(note(A))).toEqual([page])
+      await remove(page, 'baseRevision=1')
+
+      const res = await put(page, {
+        content: 'text',
+        baseRevision: 1,
+        links: [note(A)],
+        onlyLinks: true,
+      })
+
+      expect(res.status).toBe(404)
+      expect(await linking(note(A))).toEqual([])
+      // A text brings it back, as before.
+      expect((await put(page, { content: 'text', baseRevision: 1 })).status).toBe(200)
+    })
+
+    it('makes no page either', async () => {
+      const res = await put(PAGE, { content: '', baseRevision: 0, links: [], onlyLinks: true })
+
+      expect(res.status).toBe(404)
     })
   })
 

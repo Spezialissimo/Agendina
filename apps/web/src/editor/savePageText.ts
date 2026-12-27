@@ -3,7 +3,7 @@ import { ApiError, type Api } from '../api/client.ts'
 import { retryDelay } from './autosave.ts'
 import { pageTargets } from './pageLinks.ts'
 
-type Options = Omit<NonNullable<Parameters<Api['saveNote']>[4]>, 'links'>
+type Options = Omit<NonNullable<Parameters<Api['saveNote']>[4]>, 'links' | 'onlyLinks'>
 
 /**
  * Saves the text of a page with the list of the pages it links to (ADR 0017). Everything that
@@ -46,10 +46,14 @@ async function sendLinks(
     try {
       merged ??= await api.getNote(kind, key)
       if (merged === null) return
-      // Without a title and a place, so that it never brings back a note that was deleted. If there
-      // is a newer text, the server ignores the list: who saved that has sent its own.
+      // Never brings back a page that was deleted. If there is a newer text, the server ignores the
+      // list: who saved that has sent its own.
       const links = pageTargets(merged.content)
-      await api.saveNote(kind, key, merged.content, merged.revision, { keepalive, links })
+      await api.saveNote(kind, key, merged.content, merged.revision, {
+        keepalive,
+        links,
+        onlyLinks: true,
+      })
       return
     } catch (error) {
       if (isFinal(error)) return

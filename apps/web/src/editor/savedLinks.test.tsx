@@ -6,6 +6,7 @@ import { Api } from '../api/client.ts'
 import { forgetOpenNotes } from '../notes/openNotes.ts'
 import { applyTemplate } from '../templates/applyTemplate.ts'
 import { replaceText, typeInto } from '../test/editor.ts'
+import { holdRequests } from '../test/heldSaves.ts'
 import { renderApp } from '../test/render.tsx'
 import { startTestServer, type TestServer } from '../test/server.ts'
 import { settingsWithLayout } from '../test/settings.ts'
@@ -376,6 +377,37 @@ describe('the list of links of a page', () => {
       expect(await stored('note', SHED)).toEqual([])
     })
   })
+
+  it.each(['day', 'week'] as const)(
+    'never writes back a %s that is deleted by then',
+    async (kind) => {
+      await api.saveNote(kind, KEY, 'a\n\nb', 0)
+      await api.saveNote(kind, KEY, 'a2\n\nb', 1)
+      const appApi = new Api((input, init) => server.fetch(input, init))
+      const lists = holdRequests(server, /^PUT /)
+      // The save itself arrives; the list for the merged text is held back.
+      const saving = savePageText(appApi, kind, KEY, `a\n\n${TO_HOME}`, 1, {})
+      await waitFor(() => {
+        expect(lists.count()).toBe(1)
+      })
+      const again = holdRequests(server, /^PUT /)
+      await lists.release()
+      await saving
+      await waitFor(() => {
+        expect(again.count()).toBe(1)
+      })
+      const res = await server.fetch(`/api/notes/${kind}/${KEY}?baseRevision=3`, {
+        method: 'DELETE',
+      })
+      expect(res.ok).toBe(true)
+
+      await again.release()
+      await later(120_000)
+
+      expect(await api.getNote(kind, KEY)).toBeNull()
+      expect(await stored(kind, KEY)).toEqual([])
+    },
+  )
 
   describe('of pages brought up to a template', () => {
     const template = async (kind: NoteKind, texts: string[]) => {
