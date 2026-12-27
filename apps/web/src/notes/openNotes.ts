@@ -73,24 +73,35 @@ const EntryState = z.object({
     layout: z.string(),
     browser: NoteId,
     covers: z.record(z.string(), z.object({ note: NoteId, over: z.string() })),
-    /** This entry was added to show `browser`, right after the one it was opened from. */
+    /** This entry was added by `browse`: the one before it is what it was opened from. */
     added: z.literal(true).optional(),
   }),
 })
 
 const notesInEntry = (state: unknown) => EntryState.safeParse(state).data?.openNotes
 
+/** `state` with the notes it holds changed: everything else in it stays, `added` too. */
 function entryWith(state: unknown, layout: string, { browser, covers }: OpenNotes) {
   const others = typeof state === 'object' ? state : {}
-  return { ...others, openNotes: { layout, browser, covers } }
+  const added = notesInEntry(state)?.added
+  return { ...others, openNotes: { layout, browser, covers, ...(added && { added }) } }
 }
+
+/** The layout on screen, if it has a notes browser. */
+let layoutWithBrowser: string | undefined
+
+/** What to push an entry with, so that it holds the notes open now without another call. */
+export const notesForNewEntry = () =>
+  layoutWithBrowser === undefined
+    ? undefined
+    : entryWith(undefined, layoutWithBrowser, readOpenNotes(layoutWithBrowser))
 
 /** Whether `takeBack` is going back: the browser stands where it should before it arrives. */
 let takingBack = false
 
 /**
  * Opens again what was open whenever Back, Forward or a reload arrives at a history entry. Every
- * entry holds what the browser of layout `layoutId` showed there, also one made by a change of day;
+ * entry holds what the browser of layout `layoutId` showed there: one that comes without is filled;
  * without a browser in the layout (`undefined`) entries are left as they are.
  */
 export function useOpenNotesHistory(layoutId: string | undefined): void {
@@ -118,6 +129,7 @@ export function useOpenNotesHistory(layoutId: string | undefined): void {
   const currentState = useCurrentState()
   const onNavigation = useOnNavigation()
   useEffect(() => {
+    layoutWithBrowser = layoutId
     if (layoutId === undefined) return
     const fill = () => {
       const state = currentState()
@@ -128,9 +140,13 @@ export function useOpenNotesHistory(layoutId: string | undefined): void {
     fill()
     // Not from the rendered location: of two quick changes of day, only the last is rendered.
     // After the router is done with the navigation it tells about.
-    return onNavigation(() => {
+    const stop = onNavigation(() => {
       queueMicrotask(fill)
     })
+    return () => {
+      layoutWithBrowser = undefined
+      stop()
+    }
   }, [layoutId, navigate, currentPath, currentState, onNavigation])
 }
 

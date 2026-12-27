@@ -226,7 +226,7 @@ export function useNoteTitleDocument(key: string | undefined) {
 
 const noTitle = () => () => undefined
 
-/** Whether the title of note `key` is still to be saved, wherever it was typed. */
+/** Whether the title of note `key` is still to be saved (or being saved), wherever it was typed. */
 export function useTitleUnsaved(key: string | undefined): boolean {
   const document = useNoteTitleDocument(key)
   return useSyncExternalStore(

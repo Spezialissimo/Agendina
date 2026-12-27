@@ -57,6 +57,7 @@ import { MonthPopupContext, PlannerContext } from './PlannerContext.tsx'
 import { PageFocus, PageFocusContext, focusTarget, type PageFocusApi } from './pageFocus.ts'
 import { useCurrentDay } from './useCurrentDay.ts'
 import { useLiveUpdates } from './useLiveUpdates.ts'
+import { useOpenDay } from './useOpenDay.ts'
 import { useReturnFocus } from './useReturnFocus.ts'
 import { useSettings } from './useSettings.ts'
 import { nodeTitle } from './weeks.ts'
@@ -205,6 +206,7 @@ function Planner({
   const locale = useLocale()
   const api = useApi()
   const navigate = useNavigate()
+  const openDay = useOpenDay()
   const queryClient = useQueryClient()
   const { settings, isError, saveFailed, update, save, flush } = useSettings()
   const live = useLiveUpdates()
@@ -640,7 +642,7 @@ function Planner({
     (id: CommandId) => {
       const go = (day: DayKey, keepOpenPage = false) => {
         focusAfterNavigation(day, undefined, { keepOpenPage })
-        void navigate(`/day/${day}`)
+        openDay(day)
       }
       switch (id) {
         case 'focus.previousDay':
@@ -721,6 +723,7 @@ function Planner({
       currentDay,
       today,
       navigate,
+      openDay,
       signOut,
       editTemplate,
       focusAfterNavigation,

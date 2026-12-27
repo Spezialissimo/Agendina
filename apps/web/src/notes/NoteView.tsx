@@ -18,7 +18,7 @@ import { PageText, PageTools } from '../planner/PageText.tsx'
 import { useTextSize } from '../planner/textSize.ts'
 import { NoteCards } from './NoteCards.tsx'
 import { isDraft } from './newNote.ts'
-import { cleanTitle } from './noteTitle.ts'
+import { cleanTitle, useTitleUnsaved } from './noteTitle.ts'
 import { titleOf, UNTITLED } from './titleOf.ts'
 import { useNoteTitle } from './useNoteTitle.ts'
 import { useNoteTree } from './useNoteTree.ts'
@@ -57,14 +57,18 @@ export function NoteView(props: Props) {
   const title = useNoteTitle(noteKey)
   const draft = isDraft(saved.data)
 
-  // Only once the note is loaded: a title typed before would take the place of the stored one,
-  // which the tree may have as it was. One typed already is there, whatever became of the note.
-  const ready = saved.data != null || title.status !== 'loading'
-  const shownTitle =
-    title.status === 'loading'
-      ? (saved.data?.title ?? tree?.get(noteKey)?.title ?? '')
+  const titleUnsaved = useTitleUnsaved(noteKey)
+
+  // The title that this tab remembers may be out of date by now, as may the tree's: until the note
+  // is loaded, or is known to be gone, only one typed here counts.
+  const loaded = saved.data !== undefined || titleUnsaved
+  const inTree = tree?.get(noteKey)?.title
+  const shownTitle = !loaded
+    ? (inTree ?? title.title)
+    : title.status === 'loading'
+      ? (saved.data?.title ?? inTree ?? '')
       : title.title
-  const label = !ready && shownTitle === '' ? 'Note' : titleOf({ title: shownTitle })
+  const label = !loaded && shownTitle === '' ? 'Note' : titleOf({ title: shownTitle })
 
   // The focus was in the note shown before: it stays in the panel, but not in what can be typed in.
   const hadFocus = useRef(false)
@@ -98,7 +102,7 @@ export function NoteView(props: Props) {
         {...props}
         title={{ ...title, title: shownTitle }}
         label={label}
-        titleReady={ready}
+        titleLoaded={loaded}
         draft={draft}
         writing={writing}
         section={section}
@@ -120,7 +124,7 @@ function NoteContent({
   onGone,
   title,
   label,
-  titleReady,
+  titleLoaded,
   draft,
   writing,
   section,
@@ -128,8 +132,8 @@ function NoteContent({
 }: Props & {
   title: ReturnType<typeof useNoteTitle>
   label: string
-  /** Whether the title can be written in. */
-  titleReady: boolean
+  /** Whether the title can be written in: one that is not loaded would be overwritten unseen. */
+  titleLoaded: boolean
   draft: boolean
   writing: boolean
   section: RefObject<HTMLElement | null>
@@ -169,7 +173,7 @@ function NoteContent({
         ) : (
           <TitleField
             title={title.title}
-            ready={titleReady}
+            state={titleLoaded ? 'loaded' : document.isError ? 'failed' : 'loading'}
             autoFocus={startsInTitle}
             onChange={title.edit}
             onEnter={() => {
@@ -211,22 +215,25 @@ const endsComposition = (event: globalThis.KeyboardEvent) =>
   // eslint-disable-next-line @typescript-eslint/no-deprecated
   event.isComposing || event.keyCode === 229
 
+/** What an empty title says. */
+const HINTS = { loaded: UNTITLED, loading: 'Loading…', failed: 'Not loaded' }
+
 /** A title to write in. It is one line of text, and wraps: a copy under it gives it its height. */
 function TitleField({
   title,
-  ready,
+  state,
   autoFocus,
   onChange,
   onEnter,
 }: {
   title: string
-  /** False until it is loaded: it can hold the cursor, but not be changed. */
-  ready: boolean
+  /** Until it is loaded, it can hold the cursor but not be changed. */
+  state: keyof typeof HINTS
   autoFocus: boolean
   onChange: (title: string) => void
   onEnter: () => void
 }) {
-  const hint = ready ? UNTITLED : ''
+  const hint = HINTS[state]
   const field = useRef<HTMLTextAreaElement>(null)
   // Where the cursor goes after a title that is not kept as typed, which would move it to the end.
   const cursor = useRef<number>(undefined)
@@ -246,8 +253,8 @@ function TitleField({
         aria-label="Title"
         placeholder={hint}
         // Not `disabled`, which would drop the focus.
-        readOnly={!ready}
-        aria-busy={!ready}
+        readOnly={state !== 'loaded'}
+        aria-busy={state === 'loading'}
         rows={1}
         enterKeyHint="next"
         value={title}

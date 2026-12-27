@@ -1,16 +1,16 @@
 import type { CalendarView } from '@agendina/core'
 import { useState } from 'react'
-import { useNavigate } from 'react-router'
 import { MonthGrid, monthOf, type Month } from './MonthPicker.tsx'
 import { usePlannerContext } from './PlannerContext.tsx'
 import { usePageFocus } from './pageFocus.ts'
+import { useOpenDay } from './useOpenDay.ts'
 
 /**
  * The calendar panel: a month that is always open, to pick a day from. It shows the month of the
  * focused day; the arrows browse other months until the focused day changes.
  */
 export function CalendarPage({ view }: { view: CalendarView }) {
-  const navigate = useNavigate()
+  const openDay = useOpenDay()
   const { weekRule } = usePlannerContext()
   const { focusAfterNavigation } = usePageFocus()
   const [browsed, setBrowsed] = useState<{ from: string; month: Month }>({
@@ -33,7 +33,7 @@ export function CalendarPage({ view }: { view: CalendarView }) {
           onPick={(day) => {
             // Picking a day writes in that day, as in the week strip.
             focusAfterNavigation(day, 'day')
-            void navigate(`/day/${day}`)
+            openDay(day)
           }}
         />
       </div>

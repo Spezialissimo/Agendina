@@ -1,9 +1,11 @@
 import type { Note } from '@agendina/contract'
 import { ROOT_NOTE, type LayoutNode } from '@agendina/core'
+import { QueryClient } from '@tanstack/react-query'
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import type { Location } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Api } from '../api/client.ts'
+import { SAVE_DELAY_MS } from '../editor/autosave.ts'
 import { editorText, placeCursor, replaceText, typeInto } from '../test/editor.ts'
 import { holdRequests } from '../test/heldSaves.ts'
 import { rest } from '../test/pointer.ts'
@@ -230,6 +232,7 @@ describe('the notes browser', () => {
       expect(titleField()).toHaveValue('')
       expect(titleField()).toHaveAttribute('readonly')
       expect(titleField()).toHaveAttribute('aria-busy', 'true')
+      expect(titleField()).toHaveAttribute('placeholder', 'Loading…')
       await reading.release()
 
       await waitFor(() => {
@@ -266,6 +269,16 @@ describe('the notes browser', () => {
       })
     })
 
+    it('says that it was not loaded when the reads fail, and is not busy any more', async () => {
+      const { reading } = await reopenOnPlan(new RegExp(`^GET /api/notes/(tree|note/${PLAN})$`))
+      await reading.fail()
+      expect(await inBrowser().findByText(/could not be loaded/)).toBeVisible()
+
+      expect(titleField()).toHaveAttribute('placeholder', 'Not loaded')
+      expect(titleField()).toHaveAttribute('readonly')
+      expect(titleField()).not.toHaveAttribute('aria-busy', 'true')
+    })
+
     it('cannot be typed in when the note cannot be read, until it is', async () => {
       const { user, reading } = await reopenOnPlan(NOTE)
       await reading.fail()
@@ -280,6 +293,74 @@ describe('the notes browser', () => {
       await news()
 
       expect(await api.getNote('note', PLAN)).toMatchObject(stored)
+    })
+  })
+
+  describe('the title of a note shown earlier, which the cache has dropped since', () => {
+    const NOTE = new RegExp(`^GET /api/notes/note/${PLAN}$`)
+    /** Plan was on show, and left; `meanwhile` happens; then its query is dropped, as after 5 minutes. */
+    const planDropped = async (
+      meanwhile?: (view: ReturnType<typeof renderApp>) => Promise<void>,
+    ) => {
+      const mounted = vi.spyOn(QueryClient.prototype, 'mount')
+      const view = await openPlan()
+      await meanwhile?.(view)
+      await view.user.click(level('Apps'))
+      await standsOn('Apps')
+      const queryClient = mounted.mock.contexts[0] as QueryClient
+      await act(rest)
+      queryClient.removeQueries({ queryKey: ['note', 'note', PLAN] })
+      return view
+    }
+
+    it.each(['held', 'failing'])('cannot be changed while the read is %s', async (how) => {
+      const { user } = await planDropped()
+      await api.updateNote(PLAN, { title: 'Newer' })
+      const reading = holdRequests(server, NOTE)
+      await user.click(await card(/^Plan/))
+      if (how === 'failing') {
+        await reading.fail()
+        expect(await inBrowser().findByText(/could not be loaded/)).toBeVisible()
+      }
+
+      await user.click(titleField())
+      await user.keyboard('x')
+
+      expect(titleField()).toHaveAttribute('readonly')
+      expect(titleField()).not.toHaveValue('Planx')
+      if (how === 'held') {
+        await reading.release()
+        await waitFor(() => {
+          expect(titleField()).toHaveValue('Newer')
+        })
+        expect(titleField()).not.toHaveAttribute('readonly')
+      }
+      await act(() => new Promise((resolve) => setTimeout(resolve, SAVE_DELAY_MS + 100)))
+      expect(await api.getNote('note', PLAN)).toMatchObject({ title: 'Newer' })
+    })
+
+    it('can be changed while it is itself not saved', async () => {
+      const real = server.fetch
+      const { user } = await planDropped(async (view) => {
+        server.fetch = (input, init) =>
+          init?.method === 'PATCH' || NOTE.test(`${init?.method ?? 'GET'} ${input}`)
+            ? Promise.reject(new TypeError('Failed to fetch'))
+            : real(input, init)
+        await view.user.type(titleField(), ' B')
+      })
+      await user.click(await card(/^Plan/))
+      expect(await inBrowser().findByText(/could not be loaded/)).toBeVisible()
+
+      await user.type(titleField(), 'C')
+
+      expect(titleField()).toHaveValue('Plan BC')
+      server.fetch = real
+      act(() => {
+        window.dispatchEvent(new Event('online'))
+      })
+      await waitFor(async () => {
+        expect(await api.getNote('note', PLAN)).toMatchObject({ title: 'Plan BC' })
+      })
     })
   })
 
@@ -500,6 +581,26 @@ describe('the notes browser', () => {
       })
     })
 
+    it('leaves no double entry when it fails after going elsewhere and Back', async () => {
+      const { user, router } = await openPlan()
+      const post = holdRequests(server, /^POST /)
+      await user.click(newNote())
+      await waitFor(() => {
+        expect(post.count()).toBe(1)
+      })
+      await user.click(level('Notes'))
+      await standsOn('Notes')
+      await back(router)
+      await standsOn('Untitled')
+
+      await post.fail()
+
+      await screen.findByText(FAILED)
+      await standsOn('Plan')
+      await back(router)
+      await standsOn('Apps')
+    })
+
     it('leaves the day alone when it fails after a change of day', async () => {
       const { user, router } = await openPlan()
       const post = holdRequests(server, /^POST /)
@@ -589,6 +690,22 @@ describe('the notes browser', () => {
       await back(router, -2)
 
       await textOf('Monday, November 2, 2026')
+      await standsOn('Plan')
+    })
+
+    it('go to it where the planner was come back to from Settings', async () => {
+      const { user, router } = await openPlan()
+      await user.click(screen.getByRole('button', { name: 'Settings' }))
+      await user.click(await screen.findByRole('link', { name: /Back/ }))
+      await standsOn('Plan')
+      await user.click(screen.getByRole('button', { name: 'Next week' }))
+      await textOf('Monday, November 2, 2026')
+      await user.click(level('Notes'))
+      await standsOn('Notes')
+
+      await back(router, -2)
+
+      await textOf(DAY)
       await standsOn('Plan')
     })
 
