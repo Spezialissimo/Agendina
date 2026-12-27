@@ -1,6 +1,7 @@
 import { QueryClientProvider, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState, type ReactNode } from 'react'
 import { ApiContext, useApi } from '../app/AppProviders.tsx'
+import { forgetWrittenIn } from '../editor/focusedEditor.ts'
 import { AuthClientContext } from './authClient.ts'
 import { Accounts, SessionContext } from './session.ts'
 
@@ -25,6 +26,7 @@ export function SignedIn({
     // What is left from before the login expired: now, not at its next try.
     void session.saveAll()
     return () => {
+      forgetWrittenIn()
       // The planner may have asked for something again, on its way off the screen.
       if (session.hasEnded()) queryClient.clear()
     }

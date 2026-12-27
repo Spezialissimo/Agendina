@@ -4,33 +4,42 @@ import { EditorView } from '@codemirror/view'
 /** What of a page is typed in: its text, or the title of a note. */
 export const WRITTEN_IN = '[data-editor], [data-page-title]'
 
-let lastFocused: EditorView | undefined
-/** The title that had focus after the editor above did. */
-let lastTitle: HTMLElement | undefined
+/** What was typed in last. It holds the account's text, so it is forgotten with the session. */
+export const writtenIn: {
+  editor: EditorView | undefined
+  /** The title that had focus after the editor did. */
+  title: HTMLElement | undefined
+} = { editor: undefined, title: undefined }
 
 /** Remembers the page editor the user last typed in, for commands run from the palette. */
 export const rememberFocus = EditorView.domEventHandlers({
   focus(_event, view) {
-    lastFocused = view
-    lastTitle = undefined
+    writtenIn.editor = view
+    writtenIn.title = undefined
     return false
   },
 })
 
+/** Its editors and titles are gone from the screen: what they held is not kept either. */
+export function forgetWrittenIn(): void {
+  writtenIn.editor = undefined
+  writtenIn.title = undefined
+}
+
 /** Remembers that the user was last in the title `field`, not in an editor. */
 export function rememberTitle(field: HTMLElement): void {
-  lastTitle = field
+  writtenIn.title = field
 }
 
 /** The title that the user was last in, if it is still on screen and no editor was used since. */
 export const titleInUse = (): HTMLElement | undefined =>
-  lastTitle?.isConnected === true ? lastTitle : undefined
+  writtenIn.title?.isConnected === true ? writtenIn.title : undefined
 
 /** The page editor that has focus, or else the one last used, if it is still on screen. */
 export function focusedEditor(): EditorView | undefined {
   const content = document.activeElement?.closest('.cm-content')
   const focused = content instanceof HTMLElement ? EditorView.findFromDOM(content) : null
-  return focused ?? (lastFocused?.dom.isConnected === true ? lastFocused : undefined)
+  return focused ?? (writtenIn.editor?.dom.isConnected === true ? writtenIn.editor : undefined)
 }
 
 /** What the user last typed in, if it is still on screen: an editor's text, or a title. */

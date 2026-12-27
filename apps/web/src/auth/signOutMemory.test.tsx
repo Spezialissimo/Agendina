@@ -3,6 +3,7 @@ import { QueryClient } from '@tanstack/react-query'
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Api } from '../api/client.ts'
+import { writtenIn } from '../editor/focusedEditor.ts'
 import { NoteTitleDocument } from '../notes/noteTitle.ts'
 import { forgetOpenNotes } from '../notes/openNotes.ts'
 import { editorText, replaceText } from '../test/editor.ts'
@@ -151,6 +152,7 @@ describe('what the tab keeps of an account', () => {
       ...stringsIn(sessions, 'sessions'),
       ...stringsIn(titles, 'titles'),
       ...stringsIn(entries, 'history'),
+      ...stringsIn(writtenIn.editor?.state.doc.toString(), 'last editor'),
       ...stringsIn(Object.entries(localStorage), 'localStorage'),
       ...stringsIn(Object.entries(sessionStorage), 'sessionStorage'),
       ...stringsIn(document.body.innerHTML, 'page'),
@@ -162,6 +164,7 @@ describe('what the tab keeps of an account', () => {
     expect(clients.size).toBeGreaterThan(1)
     expect(sessions.size).toBeGreaterThan(0)
     expect(titles.size).toBeGreaterThan(0)
+    expect(writtenIn).toEqual({ editor: undefined, title: undefined })
     expect(kept()).toEqual([])
     for (const each of accounts) expect(Object.values(each)).toEqual([new Map()])
     expect(queries().map(({ queryKey }) => queryKey)).toEqual([['auth']])
@@ -173,6 +176,21 @@ describe('what the tab keeps of an account', () => {
   it('is nothing once it is signed out', async () => {
     const { user } = await open()
     expect(kept()).not.toEqual([])
+
+    await signOut(user)
+    await signedOut()
+
+    await nothingIsKept()
+  })
+
+  it('is nothing of the text and the title that were written in last', async () => {
+    const { user } = await open()
+    act(() => {
+      screen.getByRole('textbox', { name: DAY }).focus()
+      screen.getByRole('textbox', { name: 'Title' }).focus()
+    })
+    expect(writtenIn.editor?.state.doc.toString()).toContain(MARK)
+    expect(writtenIn.title).toHaveValue(`Plan ${MARK}`)
 
     await signOut(user)
     await signedOut()
