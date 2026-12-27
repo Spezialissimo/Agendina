@@ -122,6 +122,8 @@ describe('moving a note', () => {
       await user.keyboard('{ArrowDown}')
       expect(screen.getByRole('menuitem', { name: 'Move to…' })).toHaveFocus()
       await user.keyboard('{ArrowDown}')
+      expect(screen.getByRole('menuitem', { name: 'Delete…' })).toHaveFocus()
+      await user.keyboard('{ArrowDown}')
       expect(screen.getByRole('menuitem', { name: 'Move to…' })).toHaveFocus()
       await user.keyboard('{Escape}')
 

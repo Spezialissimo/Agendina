@@ -17,6 +17,8 @@ const MARGIN = 8
 interface Item {
   key: string
   label: ReactNode
+  /** It takes something away. */
+  danger?: boolean
   onChoose: () => void
 }
 
@@ -167,11 +169,12 @@ function Menu({
       aria-label={name}
       onKeyDown={onKeyDown}
     >
-      {items.map(({ key, label, onChoose }) => (
+      {items.map(({ key, label, danger, onChoose }) => (
         <button
           key={key}
           type="button"
           role="menuitem"
+          data-danger={danger || undefined}
           tabIndex={-1}
           onClick={() => {
             // The item goes, and what it opens gives the focus back to where it was.

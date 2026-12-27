@@ -56,6 +56,7 @@ export function forgetOpenNotes(): void {
   inThisTab.clear()
   takingBack = false
   parents.clear()
+  deleted.clear()
 }
 
 function subscribe(listener: () => void): () => void {
@@ -105,9 +106,13 @@ let takingBack = false
 /**
  * Opens again what was open whenever Back, Forward or a reload arrives at a history entry. Every
  * entry holds what the browser of layout `layoutId` showed there: one that comes without is filled;
- * without a browser in the layout (`undefined`) entries are left as they are.
+ * without a browser in the layout (`undefined`) entries are left as they are. In place of a note
+ * that is deleted it opens the nearest one above; `isThere` says whether a note is in the tree.
  */
-export function useOpenNotesHistory(layoutId: string | undefined): void {
+export function useOpenNotesHistory(
+  layoutId: string | undefined,
+  isThere: (key: string) => boolean,
+): void {
   const location = useLocation()
   const arrivedBy = useNavigationType()
   const navigate = useNavigate()
@@ -118,7 +123,15 @@ export function useOpenNotesHistory(layoutId: string | undefined): void {
     takingBack = false
     if (found === undefined) return
     if (!ownStep) {
-      writeOpenNotes(found.layout, { browser: found.browser, covers: found.covers })
+      // Another device may have brought one back.
+      const isGone = (key: string) => deleted.has(key) && !isThere(key)
+      const note = found.browser
+      const browser = isGone(note) ? nearestAbove(note, (key) => !isGone(key)) : note
+      const open = { browser, covers: found.covers }
+      writeOpenNotes(found.layout, open)
+      if (browser === note) return
+      const state = entryWith(location.state, found.layout, open)
+      void navigate(location.pathname, { replace: true, state })
       return
     }
     // The note of this entry may have turned out to be gone meanwhile, and the browser moved on.
@@ -126,7 +139,7 @@ export function useOpenNotesHistory(layoutId: string | undefined): void {
     if (open.browser === found.browser) return
     const state = entryWith(location.state, found.layout, open)
     void navigate(location.pathname, { replace: true, state })
-  }, [location, arrivedBy, navigate])
+  }, [location, arrivedBy, navigate, isThere])
 
   const currentPath = useCurrentPath()
   const currentState = useCurrentState()
@@ -155,6 +168,14 @@ export function useOpenNotesHistory(layoutId: string | undefined): void {
 
 /** Note → the note it was in when it was last seen: where to go once it is gone. */
 const parents = new Map<string, string>()
+
+/** Notes that this tab knows were deleted. */
+const deleted = new Set<string>()
+
+/** `gone` are deleted: Back and Forward do not open them again. */
+export function passBy(gone: Iterable<string>): void {
+  for (const key of gone) deleted.add(key)
+}
 
 /** Keeps where note `key` is: in the last of `levels`, each of which is in the one before. */
 export function rememberPlace(key: string, levels: readonly { key: string }[]): void {
@@ -223,6 +244,7 @@ export function useOpenNotesActionsIn(layoutId: string) {
        * `isThere`, and returns that. Back does not return to `note`.
        */
       leave: (note: string, isThere: (key: string) => boolean): string => {
+        passBy([note])
         const next = { ...readOpenNotes(layoutId), browser: nearestAbove(note, isThere) }
         writeOpenNotes(layoutId, next)
         if (inEntry() !== undefined) replaceEntry(next)

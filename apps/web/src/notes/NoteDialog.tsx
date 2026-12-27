@@ -1,9 +1,6 @@
-import { useEffect, useEffectEvent, useId, useRef, type ReactNode } from 'react'
+import { useId, useRef, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { useOnNavigation } from '../app/AppProviders.tsx'
-import { useModal } from '../app/useModal.ts'
-import { usePageFocus } from '../planner/pageFocus.ts'
-import { giveFocusBack } from '../planner/writingPlace.ts'
+import { useNoteModal } from './useNoteModal.ts'
 
 /**
  * A dialog about a note, with the tree (`children`) to choose a place from. Modal; afterwards the
@@ -37,26 +34,12 @@ export function NoteDialog({
   const id = useId()
   const backdrop = useRef<HTMLDivElement>(null)
   const cancel = useRef<HTMLButtonElement>(null)
-  const { store } = usePageFocus()
-  useModal(backdrop, {
+  useNoteModal(backdrop, {
     first: () =>
       backdrop.current?.querySelector<HTMLElement>('[role="treeitem"][tabindex="0"]') ??
       cancel.current,
-    onEscape: onClose,
-    giveBack: (before) => {
-      giveFocusBack(before, store)
-    },
+    onClose,
   })
-  // With Back or Forward: the dialog is about what was on show.
-  const onNavigation = useOnNavigation()
-  const close = useEffectEvent(onClose)
-  useEffect(
-    () =>
-      onNavigation(() => {
-        close()
-      }),
-    [onNavigation],
-  )
 
   return createPortal(
     // Keeps the note in use, to go back to.

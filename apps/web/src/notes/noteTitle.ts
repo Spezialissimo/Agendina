@@ -81,6 +81,13 @@ export class NoteTitleDocument implements PageSaver {
     return true
   }
 
+  discard(): void {
+    clearTimeout(this.timer)
+    this.failed = false
+    this.show({ title: this.saved })
+    this.settled()
+  }
+
   /** Takes in the note as read from the server; its title only while none is being typed. */
   take(note: Note): void {
     if (note.revision >= (this.seen?.revision ?? 0)) this.seen = note

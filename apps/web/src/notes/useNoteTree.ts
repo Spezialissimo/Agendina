@@ -39,12 +39,33 @@ export function refreshNoteLists(queryClient: QueryClient): void {
 /** How long a question waits for the tree before it says what it knows. */
 const TREE_LIMIT_MS = 10_000
 
-/** Reads the notes again; resolves once that is done, failed or takes too long. */
-export async function readTreeAgain(queryClient: QueryClient): Promise<void> {
+/** The notes as this tab knows them right now. */
+export function treeNow(queryClient: QueryClient): NoteTree | undefined {
+  const notes = queryClient.getQueryData<TreeNotes>(TREE_KEY)
+  return notes && buildNoteTree(notes)
+}
+
+/** Drops what is cached of the notes `gone`, which are deleted, also what is on its way. */
+export async function dropCopies(queryClient: QueryClient, gone: ReadonlySet<string>) {
+  const keys = [...gone].map((key) => ({ note: ['note', 'note', key], inside: [CHILDREN, key] }))
+  await Promise.all(
+    keys.map(({ note }) => queryClient.cancelQueries({ queryKey: note, exact: true })),
+  )
+  queryClient.setQueryData<TreeNotes>(TREE_KEY, (tree) => tree?.filter(({ key }) => !gone.has(key)))
+  for (const { note, inside } of keys) {
+    if (queryClient.getQueryData(note) !== undefined) queryClient.setQueryData(note, null)
+    queryClient.removeQueries({ queryKey: inside, exact: true, type: 'inactive' })
+  }
+}
+
+/** Reads the notes again, until that is done, failed or takes too long. Whether it was done. */
+export async function readTreeAgain(queryClient: QueryClient): Promise<boolean> {
   refreshNoteLists(queryClient)
   // The reading that this began, not another one.
   const reading = queryClient.refetchQueries({ queryKey: TREE_KEY }, { cancelRefetch: false })
   await withinTime(TREE_LIMIT_MS, reading).catch(() => undefined)
+  const state = queryClient.getQueryState(TREE_KEY)
+  return state?.status === 'success' && !state.isInvalidated
 }
 
 /** A note as last read, with the newest revision that a live update has told of since. */

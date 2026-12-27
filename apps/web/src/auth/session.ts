@@ -9,9 +9,11 @@ export interface PageSaver {
   unsaved(): boolean
   /** Saves it now, after what is under way. False when that failed. */
   settle(): Promise<boolean>
+  /** Drops what is unsaved or undecided: the page is deleted, and nothing brings it back. */
+  discard(): void
 }
 
-/** How long signing out waits for the saves before it asks. */
+/** How long signing out, or deleting a note, waits for the saves. */
 const SAVE_LIMIT_MS = 10_000
 
 /**
@@ -61,8 +63,13 @@ export class Session {
   }
 
   /** Saves every page, and returns how many could not be saved in time. */
-  async saveAll(): Promise<number> {
-    const unsaved = () => [...this.pages].filter((page) => page.unsaved())
+  saveAll(): Promise<number> {
+    return this.save(() => true)
+  }
+
+  /** The same for the pages for which `which`. */
+  async save(which: (saver: PageSaver) => boolean): Promise<number> {
+    const unsaved = () => [...this.pages].filter((page) => which(page) && page.unsaved())
     const failed = new Set<PageSaver>()
     // Again after each round: a save can leave another page, or more text, to be saved.
     const save = async () => {

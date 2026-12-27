@@ -1,0 +1,32 @@
+import { useEffect, useEffectEvent, type RefObject } from 'react'
+import { useOnNavigation } from '../app/AppProviders.tsx'
+import { useModal } from '../app/useModal.ts'
+import { usePageFocus } from '../planner/pageFocus.ts'
+import { giveFocusBack } from '../planner/writingPlace.ts'
+
+/**
+ * Makes what is in `backdrop` a modal dialog about the note on show: closed by Escape, Back and
+ * Forward, after which the focus goes back to where it was.
+ */
+export function useNoteModal(
+  backdrop: RefObject<HTMLElement | null>,
+  { first, onClose }: { first: () => HTMLElement | null | undefined; onClose: () => void },
+): void {
+  const { store } = usePageFocus()
+  useModal(backdrop, {
+    first,
+    onEscape: onClose,
+    giveBack: (before) => {
+      giveFocusBack(before, store)
+    },
+  })
+  const onNavigation = useOnNavigation()
+  const close = useEffectEvent(onClose)
+  useEffect(
+    () =>
+      onNavigation(() => {
+        close()
+      }),
+    [onNavigation],
+  )
+}

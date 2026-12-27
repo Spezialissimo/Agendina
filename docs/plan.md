@@ -318,7 +318,7 @@ Acceptance criteria (decided 2026-12-26). The user tries each PR, so the look is
 - **Moving and deleting**: "Move to…" picks a place in the tree. Deleting always asks, says how many
   notes go, and leaves the words of the links to them.
 - **By keyboard**: ⌃⇧H/J/K/L go to the notes browser and on from it. "Open Notes", "New note
-  here" and "Move to…" are in the command palette, without a default shortcut. Shortcuts work in a note's title too, and
+  here", "Move to…" and "Delete note…" are in the command palette, without a default shortcut. Shortcuts work in a note's title too, and
   going to another day by one leaves the note and the cursor in it alone.
 - **The phone** has Notes in its accordion, above the day and the week.
 - The export holds the notes in folders like the tree. The server never reads a note's text: the

@@ -67,6 +67,7 @@ import {
   useOpenNotesActionsIn,
   useOpenNotesHistory,
 } from '../notes/openNotes.ts'
+import { treeNow } from '../notes/useNoteTree.ts'
 import { TopBar } from './TopBar.tsx'
 import { MonthPopupContext, PlannerContext } from './PlannerContext.tsx'
 import { PageFocus, PageFocusContext, focusTarget, type PageFocusApi } from './pageFocus.ts'
@@ -284,7 +285,11 @@ function Planner({
         : panelsOf(layout).find(({ panel }) => panel.type === 'notesBrowser')?.id,
     [layout],
   )
-  useOpenNotesHistory(browserPanel === undefined ? undefined : activeId)
+  const isNoteThere = useCallback(
+    (key: string) => treeNow(queryClient)?.has(key) === true,
+    [queryClient],
+  )
+  useOpenNotesHistory(browserPanel === undefined ? undefined : activeId, isNoteThere)
   const { browse } = useOpenNotesActionsIn(activeId ?? '')
   const openNotes = useOpenNotes(activeId ?? '')
   const openNotesHere = useMemo<ContextType<typeof OpenNotesContext>>(() => {
@@ -725,6 +730,9 @@ function Planner({
         case 'note.move':
           pageFocus.lastWrittenPage()?.move?.()
           break
+        case 'note.delete':
+          pageFocus.lastWrittenPage()?.remove?.()
+          break
         case 'drawer.toggleAll':
           toggleAllDrawers()
           break
@@ -912,6 +920,7 @@ function Planner({
                 if (id === 'notes.open') return browserPanel !== undefined
                 if (id === 'note.new') return pageFocus.lastWrittenPage()?.newNote !== undefined
                 if (id === 'note.move') return pageFocus.lastWrittenPage()?.move !== undefined
+                if (id === 'note.delete') return pageFocus.lastWrittenPage()?.remove !== undefined
                 // They would change another page than the one whose title is written in.
                 if (id.startsWith('editor.')) return titleInUse() === undefined
                 if (id === 'drawer.toggleAll') return Object.keys(layout?.drawers ?? {}).length > 0
