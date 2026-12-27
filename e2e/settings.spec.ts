@@ -62,8 +62,8 @@ test('settings: the pages are as they were left', async ({ page }, testInfo) => 
   await save(lines.join('\n'), 0)
   const editor = dayPage(page, day)
   const line = (text: string) => editor.getByText(text, { exact: true })
-  // A long page scrolls in its editor. In a string: these files are not typed for the DOM.
-  const scroller = `document.querySelector('[data-page-key="${day}"] .cm-scroller')`
+  // A long page scrolls under its header. In a string: these files are not typed for the DOM.
+  const scroller = `document.querySelector('[data-page-key="${day}"] .page-body')`
   const scrollTop = () => page.evaluate<number>(`${scroller}.scrollTop`)
   const settingsButton = page.getByRole('button', { name: 'Settings' })
   const settings = page.getByRole('navigation', { name: 'Settings' })

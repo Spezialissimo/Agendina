@@ -1,5 +1,5 @@
 import type { PageRef } from '@agendina/core'
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { usePlannerContext } from './PlannerContext.tsx'
 import { useOpenLink } from './openLink.ts'
@@ -9,6 +9,7 @@ import { usePageFocus, type EditorFocusRequest } from './pageFocus.ts'
 import { nextTextSize, TEXT_SIZE_LABEL, useTextSize, writeTextSize } from './textSize.ts'
 import { ConflictResolver } from '../editor/ConflictResolver.tsx'
 import { PageEditor } from '../editor/PageEditor.tsx'
+import { writeAtEnd } from '../editor/writeAtEnd.ts'
 import {
   browserStorage,
   loadPositions,
@@ -63,7 +64,10 @@ const STATUS_TEXT: Record<SaveStatus, string> = {
   conflict: 'Conflict: this page changed elsewhere',
 }
 
-/** The text of a page, to be written in, or the conflict to decide on in its place. */
+/**
+ * The text of a page, to be written in, or the conflict to decide on in its place; then `children`,
+ * which scroll with it.
+ */
 export function PageText({
   page: { kind, key },
   document,
@@ -73,6 +77,7 @@ export function PageText({
   focusRequest,
   writing,
   statusSlot,
+  children,
 }: {
   page: PageRef
   document: ReturnType<typeof useNoteDocument>
@@ -84,6 +89,7 @@ export function PageText({
   focusRequest: EditorFocusRequest | undefined
   writing: boolean
   statusSlot: HTMLElement | null
+  children?: ReactNode
 }) {
   const { weekRule } = usePlannerContext()
   const openLink = useOpenLink()
@@ -122,49 +128,53 @@ export function PageText({
           The note “{document.notMade}” could not be created.
         </p>
       )}
-      {/* Only once loaded: text typed into an editor that is still loading would be overwritten. */}
-      {document.status === 'loading' ? null : document.conflict === undefined ? (
-        <PageEditor
-          label={label}
-          placeholder={placeholder}
-          value={document.text}
-          mergedValue={document.merged}
-          onChange={document.edit}
-          weekRule={weekRule}
-          initialSelection={placeSelection(recalled, document.text.length)}
-          onSelectionChange={rememberSelection}
-          focusRequest={focusRequest}
-          autoFocus={refocus}
-          onOpenLink={openLink}
-          noteTree={tree}
-          linking={linking}
-          onRemovedWithFocus={() => {
-            lostFocus.current = true
-          }}
-        />
-      ) : (
-        <ConflictResolver
-          key={document.conflict.id}
-          takeFocus={() => {
-            const take = lostFocus.current
-            lostFocus.current = false
-            return take
-          }}
-          chunks={document.conflict.chunks}
-          answers={unresolved.get(kind, key)?.answers}
-          onAnswer={(answers) => {
-            unresolved.answer(kind, key, answers)
-          }}
-          onResolve={(text) => {
-            leavingConflict()
-            document.resolve(text)
-          }}
-          onDiscard={() => {
-            leavingConflict()
-            document.discard()
-          }}
-        />
-      )}
+      {/* The part of the page that scrolls: the same one, whatever follows the text. */}
+      <div className="page-body" onMouseDown={writeAtEnd}>
+        {/* Only once loaded: text typed into an editor that is still loading would be overwritten. */}
+        {document.status === 'loading' ? null : document.conflict === undefined ? (
+          <PageEditor
+            label={label}
+            placeholder={placeholder}
+            value={document.text}
+            mergedValue={document.merged}
+            onChange={document.edit}
+            weekRule={weekRule}
+            initialSelection={placeSelection(recalled, document.text.length)}
+            onSelectionChange={rememberSelection}
+            focusRequest={focusRequest}
+            autoFocus={refocus}
+            onOpenLink={openLink}
+            noteTree={tree}
+            linking={linking}
+            onRemovedWithFocus={() => {
+              lostFocus.current = true
+            }}
+          />
+        ) : (
+          <ConflictResolver
+            key={document.conflict.id}
+            takeFocus={() => {
+              const take = lostFocus.current
+              lostFocus.current = false
+              return take
+            }}
+            chunks={document.conflict.chunks}
+            answers={unresolved.get(kind, key)?.answers}
+            onAnswer={(answers) => {
+              unresolved.answer(kind, key, answers)
+            }}
+            onResolve={(text) => {
+              leavingConflict()
+              document.resolve(text)
+            }}
+            onDiscard={() => {
+              leavingConflict()
+              document.discard()
+            }}
+          />
+        )}
+        {children}
+      </div>
       {statusSlot !== null &&
         createPortal(
           <p className="save-status" role="status" data-status={status}>

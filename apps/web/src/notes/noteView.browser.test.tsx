@@ -207,7 +207,7 @@ describe('the cards', () => {
     const drawn = () => document.querySelectorAll('.note-card .cm-editor').length
     expect(drawn()).toBeLessThan(60)
 
-    find('.note-page').scrollTop = 30_000
+    find('.page-body').scrollTop = 30_000
 
     await expect.poll(drawn).toBeGreaterThan(20)
     expect(drawn()).toBeLessThan(120)

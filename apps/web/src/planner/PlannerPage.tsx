@@ -99,6 +99,7 @@ import { useLiveUpdates } from './useLiveUpdates.ts'
 import { useDeletedNotice } from './useDeletedNotice.ts'
 import { useOpenDay } from './useOpenDay.ts'
 import { useShowToday } from './useShowToday.ts'
+import { useKeptScroll } from './useKeptScroll.ts'
 import { useReturnFocus } from './useReturnFocus.ts'
 import { useSettings } from './useSettings.ts'
 import { nodeTitle } from './weeks.ts'
@@ -361,6 +362,7 @@ function Planner({
   // The planner is hidden only when there is something to show in its place.
   const settingsShown = settingsOpen && settings !== undefined
   const { viewRef, remember, forget } = useReturnFocus(settingsShown, pageFocus)
+  useKeptScroll(settingsShown, viewRef)
   // Settings can come up under an open palette (Forward, or settings that were slow to load),
   // which would keep the keyboard: what is typed there must not change a setting.
   useLayoutEffect(() => {

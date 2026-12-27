@@ -840,3 +840,35 @@ test.describe('notes', () => {
     expect(Math.abs(said.y + said.height / 2 - (at.y + at.height / 2))).toBeLessThan(3)
   })
 })
+
+test('notes: a long page stays where it is as the first link to it appears', async ({
+  page,
+}, testInfo) => {
+  await enterAs(
+    page,
+    `linked-long-${String(testInfo.retry)}-${String(testInfo.repeatEachIndex)}@example.com`,
+  )
+  const headers = { origin: new URL(page.url()).origin }
+  const [date, from] = ['2027-06-01', '2027-06-02']
+  const put = async (key: string, content: string, links: object[] = []) => {
+    const data = { baseRevision: 0, content, links }
+    expect((await page.request.put(`/api/notes/day/${key}`, { headers, data })).ok()).toBe(true)
+  }
+  await put(date, Array.from({ length: 120 }, (_, i) => `line ${String(i + 1)}`).join('\n'))
+  await page.goto(`/day/${date}`)
+  const day = dayPage(page, date)
+  await day.getByText('line 1', { exact: true }).click()
+  await page.keyboard.press('ControlOrMeta+End')
+  const last = day.getByText('line 120', { exact: true })
+  await expect(last).toBeInViewport()
+  const before = await last.boundingBox()
+
+  await put(from, `after [Tuesday](/day/${date})`, [{ kind: 'day', key: date }])
+  const listed = page.getByRole('region', { name: 'Linked from' })
+  // At the next poll.
+  await expect(listed).toBeAttached({ timeout: 10_000 })
+
+  expect((await last.boundingBox())?.y).toBeCloseTo(before?.y ?? Number.NaN, 0)
+  await page.keyboard.type(' and on')
+  await expect(day.getByText('line 120 and on', { exact: true })).toBeInViewport()
+})

@@ -520,3 +520,40 @@ test('has the list that "[[" opens above the keyboard, with room for a finger', 
   await expect(day).toBeFocused()
   await savedOnServer(page, `day/${date}`, /line 11 \[Week \d+\]\(\/week\/[\d-]+\)$/)
 })
+
+test('writes at the end of a long page that is linked to, above the keyboard', async ({ page }) => {
+  const headers = { origin: new URL(page.url()).origin }
+  const [date, from] = ['2027-05-25', '2027-05-26']
+  const put = async (key: string, content: string, links: object[] = [], baseRevision = 0) => {
+    const data = { baseRevision, content, links }
+    expect((await page.request.put(`/api/notes/day/${key}`, { headers, data })).ok()).toBe(true)
+  }
+  await put(date, 'one\ntwo')
+  await put(from, `after [Tuesday](/day/${date})`, [{ kind: 'day', key: date }])
+  await page.goto(`/day/${date}`)
+  const day = dayPage(page, date)
+  const listed = page.getByRole('region', { name: 'Linked from' })
+  await expect(listed).toBeVisible()
+
+  // In the empty space below all of it.
+  const { width, height } = page.viewportSize() ?? { width: 0, height: 0 }
+  const end = await listed.boundingBox()
+  await page.touchscreen.tap(width / 2, (end?.y ?? 0) + (end?.height ?? 0) + 60)
+
+  await expect(day).toBeFocused()
+  await page.keyboard.type(' and')
+  await savedOnServer(page, `day/${date}`, /^one\ntwo and$/)
+
+  // At the end of a long text, with what the on-screen keyboard leaves.
+  const lines = Array.from({ length: 40 }, (_, i) => `line ${String(i + 1)}`).join('\n')
+  await put(date, lines, [], 2)
+  await expect(day).toContainText('line 1')
+  await page.setViewportSize({ width, height: height - 300 })
+  await day.getByText('line 40', { exact: true }).tap()
+  await page.keyboard.type(' too')
+  const last = await day.getByText(/^line 40/).boundingBox()
+  const heading = await page.getByRole('heading', { name: 'Tuesday' }).boundingBox()
+  expect(heading?.y).toBeGreaterThanOrEqual(0)
+  expect(last?.y).toBeGreaterThan((heading?.y ?? 0) + (heading?.height ?? 0))
+  expect((last?.y ?? 0) + (last?.height ?? 0)).toBeLessThanOrEqual(height - 300)
+})

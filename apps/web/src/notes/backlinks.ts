@@ -1,6 +1,6 @@
 import type { Note, NoteChange } from '@agendina/contract'
 import { addDays, compareDays, type PageRef } from '@agendina/core'
-import { queryOptions, type QueryClient, type QueryKey } from '@tanstack/react-query'
+import { queryOptions, type Query, type QueryClient } from '@tanstack/react-query'
 import type { Api } from '../api/client.ts'
 import { linkLines, type LinkLine } from '../editor/linkLines.ts'
 
@@ -48,11 +48,26 @@ export const nameOf = ({ kind, key }: Pick<NoteChange, 'kind' | 'key'>) => `${ki
 /** Reads the lists on screen again that `changes` can matter to: a page is not in its own. */
 export function refreshBacklinks(queryClient: QueryClient, changes: readonly NoteChange[]): void {
   const pages = new Set(changes.filter(({ kind }) => kind !== 'template').map(nameOf))
-  const predicate = ({ queryKey: [name, kind, key] }: { queryKey: QueryKey }) =>
-    name === BACKLINKS && pages.size > (pages.has(`${String(kind)}/${String(key)}`) ? 1 : 0)
-  // A list being read for the first time would otherwise go on with an answer from before.
-  void queryClient.cancelQueries({ predicate })
-  void queryClient.invalidateQueries({ predicate })
+  const lists = queryClient.getQueryCache().findAll({
+    queryKey: [BACKLINKS],
+    predicate: ({ queryKey: [, kind, key] }) =>
+      pages.size > (pages.has(`${String(kind)}/${String(key)}`) ? 1 : 0),
+  })
+  for (const list of lists) void readAgain(queryClient, list)
+}
+
+/**
+ * A read that is under way may have an answer from before the change, but is not dropped for it: on
+ * a slow connection none would ever be done while somebody types. It is followed by one more,
+ * however many changes there were.
+ */
+async function readAgain(queryClient: QueryClient, list: Query): Promise<void> {
+  const { queryKey } = list
+  const read = () =>
+    queryClient.invalidateQueries({ queryKey, exact: true }, { cancelRefetch: false })
+  // Resolves with the read that is under way, however it ends.
+  if (list.state.fetchStatus === 'fetching') await read()
+  await read()
 }
 
 /** Takes the notes `gone`, which are deleted, out of every list. */

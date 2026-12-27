@@ -404,6 +404,40 @@ describe('"Linked from"', () => {
       await shows(DAY, [['Kitchen measurements', 'on Monday']])
     })
 
+    it.each([
+      ['for the first time', false],
+      ['again', true],
+    ])('when a list is read %s for longer than the polls, as somebody types', async (_, before) => {
+      if (before) {
+        await write('note', KITCHEN, `once ${TO_DAY}`)
+        await open()
+        await shows(DAY, [['Kitchen measurements', 'once Monday']])
+      }
+      const lists = holdRequests(server, /day.*backlinks$/, 'answer')
+      if (!before) {
+        await open()
+        await text(DAY)
+        await waitFor(() => {
+          expect(lists.count()).toBe(1)
+        })
+      }
+
+      asked = []
+      for (const words of ['on', 'on the', 'on the last']) {
+        await write('note', KITCHEN, `${words} ${TO_DAY}`)
+        await poll()
+      }
+
+      // The read that is under way goes on: dropped for each change, it would never be done.
+      const ofDay = () => asked.filter((page) => page === `day/${MONDAY}`).length
+      expect(ofDay()).toBe(before ? 1 : 0)
+
+      await lists.release()
+
+      await shows(DAY, [['Kitchen measurements', 'on the last Monday']])
+      expect(ofDay()).toBe(before ? 2 : 1)
+    })
+
     it('when what changes could not be asked at the start', async () => {
       const news = holdRequests(server, /^GET .*\/api\/changes/)
       await open()

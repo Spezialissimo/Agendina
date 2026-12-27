@@ -95,15 +95,14 @@ function DatedText({
   ...props
 }: { view: NoteView; pageKey: DayKey } & Omit<
   ComponentProps<typeof PageText>,
-  'page' | 'document'
+  'page' | 'document' | 'children'
 >) {
   const { kind } = view
   const document = useNoteDocument(kind, pageKey)
   return (
-    <>
-      <PageText page={{ kind, key: pageKey }} document={document} {...props} />
+    <PageText page={{ kind, key: pageKey }} document={document} {...props}>
       {/* The text would push it down. */}
       {document.status !== 'loading' && <LinkedFrom kind={kind} pageKey={view.key} />}
-    </>
+    </PageText>
   )
 }

@@ -1,0 +1,28 @@
+import type { ChangeSet } from '@codemirror/state'
+import type { EditorView } from '@codemirror/view'
+
+/** The element that scrolls the text, if that is one around the editor, not the editor's own. */
+export function scrollerAround(view: EditorView): HTMLElement | undefined {
+  if (view.scrollDOM.scrollHeight > view.scrollDOM.clientHeight + 2) return undefined
+  for (let at = view.dom.parentElement; at !== null; at = at.parentElement) {
+    const scrolls = /auto|scroll/.test(getComputedStyle(at).overflowY)
+    if (scrolls && at.scrollHeight > at.clientHeight) return at
+  }
+  return undefined
+}
+
+/**
+ * Makes `change`, which another device made, with the line at the top of what shows left where it
+ * is. CodeMirror sees to that in a scroller of its own, but in one around it only with the focus.
+ */
+export function keepPlace(view: EditorView, changes: ChangeSet, change: () => void): void {
+  const scroller = view.hasFocus ? undefined : scrollerAround(view)
+  if (scroller === undefined || scroller.scrollTop === 0) {
+    change()
+    return
+  }
+  const line = view.lineBlockAtHeight(scroller.getBoundingClientRect().top - view.documentTop)
+  change()
+  const { top } = view.lineBlockAt(changes.mapPos(line.from, -1))
+  scroller.scrollTop += (top - line.top) * view.scaleY
+}

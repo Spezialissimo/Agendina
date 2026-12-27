@@ -279,9 +279,10 @@ function NoteContent({
         focusRequest={focusRequest}
         writing={writing}
         statusSlot={statusSlot}
-      />
-      {!draft && <NoteCards noteKey={noteKey} onOpen={onOpen} />}
-      {!draft && document.status !== 'loading' && <LinkedFrom kind="note" pageKey={noteKey} />}
+      >
+        {!draft && <NoteCards noteKey={noteKey} onOpen={onOpen} />}
+        {!draft && document.status !== 'loading' && <LinkedFrom kind="note" pageKey={noteKey} />}
+      </PageText>
     </>
   )
 }

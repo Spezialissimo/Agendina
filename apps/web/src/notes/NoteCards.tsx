@@ -106,7 +106,7 @@ function Preview({ text }: { text: string }) {
       (entries) => {
         if (entries.some((entry) => entry.isIntersecting)) setNear(true)
       },
-      { root: element.closest('.page'), rootMargin: AHEAD },
+      { root: element.closest('.page-body, .page'), rootMargin: AHEAD },
     )
     observer.observe(element)
     return () => {
