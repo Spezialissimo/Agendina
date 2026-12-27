@@ -90,11 +90,14 @@ function entryWith(state: unknown, layout: string, { browser, covers }: OpenNote
 /** The layout on screen, if it has a notes browser. */
 let layoutWithBrowser: string | undefined
 
-/** What to push an entry with, so that it holds the notes open now without another call. */
-export const notesForNewEntry = () =>
+/**
+ * What to write an entry with, so that it holds the notes open now without another call: a new one,
+ * or the present one, of which `state` is what it holds.
+ */
+export const stateWithNotes = (state?: unknown): unknown =>
   layoutWithBrowser === undefined
-    ? undefined
-    : entryWith(undefined, layoutWithBrowser, readOpenNotes(layoutWithBrowser))
+    ? state
+    : entryWith(state, layoutWithBrowser, readOpenNotes(layoutWithBrowser))
 
 /** Whether `takeBack` is going back: the browser stands where it should before it arrives. */
 let takingBack = false

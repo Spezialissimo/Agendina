@@ -601,6 +601,24 @@ describe('the notes browser', () => {
       await standsOn('Apps')
     })
 
+    it('leaves no double entry when it fails after a click on the day on show', async () => {
+      const { user, router } = await openPlan()
+      const post = holdRequests(server, /^POST /)
+      await user.click(newNote())
+      await waitFor(() => {
+        expect(post.count()).toBe(1)
+      })
+      await user.click(screen.getByRole('link', { name: /^Mon 26/ }))
+      await standsOn('Untitled')
+
+      await post.fail()
+
+      await screen.findByText(FAILED)
+      await standsOn('Plan')
+      await back(router)
+      await standsOn('Apps')
+    })
+
     it('leaves the day alone when it fails after a change of day', async () => {
       const { user, router } = await openPlan()
       const post = holdRequests(server, /^POST /)
@@ -852,6 +870,18 @@ describe('the notes browser', () => {
       })()
       await user.click(await card(/^Home/))
       await standsOn('Home')
+    })
+
+    it('keep what else the entry holds after a click on the day on show', async () => {
+      const { user, router } = await open([
+        { pathname: '/day/2026-10-26', state: { other: 'kept' } },
+      ])
+      await standsOn('Notes')
+
+      await user.click(screen.getByRole('link', { name: /^Mon 26/ }))
+      await rest()
+
+      expect(router.state.location.state).toMatchObject({ other: 'kept' })
     })
 
     it.each([
