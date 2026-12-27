@@ -68,8 +68,10 @@ export function AuthGate() {
   if (auth.data === undefined) return <p className="splash">Agendina</p>
   if (auth.data.setupRequired) return <AccountForm mode="setup" />
   if (auth.data.user === null) return <SignInScreen signupOpen={auth.data.signupOpen} />
+  const { id } = auth.data.user
   return (
-    <SignedIn userId={auth.data.user.id} accounts={accounts}>
+    // Made anew for another account, which can be signed in from another tab.
+    <SignedIn key={id} userId={id} accounts={accounts}>
       <Outlet />
     </SignedIn>
   )

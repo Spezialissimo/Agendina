@@ -322,6 +322,64 @@ describe('a login that expires while something is unsaved', () => {
       expect(within(document.body).queryByText(/mine alone/i)).not.toBeInTheDocument()
     })
 
+    it('makes room for one signed in from another tab, and goes on once its own is back', async () => {
+      await open()
+      const inOtherTab = new Api(real)
+      const signedInThere = async (email: string) => {
+        await inOtherTab.logout()
+        await inOtherTab.login({ email, password: PASSWORD })
+        signedInAs = email
+        act(() => {
+          window.dispatchEvent(new Event('offline'))
+          window.dispatchEvent(new Event('online'))
+        })
+      }
+      await inOtherTab.saveNote('day', '2026-10-26', 'my day', 0)
+      act(() => {
+        window.dispatchEvent(new Event('focus'))
+      })
+      await waitFor(() => {
+        expect(editorText(screen.getByRole('textbox', { name: DAY }))).toBe('my day')
+      })
+      await inOtherTab.logout()
+      await typeTitle('Mine alone')
+      replaceText(await screen.findByRole('textbox', { name: 'Mine alone' }), 'my text')
+      await later(800)
+
+      await signedInThere(OTHER)
+
+      await waitFor(theirPages)
+      // What was sent before the tab knew was in the first one's name, and refused.
+      sent = []
+      for (const mine of [/mine alone/i, /my text/, /my day/, /could not be loaded/]) {
+        expect(document.body).not.toHaveTextContent(mine)
+        expect(screen.queryByDisplayValue(mine)).not.toBeInTheDocument()
+      }
+      expect(warnsOnClosing()).toBe(false)
+      await later(60_000)
+      expect(sent).toEqual([])
+      expect(await inOtherTab.getNote('note', PLAN)).toMatchObject({
+        title: 'Theirs',
+        content: 'their text',
+      })
+      await theirPages()
+
+      await signedInThere(ME)
+
+      await waitFor(async () => {
+        expect(await title()).toHaveValue('Mine alone')
+        expect(editorText(await screen.findByRole('textbox', { name: 'Mine alone' }))).toBe(
+          'my text',
+        )
+      })
+      await waitFor(async () => {
+        expect(await inOtherTab.getNote('note', PLAN)).toMatchObject({
+          title: 'Mine alone',
+          content: 'my text',
+        })
+      })
+    })
+
     it('does not take it back from a note that could not be made', async () => {
       const { user, router } = await open()
       const making = holdRequests(server, /^POST .*notes/)
