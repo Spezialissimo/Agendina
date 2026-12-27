@@ -66,10 +66,13 @@ export function cursorPosition(editor: HTMLElement): number {
 
 /** Types `text` where the cursor is, letter by letter, as an input method also does it. */
 export function typeAtCursor(editor: HTMLElement, text: string, userEvent = 'input.type'): void {
+  for (const letter of text) insertAtCursor(editor, letter, userEvent)
+}
+
+/** Puts `text` where the cursor is all at once, as dictation does. */
+export function insertAtCursor(editor: HTMLElement, text: string, userEvent = 'input.type'): void {
   const v = view(editor)
-  for (const letter of text) {
-    act(() => {
-      v.dispatch(v.state.replaceSelection(letter), { userEvent })
-    })
-  }
+  act(() => {
+    v.dispatch(v.state.replaceSelection(text), { userEvent })
+  })
 }
