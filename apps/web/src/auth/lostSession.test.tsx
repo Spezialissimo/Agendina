@@ -219,6 +219,28 @@ describe('a login that expires while something is unsaved', () => {
     })
   })
 
+  it('goes on with the text while the first try after signing in fails too', async () => {
+    const { user } = await open()
+    await expire()
+    replaceText(await screen.findByRole('textbox', { name: 'Plan' }), 'one and old')
+    await later(800)
+    await signInScreen()
+    const saves = holdRequests(server, /^PUT /)
+
+    await signIn(user, ME)
+
+    const plan = await screen.findByRole('textbox', { name: 'Plan' })
+    expect(editorText(plan)).toBe('one and old')
+    replaceText(plan, 'one and new')
+    sent = []
+    await saves.fail()
+    await later(60_000)
+
+    expect(sent.map(({ body }) => (body as { content: string }).content)).toEqual(['one and new'])
+    expect((await stored()).content).toBe('one and new')
+    expect(screen.queryByRole('group', { name: /also changed on another/ })).toBeNull()
+  })
+
   it('shows by itself that nobody is signed in, and saves the text once the account is back', async () => {
     const { user } = await open()
     await expire()

@@ -33,6 +33,19 @@ export function SignedIn({
       if (session.hasEnded()) queryClient.clear()
     }
   }, [session, queryClient])
+  // For every page with something to save, on screen or left behind.
+  useEffect(() => {
+    const online = () => void session.saveAll()
+    const beforeUnload = (event: BeforeUnloadEvent) => {
+      if (session.saveOnClosing()) event.preventDefault()
+    }
+    window.addEventListener('online', online)
+    window.addEventListener('beforeunload', beforeUnload)
+    return () => {
+      window.removeEventListener('online', online)
+      window.removeEventListener('beforeunload', beforeUnload)
+    }
+  }, [session])
   return (
     <ApiContext value={own}>
       <AuthClientContext value={authClient}>

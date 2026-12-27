@@ -1,0 +1,362 @@
+import type { Note, PageKind, Template } from '@agendina/contract'
+import { ROOT_NOTE, merge3, type MergeChunk } from '@agendina/core'
+import type { QueryClient } from '@tanstack/react-query'
+import type { Api } from '../api/client.ts'
+import type { PageSaver, Session } from '../auth/session.ts'
+import { placeToComeBack, storeNote, type NotePlace } from '../notes/useNoteTree.ts'
+import { SAVE_DELAY_MS, retryDelay, type SaveStatus } from './autosave.ts'
+import { savePageText } from './savePageText.ts'
+import type { UnresolvedPages } from './unresolved.ts'
+
+/** Two versions of the page to decide between. */
+interface Conflict {
+  /** New for each screen to show: what was chosen on another does not count for it. */
+  id: number
+  /** The text that both versions started from. */
+  base: string
+  /** The other version, as the server had it. */
+  current: Note
+  chunks: MergeChunk[]
+}
+
+/** What an editor shows of the page. */
+interface Shown {
+  text: string
+  status: SaveStatus
+  conflict: Conflict | undefined
+  /** The conflict was left behind: it is not shown before `renew`. */
+  waits: boolean
+}
+
+/** What was read from the server for a page: `undefined` is not known yet, `null` not there. */
+interface Read {
+  note: Note | null | undefined
+  template: Pick<Template, 'content' | 'revision'> | null | undefined
+}
+
+const NOTHING: Shown = { text: '', status: 'loading', conflict: undefined, waits: false }
+
+/** The number of the last conflict screen, of any page. */
+let screens = 0
+
+/**
+ * The text of one page, for the editor that shows it, and its only saver: saved shortly after
+ * typing, and again after a failure, also when the page is no longer on screen. An editor that
+ * shows the page again goes on with what is still to be saved or decided. It merges in changes
+ * saved elsewhere, and never overwrites text typed after a save was sent.
+ */
+export class PageDocument implements PageSaver {
+  readonly page: string
+  private shown = NOTHING
+  private readonly listeners = new Set<() => void>()
+  /** How many editors show it. */
+  private editors = 0
+  private loaded = false
+  /** The revision that the text is based on (0 before the note exists). */
+  private base = 0
+  /** The content of `base`, i.e. what the server has; the template for a page not written yet. */
+  private saved = ''
+  /** The template revision shown on a page not written yet; recorded when it is first saved. */
+  private templateRevision: number | undefined
+  /** The save under way. */
+  private running: Promise<void> | undefined
+  /** Whether the last save failed. */
+  private failed = false
+  private retries = 0
+  private timer: ReturnType<typeof setTimeout> | undefined
+  /** What an editor read last: it may be newer than the text, and wait for that to be saved. */
+  private read: Read | undefined
+  /** What the note was called and where it was, before it was gone. */
+  private seen: NotePlace | undefined
+  /** Days, weeks and the top note are there without being stored; any other note is not. */
+  private readonly canBeGone: boolean
+
+  constructor(
+    private readonly kind: PageKind,
+    private readonly key: string,
+    private readonly api: Api,
+    private readonly queryClient: QueryClient,
+    private readonly session: Session,
+    private readonly unresolved: UnresolvedPages,
+  ) {
+    this.page = `${kind}/${key}`
+    this.canBeGone = kind === 'note' && key !== ROOT_NOTE
+  }
+
+  get = (): Shown => this.shown
+
+  subscribe = (listener: () => void): (() => void) => {
+    this.listeners.add(listener)
+    return () => this.listeners.delete(listener)
+  }
+
+  /** The tab is about to close. */
+  saveOnClosing(): void {
+    void this.save({ keepalive: true })
+  }
+
+  /** An editor shows it, until it calls what this returns: then it is saved right away. */
+  open(): () => void {
+    this.editors += 1
+    return () => {
+      this.editors -= 1
+      if (this.editors === 0) this.show({ waits: this.shown.conflict !== undefined })
+      void this.save({ keepalive: true })
+    }
+  }
+
+  unsaved(): boolean {
+    return this.running !== undefined || (this.shown.conflict === undefined && this.isChanged())
+  }
+
+  async settle(): Promise<boolean> {
+    while (this.unsaved()) {
+      if (this.session.hasEnded()) return false
+      await (this.running ?? this.save())
+      if (this.failed) return false
+    }
+    return true
+  }
+
+  /** Drops what is unsaved, or takes the other version of a conflict as it is. */
+  discard = (): void => {
+    this.unresolved.delete(this.kind, this.key)
+    this.show({ text: this.saved, conflict: undefined })
+    // Read anew after a save under way, whose answer is not about the text shown from now on.
+    if (this.running !== undefined) this.loaded = false
+    this.settled()
+  }
+
+  /** Its account signed out: nothing of the page stays here. */
+  forget(): void {
+    this.unlist()
+    this.empty()
+    this.show(NOTHING)
+  }
+
+  /**
+   * Takes in what was read from the server: loads the page, or, while nothing here is unsaved,
+   * adopts a newer revision.
+   */
+  take(read: Read): void {
+    this.read = read
+    if (read.note != null) this.seen = read.note
+    this.adoptRead()
+  }
+
+  /**
+   * An editor shows a conflict that was left behind, with `note` as the server has it now: one that
+   * is newer than the other version takes its place.
+   */
+  renew(note: Note | null | undefined): void {
+    this.show({ waits: false })
+    const { conflict, text } = this.shown
+    if (conflict === undefined || note == null || note.revision <= conflict.current.revision) return
+    this.base = note.revision
+    this.saved = note.content
+    if (this.merge(conflict.base, text, note)) return
+    this.show({ status: 'dirty' })
+    void this.save()
+  }
+
+  edit = (text: string): void => {
+    if (this.shown.conflict !== undefined) {
+      this.show({ text })
+      return
+    }
+    this.show({ text, status: this.running === undefined ? 'dirty' : 'saving' })
+    this.session.pages.add(this)
+    clearTimeout(this.timer)
+    this.timer = setTimeout(() => void this.save(), SAVE_DELAY_MS)
+  }
+
+  /** Ends a conflict with `text` for the page (saved on top of the other version). */
+  resolve = (text: string): void => {
+    this.unresolved.delete(this.kind, this.key)
+    this.show({ text, conflict: undefined, status: 'dirty' })
+    void this.save()
+  }
+
+  private isChanged(): boolean {
+    return this.loaded && this.shown.text !== this.saved
+  }
+
+  /** Saves what is unsaved now, unless a save is under way, which goes on with it. */
+  private async save({ keepalive = false }: { keepalive?: boolean } = {}): Promise<void> {
+    clearTimeout(this.timer)
+    if (this.session.hasEnded()) return
+    if (!this.loaded || this.running !== undefined || this.shown.conflict !== undefined) return
+    if (!this.isChanged()) {
+      // Typed and erased again: nothing to save, and the page is clean once more.
+      this.settled()
+      return
+    }
+    this.session.pages.add(this)
+    this.failed = false
+    this.running = this.send(this.shown.text, keepalive)
+    this.show({ status: 'saving' })
+    await this.running
+  }
+
+  /** Never rejects. */
+  private async send(sent: string, keepalive: boolean): Promise<void> {
+    try {
+      const result = await savePageText(this.api, this.kind, this.key, sent, this.base, {
+        keepalive,
+        templateRevision: this.base === 0 ? this.templateRevision : undefined,
+        ...(this.canBeGone ? placeToComeBack(this.queryClient, this.key, this.seen) : {}),
+      })
+      if (!this.loaded) {
+        // Discarded meanwhile.
+        this.adopt(result.status === 'conflict' ? result.current : result.note)
+        this.running = undefined
+      } else if (result.status === 'conflict') {
+        const base = this.saved
+        this.adopt(result.current)
+        this.running = undefined
+        // With what is on screen now: the user may have typed since it was sent.
+        if (this.merge(base, this.shown.text, result.current)) return
+      } else {
+        this.adopt(result.note)
+        this.running = undefined
+        if (this.kind === 'day') void this.queryClient.invalidateQueries({ queryKey: ['notes'] })
+        // Merged with changes from elsewhere: show them, unless the user typed meanwhile.
+        if (this.shown.text === sent) this.show({ text: result.note.content })
+      }
+    } catch {
+      this.running = undefined
+      this.failed = true
+      if (this.session.hasEnded()) return
+      if (!this.loaded) {
+        this.settled()
+        return
+      }
+      this.show({ status: 'offline' })
+      this.timer = setTimeout(() => void this.save(), retryDelay(this.retries))
+      this.retries += 1
+      return
+    }
+    if (this.isChanged()) void this.save()
+    else this.settled()
+  }
+
+  /** Takes `note` as the new base: the user's text now builds on top of it. */
+  private adopt(note: Note): void {
+    this.base = note.revision
+    this.saved = note.content
+    this.retries = 0
+    if (this.kind === 'note') {
+      storeNote(this.queryClient, note)
+      return
+    }
+    // A late answer must not replace a newer revision fetched meanwhile; the page adopts that one
+    // once it is clean.
+    this.queryClient.setQueryData<Note | null>(['note', this.kind, this.key], (cached) =>
+      cached != null && cached.revision > note.revision ? cached : note,
+    )
+  }
+
+  /** Merges `mine` and `current`, both changes to `base`. True when that needs a decision. */
+  private merge(base: string, mine: string, current: Note): boolean {
+    const merged = merge3(base, mine, current.content)
+    if (merged.status === 'clean') {
+      this.unresolved.delete(this.kind, this.key)
+      this.show({ text: merged.text, conflict: undefined })
+      return false
+    }
+    clearTimeout(this.timer)
+    // Listed while it holds text that only exists here, but not saved until it is decided.
+    this.session.pages.add(this)
+    // Choices made about another version do not carry over.
+    this.unresolved.add(this.kind, this.key)
+    const conflict = { id: ++screens, base, current, chunks: merged.chunks }
+    this.show({ text: mine, conflict, status: 'conflict', waits: this.editors === 0 })
+    return true
+  }
+
+  private adoptRead(): void {
+    const { note, template } = this.read ?? {}
+    if (note === undefined || template === undefined) return
+    if (note === null && this.canBeGone) return
+    if (!this.loaded && this.running !== undefined) return
+    const fromTemplate = note === null ? (template ?? undefined) : undefined
+    const revision = note?.revision ?? 0
+    if (this.loaded) {
+      if (this.shown.conflict !== undefined || this.unsaved()) return
+      const newTemplate =
+        revision === 0 && this.base === 0 && fromTemplate?.revision !== this.templateRevision
+      if (revision <= this.base && !newTemplate) return
+    }
+    this.loaded = true
+    this.base = revision
+    this.saved = note?.content ?? fromTemplate?.content ?? ''
+    this.templateRevision = fromTemplate?.revision
+    this.show({ text: this.saved, status: 'saved' })
+  }
+
+  /** Nothing is left to be saved or decided. */
+  private settled(): void {
+    this.unlist()
+    if (this.editors === 0) {
+      // The next editor reads the page anew.
+      this.empty()
+      this.show(NOTHING)
+      return
+    }
+    this.show({ status: this.loaded ? 'saved' : 'loading' })
+    // A newer revision may have arrived while it was not clean.
+    this.adoptRead()
+  }
+
+  private empty(): void {
+    this.loaded = false
+    this.base = 0
+    this.saved = ''
+    this.templateRevision = undefined
+    this.failed = false
+    this.retries = 0
+    this.read = undefined
+    this.seen = undefined
+  }
+
+  private unlist(): void {
+    clearTimeout(this.timer)
+    this.session.pages.delete(this)
+  }
+
+  private show(change: Partial<Shown>): void {
+    this.shown = { ...this.shown, ...change }
+    for (const listener of this.listeners) listener()
+  }
+}
+
+const documents = new WeakMap<Session, Map<string, PageDocument>>()
+
+/** The text of a page: the same one for everything in this session that shows it. */
+export function pageDocumentOf(
+  kind: PageKind,
+  key: string,
+  {
+    api,
+    queryClient,
+    session,
+    unresolved,
+  }: { api: Api; queryClient: QueryClient; session: Session; unresolved: UnresolvedPages },
+): PageDocument {
+  let ofSession = documents.get(session)
+  if (ofSession === undefined) {
+    const pages = new Map<string, PageDocument>()
+    ofSession = pages
+    documents.set(session, pages)
+    session.whenEnded(() => {
+      for (const page of pages.values()) page.forget()
+      documents.delete(session)
+    })
+  }
+  let page = ofSession.get(`${kind}/${key}`)
+  if (page === undefined) {
+    page = new PageDocument(kind, key, api, queryClient, session, unresolved)
+    ofSession.set(page.page, page)
+  }
+  return page
+}

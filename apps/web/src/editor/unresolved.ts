@@ -1,4 +1,4 @@
-import type { Note, PageKind } from '@agendina/contract'
+import type { PageKind } from '@agendina/contract'
 import { createContext, useContext, useState } from 'react'
 import type { Choice } from './conflictViews.ts'
 
@@ -8,30 +8,15 @@ export interface Answers {
   decided: number[]
 }
 
-export interface Base {
-  content: string
-  revision: number
-}
-
-/** What it takes to show a page's conflict again, and to merge it with what came after. */
-export interface Unresolved {
-  /** The text both versions started from, and its revision. */
-  base: Base
-  mine: string
-  /** The other version, as the server had it. */
-  current: Note
-  answers?: Answers | undefined
-  /** The page on screen that shows it, or showed it last. */
-  owner: symbol
+/** What is kept of a conflict beside its versions. */
+interface Unresolved {
+  answers?: Answers
 }
 
 /**
- * The pages whose conflict still needs a decision, kept while their editors are not on screen. In
- * memory only: nothing is stored on the device, and it belongs to one account's session, so that
- * another account never sees it.
- *
- * A page is on screen at most once (the contract refuses a layout with a page twice). Two showings
- * of one conflicted page would take it over from each other without end.
+ * The pages whose conflict still needs a decision, on screen or not, with the choices made on it so
+ * far; the versions are with the text (`PageDocument`). In memory only: nothing is stored on the
+ * device, and it belongs to one account's session, so that another account never sees it.
  */
 export class UnresolvedPages {
   private readonly pages = new Map<string, Unresolved>()
@@ -45,8 +30,9 @@ export class UnresolvedPages {
     return this.pages.get(`${kind}/${key}`)
   }
 
-  set(kind: PageKind, key: string, page: Unresolved): void {
-    this.pages.set(`${kind}/${key}`, page)
+  /** A new conflict, or another one: no choice is made on it yet. */
+  add(kind: PageKind, key: string): void {
+    this.pages.set(`${kind}/${key}`, {})
     this.notify()
   }
 
@@ -81,10 +67,4 @@ export const UnresolvedContext = createContext<UnresolvedPages | undefined>(unde
 export function useUnresolvedPages(): UnresolvedPages {
   const [own] = useState(() => new UnresolvedPages())
   return useContext(UnresolvedContext) ?? own
-}
-
-/** A name for this page on screen, which tells its own conflicts from those it takes over. */
-export function useOwner(): symbol {
-  const [owner] = useState(() => Symbol('page'))
-  return owner
 }

@@ -7,7 +7,9 @@ import { Api } from '../api/client.ts'
 import { AppProviders } from '../app/AppProviders.tsx'
 import { SignedIn } from '../auth/SignedIn.tsx'
 import { useSession, type Session } from '../auth/session.ts'
+import { editorText, replaceText } from '../test/editor.ts'
 import { holdRequests } from '../test/heldSaves.ts'
+import { renderApp } from '../test/render.tsx'
 import { startTestServer, type TestServer } from '../test/server.ts'
 import { useNoteDocument } from './useNoteDocument.ts'
 
@@ -242,5 +244,161 @@ describe.each<[PageKind, string]>([
 
     expect(sent).toHaveLength(tries)
     expect(await stored()).not.toBe('typed')
+  })
+
+  it('has one saver, however often its page is left and shown again', async () => {
+    const view = await open()
+    server.setOffline(true)
+    for (const value of ['one', 'one two', 'one two three']) {
+      await type(value)
+      view.leave()
+      await later(100)
+      view.comeBack()
+      expect(await field()).toHaveValue(value)
+    }
+    expect(session.pages.size).toBe(1)
+    server.setOffline(false)
+    sent = []
+
+    online()
+    await later(60_000)
+
+    expect(texts()).toEqual(['one two three'])
+    expect(await stored()).toBe('one two three')
+  })
+
+  it('left behind is saved at once when the connection is back, and sent once more on closing', async () => {
+    const view = await open()
+    server.setOffline(true)
+    await type('typed')
+    view.leave()
+    await later(16_000)
+    expect(unload()).toBe(true)
+    await later(100)
+    expect(sent.at(-1)).toMatchObject({ text: 'typed', keepalive: true })
+    server.setOffline(false)
+
+    online()
+    await later(100)
+
+    expect(await stored()).toBe('typed')
+    expect(unload()).toBe(false)
+  })
+
+  it('is not saved again when it is discarded while a save of it is under way', async () => {
+    await open()
+    await type('kept')
+    await later(1000)
+    const saves = holdRequests(server, /^PUT /)
+    await type('discarded')
+    await later(750)
+    sent = []
+
+    act(() => {
+      for (const page of [...session.pages]) page.discard()
+    })
+    await saves.release()
+    await later(5000)
+
+    // It had been sent: that is what the server has, and what shows.
+    expect(texts()).toEqual([])
+    expect(await field()).toHaveValue('discarded')
+    expect(session.pages.size).toBe(0)
+  })
+
+  it('left behind by an account that is not signed in now is neither sent nor asked about', async () => {
+    const view = await open()
+    server.setOffline(true)
+    await type('typed')
+    view.leave()
+    await later(100)
+    sent = []
+    session.leave()
+
+    expect(unload()).toBe(false)
+    await later(100)
+
+    expect(texts()).toEqual([])
+  })
+
+  it('is read anew after a clean page was left', async () => {
+    const view = await open()
+    await type('typed')
+    await later(1000)
+    view.leave()
+    const { revision } = (await api.getNote(kind, pageKey)) ?? { revision: 0 }
+    await api.saveNote(kind, pageKey, 'theirs', revision)
+    view.comeBack()
+
+    await waitFor(async () => {
+      expect(await field()).toHaveValue('theirs')
+    })
+    await later(1000)
+    expect(texts()).toEqual(['typed'])
+  })
+})
+
+describe('the text of a page made from a template', () => {
+  let server: TestServer
+  let api: Api
+  const TODAY = 'Monday, October 26, 2026'
+
+  beforeEach(async () => {
+    server = await startTestServer()
+    await server.signup()
+    api = new Api(server.fetch)
+    await api.saveTemplate('day', '## Old', 0, DATE)
+  })
+  afterEach(async () => {
+    cleanup()
+    await server.close()
+  })
+  const editor = () => screen.findByRole('textbox', { name: TODAY })
+  const open = async () => {
+    const view = renderApp(server, `/day/${DATE}`)
+    await waitFor(async () => {
+      expect(editorText(await editor())).toBe('## Old')
+    })
+    return view
+  }
+  const elsewhere = async ({ router }: Awaited<ReturnType<typeof open>>) => {
+    await act(() => router.navigate('/day/2026-11-10'))
+    await screen.findByRole('textbox', { name: 'Tuesday, November 10, 2026' })
+  }
+
+  it('is that of the newest template on coming back, while nobody wrote on it', async () => {
+    const view = await open()
+    await elsewhere(view)
+    await api.saveTemplate('day', '## New', 1, DATE)
+
+    await act(() => view.router.navigate(`/day/${DATE}`))
+
+    await waitFor(async () => {
+      expect(editorText(await editor())).toBe('## New')
+    })
+    expect(await api.getNote('day', DATE)).toBeNull()
+  })
+
+  it('stays what was typed on coming back, and is saved with the template it began with', async () => {
+    const view = await open()
+    const saves = holdRequests(server, /^PUT .*day/)
+    replaceText(await editor(), '## Old\nmine')
+    await elsewhere(view)
+    await api.saveTemplate('day', '## New', 1, DATE)
+
+    await act(() => view.router.navigate(`/day/${DATE}`))
+    expect(editorText(await editor())).toBe('## Old\nmine')
+    replaceText(await editor(), '## Old\nmine too')
+    await saves.fail()
+
+    await waitFor(
+      async () => {
+        expect(await api.getNote('day', DATE)).toMatchObject({
+          content: '## Old\nmine too',
+          templateRevision: 1,
+        })
+      },
+      { timeout: 3000 },
+    )
   })
 })
