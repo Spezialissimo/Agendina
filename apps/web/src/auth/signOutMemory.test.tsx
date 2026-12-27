@@ -4,6 +4,7 @@ import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-libra
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Api } from '../api/client.ts'
 import { writtenIn } from '../editor/focusedEditor.ts'
+import { PageDocument } from '../editor/pageDocument.ts'
 import { NoteTitleDocument } from '../notes/noteTitle.ts'
 import { forgetOpenNotes } from '../notes/openNotes.ts'
 import { editorText, replaceText } from '../test/editor.ts'
@@ -41,6 +42,7 @@ describe('what the tab keeps of an account', () => {
   let sessions: Set<Session>
   let accounts: Set<Accounts>
   let titles: Set<NoteTitleDocument>
+  let pages: Set<PageDocument>
   let entries: unknown[]
 
   beforeEach(async () => {
@@ -52,6 +54,7 @@ describe('what the tab keeps of an account', () => {
     sessions = new Set()
     accounts = new Set()
     titles = new Set()
+    pages = new Set()
     entries = []
     // eslint-disable-next-line @typescript-eslint/unbound-method
     const { mount } = QueryClient.prototype
@@ -75,6 +78,12 @@ describe('what the tab keeps of an account', () => {
     ) {
       titles.add(this)
       take.call(this, note)
+    })
+    // eslint-disable-next-line @typescript-eslint/unbound-method
+    const { open } = PageDocument.prototype
+    vi.spyOn(PageDocument.prototype, 'open').mockImplementation(function (this: PageDocument) {
+      pages.add(this)
+      return open.call(this)
     })
 
     server = await startTestServer()
@@ -151,6 +160,7 @@ describe('what the tab keeps of an account', () => {
       ),
       ...stringsIn(sessions, 'sessions'),
       ...stringsIn(titles, 'titles'),
+      ...stringsIn(pages, 'pages'),
       ...stringsIn(entries, 'history'),
       ...stringsIn(writtenIn.editor?.state.doc.toString(), 'last editor'),
       ...stringsIn(Object.entries(localStorage), 'localStorage'),
@@ -164,6 +174,7 @@ describe('what the tab keeps of an account', () => {
     expect(clients.size).toBeGreaterThan(1)
     expect(sessions.size).toBeGreaterThan(0)
     expect(titles.size).toBeGreaterThan(0)
+    expect(pages.size).toBeGreaterThan(0)
     expect(writtenIn).toEqual({ editor: undefined, title: undefined })
     expect(kept()).toEqual([])
     for (const each of accounts) expect(Object.values(each)).toEqual([new Map()])

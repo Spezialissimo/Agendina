@@ -173,6 +173,24 @@ describe.each<[PageKind, string]>([
     expect(status()).toBe('offline')
   })
 
+  it('is tried again after 1 second once more when a save has arrived in between', async () => {
+    await open()
+    server.setOffline(true)
+    await type('one')
+    await later(16_000)
+    server.setOffline(false)
+    online()
+    await later(100)
+    expect(await stored()).toBe('one')
+    server.setOffline(true)
+    sent = []
+
+    await type('one two')
+    await later(2500)
+
+    expect(sent).toHaveLength(2)
+  })
+
   it('is tried again at once when the connection is back', async () => {
     await open()
     server.setOffline(true)
