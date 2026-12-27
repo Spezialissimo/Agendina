@@ -506,9 +506,7 @@ function cellContent(
   const edges = [cell, ...links.map(({ shown }) => shown), ...hidden, ...marks]
   const cuts = [...new Set(edges.flatMap(({ from, to }) => [from, to]))].sort((a, b) => a - b)
   const content: (Node | string)[] = []
-  const words = new Map(
-    links.map((link) => [link, linkElement(state, link.target, link.shown.from)] as const),
-  )
+  const words = new Map(links.map((link) => [link, linkElement(state, link.target)] as const))
   for (const [i, from] of cuts.slice(0, -1).entries()) {
     const to = cuts[i + 1] ?? from
     const has = (range: Difference) => range.from <= from && to <= range.to
@@ -519,12 +517,13 @@ function cellContent(
       const element = link && words.get(link)
       if (element === undefined) content.push(piece)
       else {
-        if (link?.shown.from === from) content.push(element)
+        // Its words can begin with syntax that does not show.
+        if (!content.includes(element)) content.push(element)
         element.append(piece)
       }
     }
     if (link === undefined || link.shown.to !== to) continue
-    if (link.target.type === 'web') content.push(webArrow())
+    if (link.target.type === 'web') content.push(webArrow(link.target.url))
     if (link.written !== undefined) content.push(new AddressWidget(link.written.url).toDOM())
   }
   return content
@@ -810,7 +809,7 @@ function preview(state: EditorState): Preview {
   })
   const arrows = items.flatMap((item) =>
     item.kind === 'mark' && item.target?.type === 'web'
-      ? [Decoration.widget({ widget: new WebArrowWidget(), side: 1 }).range(item.to)]
+      ? [Decoration.widget({ widget: new WebArrowWidget(item.target.url), side: 1 }).range(item.to)]
       : [],
   )
   return {

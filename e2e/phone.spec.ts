@@ -396,6 +396,40 @@ test('puts the cursor in a heading tapped near its top', async ({ page }) => {
   await expect(page.locator('.cm-line', { hasText: '## Journal' })).toBeVisible()
 })
 
+test('opens the tapped one of two links side by side', async ({ page }) => {
+  const headers = { origin: new URL(page.url()).origin }
+  const content = 'first\n\n[Friday](/day/2027-06-04)https://web.example/x'
+  const saved = await page.request.put('/api/notes/day/2027-06-01', {
+    headers,
+    data: { content, baseRevision: 0 },
+  })
+  expect(saved.ok()).toBe(true)
+  await page
+    .context()
+    .route('https://web.example/**', (route) =>
+      route.fulfill({ contentType: 'text/html', body: '<title>Web</title>' }),
+    )
+  const tap = async (name: string, end: 'first' | 'last') => {
+    const link = dayPage(page, '2027-06-01').getByRole('link', { name })
+    const box = await link.boundingBox()
+    if (box === null) throw new Error('no link')
+    await link.tap({ position: { x: end === 'first' ? 2 : box.width - 2, y: box.height / 2 } })
+  }
+
+  for (const end of ['first', 'last'] as const) {
+    await page.goto('/day/2027-06-01')
+    const opening = page.context().waitForEvent('page')
+    await tap('https://web.example/x', end)
+    const tab = await opening
+    await expect(tab).toHaveURL('https://web.example/x')
+    await tab.close()
+    await expect(page).toHaveURL(/2027-06-01$/)
+
+    await tap('Friday', end)
+    await expect(page).toHaveURL(/2027-06-04$/)
+  }
+})
+
 test('goes where a tapped link leads, without the on-screen keyboard', async ({ page }) => {
   const headers = { origin: new URL(page.url()).origin }
   const saved = await page.request.put('/api/notes/day/2027-05-04', {

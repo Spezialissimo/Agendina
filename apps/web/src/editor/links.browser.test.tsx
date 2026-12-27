@@ -1,11 +1,12 @@
-import { buildNoteTree, type LinkTarget, type NoteTree } from '@agendina/core'
+import { buildNoteTree, linkTarget, type LinkTarget, type NoteTree } from '@agendina/core'
 import { EditorView } from '@codemirror/view'
 import { useState } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { userEvent } from 'vitest/browser'
+import { page, userEvent } from 'vitest/browser'
 import { render } from 'vitest-browser-react'
 import { MarkdownView } from './MarkdownView.tsx'
 import { PageEditor } from './PageEditor.tsx'
+import { linksIn } from './pageLinks.ts'
 import '../styles.css'
 import '../test/fonts.ts'
 
@@ -35,7 +36,8 @@ const watch = (event: MouseEvent) => {
   event.preventDefault()
 }
 
-beforeEach(() => {
+beforeEach(async () => {
+  await page.viewport(900, 700)
   opened.mockClear()
   changed.mockClear()
   left = []
@@ -273,6 +275,133 @@ describe('links in a page', () => {
 
     expect(changed).not.toHaveBeenCalled()
     expect(document.activeElement).toBe(content())
+  })
+})
+
+/** Presses and clicks at a point, with what is there, as the browser reports it. */
+function clickAt(x: number, y: number, how: 'click' | 'key' | 'middle') {
+  const on = document.elementFromPoint(x, y)
+  if (on === null) throw new Error('nothing there')
+  const options = {
+    ...{ bubbles: true, cancelable: true, view: window, detail: 1, clientX: x, clientY: y },
+    ...{ button: how === 'middle' ? 1 : 0, ctrlKey: how === 'key' },
+  }
+  on.dispatchEvent(new MouseEvent('mousedown', options))
+  on.dispatchEvent(new MouseEvent('mouseup', options))
+  on.dispatchEvent(new MouseEvent(how === 'middle' ? 'auxclick' : 'click', options))
+}
+
+/**
+ * Whole pixels at both edges of a letter, as a mouse event has no parts of one. The browser may give
+ * the last one, which two letters share, to the next.
+ */
+const edgesOf = ({ left, right }: { left: number; right: number }) => [
+  Math.ceil(left),
+  Math.ceil(right) - 2,
+]
+
+/** Where the letters of `element` are on the screen, near their left and their right edge. */
+function letterPoints(element: Element): { x: number; y: number }[] {
+  const points: { x: number; y: number }[] = []
+  const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT)
+  for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
+    for (let i = 0; i < (node.nodeValue ?? '').length; i++) {
+      const range = document.createRange()
+      range.setStart(node, i)
+      range.setEnd(node, i + 1)
+      const box = range.getBoundingClientRect()
+      if (box.width < 2) continue
+      const y = box.top + box.height / 2
+      points.push(...edgesOf(box).map((x) => ({ x, y })))
+    }
+  }
+  return points
+}
+const ends = <T,>(all: T[]) => [all[0], all.at(-1)].filter((each) => each !== undefined)
+
+describe('links side by side', () => {
+  const A = '[good](/day/2026-12-26)'
+  const B = 'https://b.example'
+  const texts = [
+    `${A}${B}`,
+    `<https://a.example>${B}`,
+    `<https://a.example>${A}`,
+    `${A}[more](/day/2026-12-27)<${B}>`,
+    `**${A}**${B}`,
+  ]
+  const cell = (text: string) => `| a | b |\n|---|---|\n| ${text} | c |`
+
+  it.each([
+    ...texts.map((text) => ['the text', `first\n\n${text}`] as const),
+    ...texts.map((text) => ['a table', `first\n\n${cell(text)}`] as const),
+  ])('open what is under the pointer, in %s: %j', async (_where, doc) => {
+    await render(<Harness initial={doc} />)
+    placeCursor(0)
+    const anchors = [...content().querySelectorAll<HTMLElement>('a.cm-link')]
+    expect(anchors.map((a) => linkTarget(a.getAttribute('href') ?? ''))).toEqual(
+      linksIn(doc).map(({ target }) => target),
+    )
+    for (const how of ['click', 'key', 'middle'] as const) {
+      for (const anchor of anchors) {
+        for (const { x, y } of ends(letterPoints(anchor))) {
+          opened.mockClear()
+          clickAt(x, y, how)
+          expect(opened.mock.calls).toEqual([
+            [linkTarget(anchor.getAttribute('href') ?? ''), { newTab: how !== 'click' }],
+          ])
+        }
+      }
+      const arrows = [...content().querySelectorAll('.cm-link-arrow')]
+      const web = linksIn(doc).filter(({ target }) => target.type === 'web')
+      expect(arrows).toHaveLength(web.length)
+      for (const [i, arrow] of arrows.entries()) {
+        opened.mockClear()
+        const box = arrow.getBoundingClientRect()
+        clickAt(box.left + box.width / 2, box.top + box.height / 2, how)
+        expect(opened.mock.calls).toEqual([[web[i]?.target, { newTab: how !== 'click' }]])
+      }
+    }
+  })
+
+  it.each(texts)('open what is under the pointer on the line being edited: %j', async (text) => {
+    await render(<Harness initial={text} />)
+    placeCursor(text.length)
+    const line = document.querySelector('.cm-line') as HTMLElement
+    await expect.poll(() => line.textContent).toBe(text)
+
+    for (const { from, to, target } of linksIn(text)) {
+      for (const at of [from, to - 1]) {
+        const box = view().coordsForChar(at)
+        if (box === null) throw new Error('no such letter')
+        for (const x of edgesOf(box)) {
+          for (const how of ['key', 'middle'] as const) {
+            opened.mockClear()
+            clickAt(x, (box.top + box.bottom) / 2, how)
+            expect(opened.mock.calls).toEqual([[target, { newTab: how === 'middle' }]])
+          }
+        }
+      }
+    }
+    // Beside the text there is no link.
+    opened.mockClear()
+    const box = view().coordsForChar(text.length - 1)
+    clickAt((box?.right ?? 0) + 40, ((box?.top ?? 0) + (box?.bottom ?? 0)) / 2, 'key')
+    expect(opened).not.toHaveBeenCalled()
+  })
+})
+
+describe('a link over two lines', () => {
+  it('shows its markdown on both while one is edited, where a click places the cursor', async () => {
+    const doc = 'see [the big\nplan](/day/2026-12-26) now'
+    await render(<Harness initial={doc} />)
+    placeCursor(doc.indexOf('plan') + 2)
+    await expect.poll(() => lineTexts()).toEqual(['see [the big', 'plan](/day/2026-12-26) now'])
+
+    for (const words of document.querySelectorAll('.cm-link')) {
+      for (const { x, y } of ends(letterPoints(words))) clickAt(x, y, 'click')
+    }
+
+    expect(opened).not.toHaveBeenCalled()
   })
 })
 

@@ -1,4 +1,4 @@
-import { pageAddress, type LinkTarget, type NoteTree } from '@agendina/core'
+import { linkTarget, pageAddress, type LinkTarget, type NoteTree } from '@agendina/core'
 import { type EditorState, Facet } from '@codemirror/state'
 import { Decoration, type EditorView, ViewPlugin, WidgetType } from '@codemirror/view'
 import { linksOf, type Link } from './pageLinks.ts'
@@ -53,12 +53,11 @@ export function linkDecoration(state: EditorState, className: string, target: Li
   return Decoration.mark({ tagName: 'a', class: className, attributes })
 }
 
-/** The words of a link in a table, whose cells are drawn by hand. `at` is where it is in there. */
-export function linkElement(state: EditorState, target: LinkTarget, at: number): HTMLElement {
+/** The words of a link in a table, whose cells are drawn by hand. */
+export function linkElement(state: EditorState, target: LinkTarget): HTMLElement {
   const opens = state.facet(linkOpener) !== undefined
   const element = document.createElement(opens ? 'a' : 'span')
   element.className = linkClass(state, target)
-  element.dataset.at = String(at)
   if (!opens) return element
   for (const [name, value] of Object.entries(anchorAttributes(state, target))) {
     element.setAttribute(name, value)
@@ -68,10 +67,11 @@ export function linkElement(state: EditorState, target: LinkTarget, at: number):
 
 const SVG = 'http://www.w3.org/2000/svg'
 
-/** The arrow after a link that leaves the app. */
-export function webArrow(): HTMLElement {
+/** The arrow after a link to `url`, which leaves the app. It opens the same. */
+export function webArrow(url: string): HTMLElement {
   const arrow = document.createElement('span')
   arrow.className = 'cm-link-arrow'
+  arrow.dataset.address = url
   arrow.setAttribute('aria-hidden', 'true')
   const svg = document.createElementNS(SVG, 'svg')
   svg.setAttribute('viewBox', '0 0 16 16')
@@ -83,11 +83,14 @@ export function webArrow(): HTMLElement {
 }
 
 export class WebArrowWidget extends WidgetType {
-  override eq() {
-    return true
+  constructor(readonly url: string) {
+    super()
+  }
+  override eq(other: WebArrowWidget) {
+    return other.url === this.url
   }
   toDOM() {
-    return webArrow()
+    return webArrow(this.url)
   }
   override ignoreEvent() {
     return false
@@ -161,9 +164,9 @@ export const linkClicks = ViewPlugin.fromClass(
         // The second click of a double click may already be on the page that the first one opened.
         const opens =
           found !== undefined && event.detail <= 1 && (found !== press || !isFar(found, event))
-        if (opens) open(found.target, { newTab: !found.edited && withKey(event) })
         // The browser would open it as well. In text to read, Shift may still open a window.
         if (anchor && !(event.shiftKey && view.state.readOnly)) event.preventDefault()
+        if (opens) open(found.target, { newTab: !found.edited && withKey(event) })
         return opens
       },
       auxclick(event, view) {
@@ -183,34 +186,36 @@ const withKey = (event: MouseEvent) => event.metaKey || event.ctrlKey
 const isFar = ({ x, y }: Press, event: MouseEvent) =>
   Math.hypot(event.clientX - x, event.clientY - y) >= DRAG_DISTANCE
 
-/** The link that `event` is on. Its target is read from the text again, never from the page. */
+/**
+ * The link that `event` is on. One that is drawn as a link opens the address that it is drawn with,
+ * so that nothing else can open than what the browser shows for it.
+ */
 function pressOn(event: MouseEvent, view: EditorView): Press | undefined {
   const on = event.target
   if (!(on instanceof Element)) return undefined
-  const drawn = on.closest('a.cm-link, .cm-link-arrow')
-  const pos = drawn === null ? editedPosition(event, view, on) : positionOf(drawn, view)
-  if (pos === null) return undefined
-  const link = linksWithin(view.state, { from: pos, to: pos }).find(
-    ({ from, to }) => from <= pos && pos <= to,
-  )
-  if (link === undefined) return undefined
-  return { x: event.clientX, y: event.clientY, on, target: link.target, edited: drawn === null }
+  const drawn = on.closest<HTMLElement>('a.cm-link, .cm-link-arrow')
+  const target =
+    drawn === null
+      ? editedTarget(event, view, on)
+      : linkTarget(drawn.getAttribute('href') ?? drawn.dataset.address ?? '')
+  if (target === undefined) return undefined
+  return { x: event.clientX, y: event.clientY, on, target, edited: drawn === null }
 }
 
-/** Where in the text the words of a drawn link are. */
-function positionOf(drawn: Element, view: EditorView): number {
-  const grid = drawn.closest('.cm-table-widget')
-  if (grid === null) return view.posAtDOM(drawn)
-  const inCell = drawn.closest('a') ?? drawn.previousElementSibling
-  return view.posAtDOM(grid) + Number(inCell instanceof HTMLElement ? inCell.dataset.at : NaN)
-}
-
-/** Where a click with the key, or the middle button, is in the markdown of an edited line. */
-function editedPosition(event: MouseEvent, view: EditorView, on: Element): number | null {
-  if (!withKey(event) && event.button !== 1) return null
-  const words = on.closest('.cm-link')
-  if (words !== null) return view.posAtDOM(words)
-  return on.closest('.cm-line') === null
-    ? null
-    : view.posAtCoords({ x: event.clientX, y: event.clientY })
+/** What a click with the key, or the middle button, opens in the markdown of an edited line. */
+function editedTarget(event: MouseEvent, view: EditorView, on: Element): LinkTarget | undefined {
+  if (!withKey(event) && event.button !== 1) return undefined
+  if (on.closest('.cm-line') === null) return undefined
+  const { clientX: x, clientY: y } = event
+  const near = view.posAtCoords({ x, y })
+  if (near === null) return undefined
+  // The nearest position is on either side of the letter under the pointer.
+  const letter = [near, near - 1].find((pos) => {
+    const box = pos < 0 ? null : view.coordsForChar(pos)
+    return box !== null && box.left <= x && x <= box.right
+  })
+  if (letter === undefined) return undefined
+  const letters = { from: letter, to: letter + 1 }
+  return linksWithin(view.state, letters).find(({ from, to }) => from <= letter && letter < to)
+    ?.target
 }
