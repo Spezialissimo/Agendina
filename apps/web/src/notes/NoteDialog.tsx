@@ -15,6 +15,7 @@ export function NoteDialog({
   error,
   confirm,
   ready,
+  busy,
   onConfirm,
   onClose,
   children,
@@ -27,6 +28,8 @@ export function NoteDialog({
   confirm: string
   /** Whether it can go ahead. */
   ready: boolean
+  /** It is going ahead: the button waits for the outcome, and keeps the focus. */
+  busy: boolean
   onConfirm: () => void
   onClose: () => void
   children: ReactNode
@@ -81,9 +84,10 @@ export function NoteDialog({
             type="button"
             className="button primary"
             // Not `disabled`, which would drop the focus.
-            aria-disabled={!ready || undefined}
+            aria-disabled={!ready || busy || undefined}
+            aria-busy={busy || undefined}
             onClick={() => {
-              if (ready) onConfirm()
+              if (ready && !busy) onConfirm()
             }}
           >
             <span>{confirm}</span>

@@ -2902,6 +2902,10 @@ button.week-grid-row[aria-current] {
   cursor: pointer;
 }
 
+[role='tree'][aria-disabled='true'] > .tree-row {
+  cursor: default;
+}
+
 .tree-row[aria-disabled='true'] {
   color: var(--soft);
   cursor: default;
@@ -2999,7 +3003,8 @@ button.week-grid-row[aria-current] {
 @media (hover: hover) {
   .note-more:hover:not([aria-disabled='true']),
   .tree-toggle:hover,
-  .tree-row:hover:not([aria-disabled='true'], [aria-selected='true']) {
+  [role='tree']:not([aria-disabled='true'])
+    > .tree-row:hover:not([aria-disabled='true'], [aria-selected='true']) {
     background: var(--chip);
   }
 }

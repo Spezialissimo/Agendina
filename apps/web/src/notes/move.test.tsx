@@ -203,6 +203,22 @@ describe('moving a note', () => {
       expect(screen.queryByRole('dialog', { name: 'Commands' })).not.toBeInTheDocument()
     })
 
+    it('keeps the focus with a press on its text or beside it', async () => {
+      const { user } = await open(PLAN, 'Plan')
+      await startMoving(user)
+      expect(row('Plan')).toHaveFocus()
+
+      await user.click(inDialog().getByRole('heading'))
+      expect(row('Plan')).toHaveFocus()
+      const beside = dialog()?.parentElement
+      if (beside == null) throw new Error('No backdrop')
+      await user.click(beside)
+
+      expect(row('Plan')).toHaveFocus()
+      await user.keyboard('{ArrowUp}')
+      expect(row('Apps')).toHaveFocus()
+    })
+
     it.each(['{Escape}', 'Cancel'])('closes with %s and moves nothing', async (how) => {
       const { user } = await open(PLAN, 'Plan')
       await startMoving(user)
@@ -362,6 +378,137 @@ describe('moving a note', () => {
     })
     expect(dialog()).toBeVisible()
     expect(path()).toEqual(['Notes', 'Home'])
+  })
+
+  describe('while under way', () => {
+    const HELD = /^PATCH /
+    /** The dialog with Home chosen, and "Move to Home" pressed. */
+    const underWay = async (what: 'request' | 'answer' = 'request') => {
+      const { user } = await open(PLAN, 'Plan')
+      const patch = holdRequests(server, HELD, what)
+      await startMoving(user)
+      await user.click(row('Home'))
+      await user.click(go())
+      await waitFor(() => {
+        expect(patch.count()).toBe(1)
+      })
+      return { user, patch }
+    }
+
+    it('shows it on the button, which keeps the focus and its words', async () => {
+      const { patch } = await underWay()
+
+      expect(go()).toHaveAttribute('aria-disabled', 'true')
+      expect(go()).toHaveAttribute('aria-busy', 'true')
+      expect(go()).toHaveTextContent('Move to Home')
+      expect(go()).toHaveFocus()
+      expect(inDialog().getByRole('tree')).toHaveAttribute('aria-disabled', 'true')
+
+      await patch.release()
+      await waitFor(() => {
+        expect(dialog()).not.toBeInTheDocument()
+      })
+    })
+
+    it.each(['click', 'key'])(
+      'takes no other place by %s, and goes on to the first',
+      async (how) => {
+        const { user, patch } = await underWay()
+
+        if (how === 'click') await user.click(row('Notes'))
+        else {
+          await user.tab()
+          await user.keyboard('{Home}{Enter} ')
+        }
+        expect(row('Notes')).toHaveFocus()
+        expect(row('Notes')).toHaveAttribute('aria-selected', 'false')
+        expect(row('Home')).toHaveAttribute('aria-selected', 'true')
+        expect(go()).toHaveTextContent('Move to Home')
+        await user.click(go())
+        expect(patch.count()).toBe(1)
+
+        await patch.release()
+        await waitFor(() => {
+          expect(dialog()).not.toBeInTheDocument()
+        })
+        expect(await parentOf(PLAN)).toBe(HOME)
+      },
+    )
+
+    it('keeps the place on the button when the news of the move comes before its answer', async () => {
+      const { patch } = await underWay('answer')
+      await news()
+      await waitFor(() => {
+        expect(row('Home')).toHaveAccessibleDescription('Here now')
+      })
+
+      expect(go()).toHaveTextContent('Move to Home')
+      expect(go()).toHaveAttribute('aria-busy', 'true')
+
+      await patch.release()
+      await waitFor(() => {
+        expect(dialog()).not.toBeInTheDocument()
+      })
+    })
+
+    it('lets another place be chosen once it has failed', async () => {
+      const { user, patch } = await underWay()
+      await patch.fail()
+      expect(await inDialog().findByRole('alert')).toHaveTextContent(FAILED)
+      expect(go()).not.toHaveAttribute('aria-busy')
+      expect(go()).toHaveFocus()
+
+      await user.click(row('Notes'))
+      await user.click(inDialog().getByRole('button', { name: 'Move to Notes' }))
+
+      await waitFor(() => {
+        expect(dialog()).not.toBeInTheDocument()
+      })
+      expect(await parentOf(PLAN)).toBe(ROOT_NOTE)
+    })
+  })
+
+  describe('whose answer is lost', () => {
+    it('closes as after a success when the note is in the place asked for', async () => {
+      const { user } = await open(PLAN, 'Plan')
+      const patch = holdRequests(server, /^PATCH /, 'answer')
+      await startMoving(user)
+      await user.click(row('Home'))
+      await user.click(go())
+      await waitFor(() => {
+        expect(patch.count()).toBe(1)
+      })
+
+      await patch.fail()
+
+      await waitFor(() => {
+        expect(dialog()).not.toBeInTheDocument()
+      })
+      expect(more()).toHaveFocus()
+      expect(path()).toEqual(['Notes', 'Home'])
+    })
+
+    it('does so too when the notes can only be read again later', async () => {
+      const { user } = await open(PLAN, 'Plan')
+      const patch = holdRequests(server, /^PATCH /, 'answer')
+      await startMoving(user)
+      await user.click(row('Home'))
+      await user.click(go())
+      await waitFor(() => {
+        expect(patch.count()).toBe(1)
+      })
+      server.setOffline(true)
+      await patch.fail()
+      expect(await inDialog().findByRole('alert')).toHaveTextContent(FAILED)
+
+      server.setOffline(false)
+      await news()
+
+      await waitFor(() => {
+        expect(dialog()).not.toBeInTheDocument()
+      })
+      expect(path()).toEqual(['Notes', 'Home'])
+    })
   })
 
   describe('while the notes change elsewhere', () => {

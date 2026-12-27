@@ -1,10 +1,10 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useApi } from '../app/AppProviders.tsx'
 import { NoteDialog } from './NoteDialog.tsx'
 import { titleOf } from './titleOf.ts'
 import { TreePicker } from './TreePicker.tsx'
-import { refreshNoteLists, storeNote, useNoteTree } from './useNoteTree.ts'
+import { readTreeAgain, storeNote, useNoteTree } from './useNoteTree.ts'
 
 /** Asks where note `noteKey` goes, and moves it there with everything inside it. */
 export function MoveNoteDialog({
@@ -20,8 +20,10 @@ export function MoveNoteDialog({
   const queryClient = useQueryClient()
   const { tree, isError } = useNoteTree()
   const [selected, setSelected] = useState<string>()
-  const [failed, setFailed] = useState(false)
-  const moving = useRef(false)
+  /** Where the note is on its way to. */
+  const [movingTo, setMovingTo] = useState<string>()
+  /** Where it could not be moved to. */
+  const [failedTo, setFailedTo] = useState<string>()
   // Closed while a move is under way, it leaves the one opened after it alone.
   const isOpen = useRef(false)
   useEffect(() => {
@@ -38,22 +40,30 @@ export function MoveNoteDialog({
   }
   // The notes may change elsewhere while this is open.
   const place = selected === undefined ? undefined : tree?.get(selected)
-  const chosen = place !== undefined && refused(place.key) === undefined ? place : undefined
+  // The news of a move can come before its answer: the place is then where the note is.
+  const allowed =
+    movingTo !== undefined || (place !== undefined && refused(place.key) === undefined)
+  const chosen = allowed ? place : undefined
   if (tree !== undefined && selected !== undefined && chosen === undefined) setSelected(undefined)
 
+  // It was moved after all, and only the answer was lost.
+  const arrived = failedTo !== undefined && tree?.parentOf(noteKey) === failedTo
+  const close = useEffectEvent(onClose)
+  useLayoutEffect(() => {
+    if (arrived) close()
+  }, [arrived])
+
   const move = async (parentKey: string) => {
-    if (moving.current) return
-    moving.current = true
-    setFailed(false)
+    setMovingTo(parentKey)
+    setFailedTo(undefined)
     try {
       storeNote(queryClient, await api.updateNote(noteKey, { parentKey }))
       if (isOpen.current) onClose()
     } catch {
-      setFailed(true)
-      // The place may be gone, or lie inside the note by now.
-      refreshNoteLists(queryClient)
-    } finally {
-      moving.current = false
+      // The place may be gone, lie inside the note by now, or have the note already.
+      await readTreeAgain(queryClient)
+      setFailedTo(parentKey)
+      setMovingTo(undefined)
     }
   }
 
@@ -61,9 +71,10 @@ export function MoveNoteDialog({
     <NoteDialog
       title={`Move “${title}”`}
       hint="Choose the note to put it in. Everything inside it moves too."
-      error={failed ? 'The note could not be moved.' : undefined}
+      error={failedTo !== undefined && !arrived ? 'The note could not be moved.' : undefined}
       confirm={chosen === undefined ? 'Move' : `Move to ${titleOf(chosen)}`}
       ready={chosen !== undefined}
+      busy={movingTo !== undefined}
       onConfirm={() => {
         if (chosen !== undefined) void move(chosen.key)
       }}
@@ -80,9 +91,10 @@ export function MoveNoteDialog({
           startAt={noteKey}
           onSelect={(key) => {
             setSelected(key)
-            setFailed(false)
+            setFailedTo(undefined)
           }}
           refused={refused}
+          disabled={movingTo !== undefined}
         />
       )}
     </NoteDialog>

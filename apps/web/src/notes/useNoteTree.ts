@@ -35,6 +35,13 @@ export function refreshNoteLists(queryClient: QueryClient): void {
   }
 }
 
+/** Reads the notes again; resolves once that is done, also when it failed. */
+export async function readTreeAgain(queryClient: QueryClient): Promise<void> {
+  refreshNoteLists(queryClient)
+  // The reading that this began, not another one.
+  await queryClient.refetchQueries({ queryKey: TREE_KEY }, { cancelRefetch: false })
+}
+
 /** A note as last read, with the newest revision that a live update has told of since. */
 type OutdatedNote = Note & { newest?: number }
 

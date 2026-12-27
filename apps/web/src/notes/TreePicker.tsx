@@ -71,12 +71,15 @@ export function TreePicker({
   startAt = selected,
   onSelect,
   refused,
+  disabled = false,
 }: {
   tree: NoteTree
   selected: string | undefined
   startAt?: string | undefined
   onSelect: (key: string) => void
   refused: (key: string) => string | undefined
+  /** For a while nothing can be chosen; the keys still go through the tree. */
+  disabled?: boolean
 }) {
   const id = useId()
   const list = useRef<HTMLUListElement>(null)
@@ -129,7 +132,7 @@ export function TreePicker({
     setOpen(next)
   }
   const choose = (key: string) => {
-    if (refused(key) === undefined) onSelect(key)
+    if (!disabled && refused(key) === undefined) onSelect(key)
   }
 
   const typeAhead = useTypeAhead()
@@ -193,6 +196,7 @@ export function TreePicker({
         ref={list}
         role="tree"
         aria-label="Notes"
+        aria-disabled={disabled || undefined}
         onKeyDown={onKeyDown}
         onClick={onClick}
         onFocus={() => {
