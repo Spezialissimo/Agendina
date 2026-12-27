@@ -24,7 +24,11 @@ export function SignedIn({
   useEffect(() => {
     // What is left from before the login expired: now, not at its next try.
     void session.saveAll()
-  }, [session])
+    return () => {
+      // The planner may have asked for something again, on its way off the screen.
+      if (session.hasEnded()) queryClient.clear()
+    }
+  }, [session, queryClient])
   return (
     <ApiContext value={own}>
       <AuthClientContext value={authClient}>

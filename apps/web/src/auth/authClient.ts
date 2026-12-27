@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { createContext, useContext } from 'react'
-import { useApi } from '../app/AppProviders.tsx'
+import { useAppApi } from '../app/AppProviders.tsx'
 
 export const AUTH_QUERY = ['auth'] as const
 
@@ -18,6 +18,6 @@ export function useAuthClient(): QueryClient {
 }
 
 export function useAuthState() {
-  const api = useApi()
+  const api = useAppApi()
   return useQuery({ queryKey: AUTH_QUERY, queryFn: () => api.authState() }, useAuthClient())
 }

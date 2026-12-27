@@ -92,6 +92,16 @@ export class NoteTitleDocument implements PageSaver {
     this.settled()
   }
 
+  /** Its account signed out: nothing of the note stays here. */
+  forget(): void {
+    clearTimeout(this.timer)
+    this.stopWatching()
+    this.shown = { title: '', status: 'loading' }
+    this.saved = ''
+    this.revision = 0
+    this.seen = undefined
+  }
+
   /** Takes in the note as read from the server; its title only while none is being typed. */
   take(note: Note): void {
     if (note.revision >= (this.seen?.revision ?? 0)) this.seen = note
@@ -212,8 +222,13 @@ function noteTitleOf(
 ): NoteTitleDocument {
   let ofSession = titles.get(session)
   if (ofSession === undefined) {
-    ofSession = new Map()
-    titles.set(session, ofSession)
+    const documents = new Map<string, NoteTitleDocument>()
+    ofSession = documents
+    titles.set(session, documents)
+    session.whenEnded(() => {
+      for (const document of documents.values()) document.forget()
+      titles.delete(session)
+    })
   }
   let title = ofSession.get(key)
   if (title === undefined) {

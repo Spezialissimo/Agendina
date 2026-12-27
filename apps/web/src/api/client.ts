@@ -67,13 +67,18 @@ const KnownChanges = ChangesResponse.extend({
 
 /** Typed access to the Agendina API. Every response is validated against the shared contract. */
 export class Api {
-  constructor(private readonly fetchFn: FetchFn = (input, init) => fetch(input, init)) {}
+  constructor(
+    private readonly fetchFn: FetchFn = (input, init) => fetch(input, init),
+    /** Whether nobody may have an answer any more. */
+    private readonly hasEnded: () => boolean = () => false,
+  ) {}
 
   /**
    * A client for what one account does. The server refuses it under any other account's session,
-   * and nothing is written once `mayWrite` says no.
+   * and nothing is written once `mayWrite` says no. Once it `hasEnded`, what is still answered is
+   * dropped.
    */
-  forAccount(userId: string, mayWrite: () => boolean): Api {
+  forAccount(userId: string, mayWrite: () => boolean, hasEnded = () => false): Api {
     return new Api((input, init = {}) => {
       const method = init.method ?? 'GET'
       // Signing out is itself a POST.
@@ -84,7 +89,7 @@ export class Api {
       const headers = new Headers(init.headers)
       headers.set('x-agendina-user', userId)
       return this.fetchFn(input, { ...init, headers })
-    })
+    }, hasEnded)
   }
 
   authState() {
@@ -286,7 +291,7 @@ export class Api {
   ): Promise<({ status: 'saved' } & S) | { status: 'conflict'; current: T; chunks: MergeChunk[] }> {
     const res = await this.send('PUT', path, body, [409], keepalive)
     if (res.status === 409) {
-      const { current, chunks } = conflict.parse(await res.json())
+      const { current, chunks } = conflict.parse(await this.read(res))
       return { status: 'conflict', current, chunks }
     }
     return { status: 'saved', ...(await this.parse(res, saved)) }
@@ -314,7 +319,13 @@ export class Api {
   }
 
   private async parse<T>(res: Response, schema: z.ZodType<T>): Promise<T> {
-    return schema.parse(await res.json())
+    return schema.parse(await this.read(res))
+  }
+
+  private async read(res: Response): Promise<unknown> {
+    const body: unknown = await res.json()
+    if (this.hasEnded()) throw new Error('Signed out: not read')
+    return body
   }
 }
 

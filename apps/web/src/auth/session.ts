@@ -28,6 +28,8 @@ export class Session {
   readonly pages = new Set<PageSaver>()
   /** The pages whose conflict still needs a decision. */
   readonly unresolved = new UnresolvedPages()
+  /** What else is to be forgotten with it. */
+  private readonly atEnd = new Set<() => void>()
   private state: 'open' | 'closing' | 'away' | 'closed' = 'open'
 
   /** Nothing is written while this is not so. */
@@ -64,10 +66,19 @@ export class Session {
     if (this.state === 'closing') this.state = 'open'
   }
 
+  /** Signs out for good: nothing of the account stays in memory. */
   end(): void {
     this.state = 'closed'
+    // Their retries would keep the text for as long as they wait.
+    for (const saver of [...this.pages]) saver.discard()
     this.pages.clear()
     this.unresolved.clear()
+    for (const forget of this.atEnd) forget()
+    this.atEnd.clear()
+  }
+
+  whenEnded(forget: () => void): void {
+    this.atEnd.add(forget)
   }
 
   /** Saves every page, and returns how many could not be saved in time. */
@@ -119,18 +130,23 @@ export class Accounts {
    */
   enter(userId: string, api: Api): Account {
     for (const [id, { session }] of this.known) {
-      if (session.hasEnded()) this.known.delete(id)
-      else if (id !== userId) session.leave()
+      if (id !== userId) session.leave()
     }
     let account = this.known.get(userId)
     if (account === undefined) {
       const session = new Session()
-      account = {
-        session,
-        api: api.forAccount(userId, () => session.open),
-        queryClient: newQueryClient(),
-      }
+      const queryClient = newQueryClient()
+      const ownApi = api.forAccount(
+        userId,
+        () => session.open,
+        () => session.hasEnded(),
+      )
+      account = { session, api: ownApi, queryClient }
       this.known.set(userId, account)
+      session.whenEnded(() => {
+        this.known.delete(userId)
+        queryClient.clear()
+      })
     }
     account.queryClient.clear()
     account.session.enter()

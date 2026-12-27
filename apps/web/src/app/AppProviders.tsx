@@ -71,6 +71,10 @@ function useEnvironment(): Environment {
   return environment
 }
 
+/** For what belongs to no account, such as who is signed in. */
+export const useAppApi = () => useEnvironment().api
+
+/** The signed-in account's, inside `SignedIn`. */
 export function useApi(): Api {
   const { api } = useEnvironment()
   return useContext(ApiContext) ?? api
