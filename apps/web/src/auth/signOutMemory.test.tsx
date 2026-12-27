@@ -204,13 +204,47 @@ describe('what the tab keeps of an account', () => {
     await user.type(await screen.findByLabelText('Email'), ME)
     await user.type(screen.getByLabelText('Password'), `${PASSWORD}{Enter}`)
     await screen.findByRole('textbox', { name: `Plan ${MARK}` })
-    await later(100)
+    await later(1100)
     expect(kept().filter((at) => at.startsWith('mutations'))).toEqual([])
 
     await signOut(user)
     await signedOut()
 
     await nothingIsKept()
+  })
+
+  it.each([
+    { form: 'signing in', submit: 'Sign in' },
+    { form: 'signing up', submit: 'Create account' },
+  ])('is nothing of a password sent by $form, once the form is gone', async ({ form, submit }) => {
+    await api.setInstanceSettings({ signupOpen: true })
+    await api.logout()
+    const { user } = renderApp(server, '/day/2026-10-26')
+    if (form === 'signing up') {
+      await user.click(await screen.findByRole('button', { name: 'Create an account' }))
+      await user.type(screen.getByLabelText('Repeat password'), PASSWORD)
+    }
+    await user.type(await screen.findByLabelText('Email'), 'nobody@example.com')
+    await user.type(screen.getByLabelText('Password'), PASSWORD)
+    const inAnotherTab = new Api(server.fetch)
+    const requests = holdRequests(server, /^POST /)
+    await user.click(screen.getByRole('button', { name: submit }))
+    await inAnotherTab.login({ email: ME, password: PASSWORD })
+    act(() => {
+      window.dispatchEvent(new Event('offline'))
+      window.dispatchEvent(new Event('online'))
+    })
+    await screen.findByRole('textbox', { name: `Plan ${MARK}` })
+    // A form still to be answered must not keep the tab busy.
+    const timers = vi.spyOn(globalThis, 'setTimeout')
+    await later(5000)
+    expect(timers.mock.calls.length).toBeLessThan(100)
+    timers.mockRestore()
+
+    await requests.fail()
+    await later(1100)
+
+    expect(kept().filter((at) => at.startsWith('mutations'))).toEqual([])
   })
 
   it('is nothing of a conflict and an unsaved title, once their loss was agreed to', async () => {
