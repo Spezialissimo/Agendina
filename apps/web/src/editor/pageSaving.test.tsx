@@ -560,6 +560,35 @@ describe.each<[PageKind, string]>([
       expect(await stored()).toBe(since)
     })
 
+    it('asks the server nothing more once a save is answered again', async () => {
+      await loseAnswers(MINE)
+      const reads = holdRequests(server, new RegExp(`^GET .*${pageKey}`))
+
+      await type(`${MINE} too`)
+      await later(35_000)
+
+      expect(status()).toBe('saved')
+      expect(reads.count()).toBe(0)
+      await reads.release()
+      expect(await stored()).toBe(`${MINE} too`)
+    })
+
+    it('is done with it when the text is discarded, and takes in news again', async () => {
+      await loseAnswers(MINE)
+
+      act(() => {
+        for (const page of [...session.pages]) page.discard()
+      })
+      await elsewhere('news')
+      act(() => {
+        void queries.invalidateQueries({ queryKey: ['note'] })
+      })
+      await later(100)
+
+      expect(session.pages.size).toBe(0)
+      expect(await field()).toHaveValue('news')
+    })
+
     it('goes on so too after several', async () => {
       await loseAnswers(MINE, `top\n${MINE}`, `top\n${MINE} too`)
 

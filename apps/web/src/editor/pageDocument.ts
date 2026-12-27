@@ -1,12 +1,12 @@
 import type { Note, PageKind, Template } from '@agendina/contract'
 import { ROOT_NOTE, merge3, type MergeChunk } from '@agendina/core'
 import type { QueryClient } from '@tanstack/react-query'
-import { ApiError, type Api } from '../api/client.ts'
+import type { Api } from '../api/client.ts'
 import type { PageSaver, Session } from '../auth/session.ts'
 import { placeToComeBack, storeNote, type NotePlace } from '../notes/useNoteTree.ts'
 import { SAVE_DELAY_MS, retryDelay, type SaveStatus } from './autosave.ts'
 import { savePageText } from './savePageText.ts'
-import { mayBeStored } from './unanswered.ts'
+import { mayBeStored, withUnanswered } from './unanswered.ts'
 import type { UnresolvedPages } from './unresolved.ts'
 
 /** Two versions of the page to decide between. */
@@ -246,10 +246,10 @@ export class PageDocument implements PageSaver {
         // typed on since. That builds on the text sent, not on the merged one, which has them.
         if (!own && this.merge(sent, this.shown.text, result.note)) return
       }
-    } catch (error) {
+    } catch {
       this.running = undefined
       this.failed = true
-      if (mayHaveArrived(error) && !this.unanswered.includes(sent)) this.unanswered.push(sent)
+      this.unanswered = withUnanswered(this.unanswered, sent)
       if (!this.loaded) {
         this.settled()
         return
@@ -317,7 +317,13 @@ export class PageDocument implements PageSaver {
     // Choices made about another version do not carry over.
     this.unresolved.add(this.kind, this.key)
     const conflict = { id: ++screens, base, current, chunks: merged.chunks }
-    this.show({ text: mine, conflict, status: 'conflict', waits: this.editors === 0 })
+    this.show({
+      text: mine,
+      merged: undefined,
+      conflict,
+      status: 'conflict',
+      waits: this.editors === 0,
+    })
     return true
   }
 
@@ -378,9 +384,6 @@ export class PageDocument implements PageSaver {
     for (const listener of this.listeners) listener()
   }
 }
-
-/** Whether the server may have stored a save that failed with `error`: it did not refuse it. */
-const mayHaveArrived = (error: unknown) => !(error instanceof ApiError) || error.status >= 500
 
 const documents = new WeakMap<Session, Map<string, PageDocument>>()
 

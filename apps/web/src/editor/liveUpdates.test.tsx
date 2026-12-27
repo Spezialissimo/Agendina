@@ -3,7 +3,14 @@ import { act, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { addDays } from '@agendina/core'
 import { Api } from '../api/client.ts'
-import { cursorPosition, editorText, placeCursor, replaceText, typeInto } from '../test/editor.ts'
+import {
+  cursorPosition,
+  editorText,
+  placeCursor,
+  replaceText,
+  typeInto,
+  undoIn,
+} from '../test/editor.ts'
 import { renderApp } from '../test/render.tsx'
 import { startTestServer, type TestServer } from '../test/server.ts'
 
@@ -175,6 +182,27 @@ describe('live updates from other devices', () => {
     })
     expect(cursorPosition(textbox)).toBe('## Monday\nCall dentist\nRun 5km'.length)
     expect(textbox).toHaveFocus()
+  })
+
+  it('leaves what another device wrote where it is on undo, which takes back what was typed', async () => {
+    const { textbox } = await openWith('Call dentist')
+    typeInto(textbox, ', and mum')
+    await waitFor(
+      async () => {
+        expect(await stored()).toBe('Call dentist, and mum')
+      },
+      { timeout: 2000 },
+    )
+    const all = '## Monday\nCall dentist, and mum'
+    await api.saveNote('day', '2026-10-26', all, 2)
+    await nextPoll()
+    await waitFor(() => {
+      expect(editorText(textbox)).toBe(all)
+    })
+
+    undoIn(textbox)
+
+    expect(editorText(textbox)).toBe('## Monday\nCall dentist')
   })
 
   it('does not poll while the tab is hidden, and catches up as soon as it is visible', async () => {

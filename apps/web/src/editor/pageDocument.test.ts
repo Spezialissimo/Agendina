@@ -196,6 +196,8 @@ class World {
         if (!this.canType()) return
         this.typed = this.change(this.document.get().text, step)
         this.document.edit(this.typed)
+        // An editor takes in what is merged even over newer typing, so this must not be.
+        expect(this.document.get().merged).toBeUndefined()
         break
       case 'wait':
         await vi.advanceTimersByTimeAsync(WAITS[step.n % WAITS.length] ?? 0)
@@ -276,6 +278,21 @@ class World {
   }
 }
 
+/**
+ * Rarely hit by chance: a save of a page that still showed its template arrives unanswered, and the
+ * server merges the next one into it from an empty text, as it had none.
+ */
+const ON_A_TEMPLATE: [Start, Step[]] = [
+  { kind: 'day', lines: ['', 'new', 'new'], isWritten: false },
+  [
+    { do: 'type', n: 5, m: 19 },
+    { do: 'wait', n: 1, m: 0 },
+    { do: 'type', n: 0, m: 19 },
+    { do: 'arrive', n: 0, m: 0 },
+    { do: 'lose', n: 0, m: 0 },
+  ],
+]
+
 describe('the text of a page, in any order of typing, saves, answers and leaving', () => {
   let server: TestServer
   let worlds = 0
@@ -342,7 +359,7 @@ describe('the text of a page, in any order of typing, saves, answers and leaving
             expect(text).toBe(world.typed)
           },
         ),
-        { numRuns: 400 },
+        { numRuns: 400, examples: [ON_A_TEMPLATE] },
       )
     },
   )
