@@ -9,6 +9,47 @@ import { startTestServer, type TestServer } from '../test/server.ts'
 import { pageDocumentOf } from './pageDocument.ts'
 import { noteQuery } from './useNoteDocument.ts'
 
+/**
+ * The words that a merge put there twice by itself, as diff3 does with a line that both sides moved
+ * (see merge.test.ts). Only words that were in the text both changed: one that is new, and in both
+ * sides, was merged into itself, and is a fault.
+ */
+const doubledByMerge = new Set<string>()
+/** Merges tried to find one's own text change no page, so they excuse nothing. */
+let isSearching = false
+
+vi.mock('@agendina/core', async (importOriginal) => {
+  const core = await importOriginal<typeof import('@agendina/core')>()
+  return {
+    ...core,
+    merge3: (...texts: Parameters<typeof core.merge3>) => {
+      const merged = core.merge3(...texts)
+      if (merged.status === 'clean' && !isSearching) {
+        const before = new Set(wordsIn(texts[0]))
+        const already = new Set(texts.flatMap(twiceIn))
+        for (const word of twiceIn(merged.text)) {
+          if (before.has(word) && !already.has(word)) doubledByMerge.add(word)
+        }
+      }
+      return merged
+    },
+  }
+})
+vi.mock('./unanswered.ts', async (importOriginal) => {
+  const original = await importOriginal<typeof import('./unanswered.ts')>()
+  return {
+    ...original,
+    mayBeStored: (...args: Parameters<typeof original.mayBeStored>) => {
+      isSearching = true
+      try {
+        return original.mayBeStored(...args)
+      } finally {
+        isSearching = false
+      }
+    },
+  }
+})
+
 type Step = { do: (typeof STEPS)[number]; n: number; m: number }
 const STEPS = [
   ...(['type', 'type', 'type', 'wait', 'wait', 'arrive', 'answer', 'answer', 'lose'] as const),
@@ -85,6 +126,7 @@ class World {
     lines: readonly string[],
     private readonly isWritten: boolean,
   ) {
+    doubledByMerge.clear()
     this.typed = lines.map((line) => (line === 'new' ? this.newWord() : line)).join('\n')
     this.template = kind === 'note' || isWritten ? null : { content: this.typed, revision: 1 }
     // Known: where two devices are the first to write on a page, the server merges them from an empty
@@ -322,7 +364,7 @@ class World {
 
   /** The words that `text` has twice, though nobody decided so. */
   twiceIn(text: string): string[] {
-    return twiceIn(text).filter((word) => !this.doubled.has(word))
+    return twiceIn(text).filter((word) => !this.doubled.has(word) && !doubledByMerge.has(word))
   }
 
   over() {
@@ -343,6 +385,18 @@ const ON_A_TEMPLATE: [Start, Step[]] = [
     { do: 'type', n: 0, m: 7 },
     { do: 'arrive', n: 0, m: 0 },
     { do: 'lose', n: 0, m: 0 },
+  ],
+]
+
+/** Lines are changed here and elsewhere so that, to the merge, both sides moved the last word. */
+const MOVED_ON_BOTH_SIDES: [Start, Step[]] = [
+  { kind: 'day', lines: ['new', 'new', '', 'new', ''], isWritten: true },
+  [
+    { do: 'type', n: 3, m: 12 },
+    { do: 'elsewhere', n: 9, m: 12 },
+    { do: 'elsewhere', n: 16, m: 18 },
+    { do: 'elsewhere', n: 16, m: 3 },
+    { do: 'type', n: 2, m: 18 },
   ],
 ]
 
@@ -394,7 +448,7 @@ describe('the text of a page, in any order of typing, saves, answers and leaving
             if (!world.hasArrivedUnanswered) expect(world.twiceIn(text)).toEqual([])
           },
         ),
-        { numRuns: 400 },
+        { numRuns: 400, examples: [MOVED_ON_BOTH_SIDES] },
       )
     },
   )
