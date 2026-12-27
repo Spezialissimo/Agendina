@@ -207,6 +207,24 @@ for (const [where, viewport, layout] of [
   })
 }
 
+/**
+ * A finger that moves up by 120 pixels (Chromium only). Made of single touches: Chromium's own
+ * `Input.synthesizeScrollGesture` sends no touchmove on Linux, so nothing scrolls there.
+ */
+async function swipeUp(page: Page, x: number, y: number) {
+  const session = await page.context().newCDPSession(page)
+  await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] })
+  for (let moved = 10; moved <= 120; moved += 10) {
+    // About one step a frame, as from a real finger.
+    await page.waitForTimeout(16)
+    await session.send('Input.dispatchTouchEvent', {
+      type: 'touchMove',
+      touchPoints: [{ x, y: y - moved }],
+    })
+  }
+  await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+}
+
 test.describe('on a touch tablet', () => {
   test.use({ viewport: { width: 1180, height: 500 }, hasTouch: true })
 
@@ -224,13 +242,7 @@ test.describe('on a touch tablet', () => {
     // Only Chromium can be asked for a real swipe.
     if (browserName === 'chromium') {
       const box = await list.boundingBox()
-      const session = await page.context().newCDPSession(page)
-      await session.send('Input.synthesizeScrollGesture', {
-        x: (box?.x ?? 0) + 100,
-        y: (box?.y ?? 0) + (box?.height ?? 0) / 2,
-        yDistance: -120,
-        gestureSourceType: 'touch',
-      })
+      await swipeUp(page, (box?.x ?? 0) + 100, (box?.y ?? 0) + (box?.height ?? 0) / 2)
       await expect.poll(scrolled).toBeGreaterThan(50)
       // The page under it was not picked up.
       await expect(page.locator('.layout-drag-card')).toHaveCount(0)
