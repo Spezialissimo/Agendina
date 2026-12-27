@@ -49,13 +49,19 @@ export class Session {
     return this.state === 'closed'
   }
 
+  /** Its account is signed in, again or still. */
+  enter(): void {
+    if (!this.hasEnded()) this.state = 'open'
+  }
+
   /** While signing out is under way; `reopen` when it failed. */
   close(): void {
     this.state = 'closing'
   }
 
+  /** Not once another account is signed in: that can come before the failure. */
   reopen(): void {
-    this.state = 'open'
+    if (this.state === 'closing') this.state = 'open'
   }
 
   end(): void {
@@ -127,7 +133,7 @@ export class Accounts {
       this.known.set(userId, account)
     }
     account.queryClient.clear()
-    account.session.reopen()
+    account.session.enter()
     return account
   }
 }

@@ -81,6 +81,10 @@ export class NoteTitleDocument implements PageSaver {
     return true
   }
 
+  /**
+   * A safeguard: a title is saved before its note is deleted, and cannot be typed in until that is
+   * done, so there should be nothing left to drop.
+   */
   discard(): void {
     clearTimeout(this.timer)
     this.failed = false
