@@ -21,9 +21,13 @@ conflict, which would make ticking two neighbouring checkbox rows on two devices
 When both sides kept the same number of lines in such a block, it is resolved line by line: each
 line is taken whole from the side that changed it, and only lines changed differently on both
 sides remain a conflict. Text within a line is never combined. Implemented as
-`merge3(base, mine, theirs)` in `packages/core`, on a diff of its own that gives the same result as
-`node-diff3`, which the tests compare it with: that library takes minutes for a page of 10,000 lines
-with many equal ones, such as empty lines, and the server does nothing else meanwhile.
+`merge3(base, mine, theirs)` in `packages/core`, on a diff of its own (`diff3.ts`) that gives the
+same result as `node-diff3`. That library is a dev dependency, for the tests that compare the two: it
+takes minutes for a page of 10,000 lines with many equal ones, such as empty lines, and the server
+does nothing else meanwhile. The diff of our own finds the same longest common subsequence with
+bit-parallel arithmetic, about 30 places at a time. It keeps only some of its rows and works out the
+others again, so that its memory stays small for any page: one save must not fill the server's. The
+words marked on the conflict screen use it too.
 
 Built from day 1: stable note identity `(user, kind, periodKey)`, revisions + history, tombstones,
 a sync-shaped API (`PUT` with `baseRevision`, `GET /changes?since=`), and a pure

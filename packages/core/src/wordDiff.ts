@@ -1,4 +1,4 @@
-import { diffIndices } from 'node-diff3'
+import { diffLines } from './diff3.ts'
 
 export interface TextRange {
   from: number
@@ -89,12 +89,12 @@ export function differingRanges(
   const add = (set: Set<number>, [start, count]: [number, number]) => {
     for (let i = start; i < start + count; i++) set.add(i)
   }
-  for (const { buffer1, buffer2 } of diffIndices(
+  for (const { from, to } of diffLines(
     a.map((word) => word.text),
     b.map((word) => word.text),
   )) {
-    add(differing.mine, buffer1)
-    add(differing.theirs, buffer2)
+    add(differing.mine, from)
+    add(differing.theirs, to)
   }
   // The edges are no words: they are neither counted nor marked.
   const words = (list: Word[]) => list.filter((word) => !word.edge).length

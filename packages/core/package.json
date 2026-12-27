@@ -11,9 +11,7 @@
   },
   "devDependencies": {
     "date-fns": "^4.4.0",
-    "fast-check": "catalog:"
-  },
-  "dependencies": {
+    "fast-check": "catalog:",
     "node-diff3": "^3.2.1"
   }
 }
