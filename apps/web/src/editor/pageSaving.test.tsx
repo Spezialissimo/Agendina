@@ -1,5 +1,6 @@
 import type { PageKind } from '@agendina/contract'
 import { ROOT_NOTE } from '@agendina/core'
+import { useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { StrictMode, useState } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -45,6 +46,7 @@ describe.each<[PageKind, string]>([
   let api: Api
   let userId: string
   let session: Session
+  let queries: QueryClient
   let sent: { text: string; keepalive: boolean; at: number }[]
 
   beforeEach(async () => {
@@ -69,7 +71,11 @@ describe.each<[PageKind, string]>([
 
   function Probe() {
     const own = useSession()
-    useState(() => (session = own))
+    const client = useQueryClient()
+    useState(() => {
+      session = own
+      queries = client
+    })
     return null
   }
 
@@ -319,6 +325,27 @@ describe.each<[PageKind, string]>([
     await later(100)
 
     expect(texts()).toEqual([])
+  })
+
+  it('stays what was saved when an older read is answered after that', async () => {
+    await open()
+    await type('one')
+    await later(1000)
+    const reads = holdRequests(server, new RegExp(`^GET .*${pageKey}`), 'answer')
+    act(() => {
+      void queries.invalidateQueries({ queryKey: ['note'] })
+    })
+    await waitFor(() => {
+      expect(reads.count()).toBeGreaterThan(0)
+    })
+    await type('one two')
+    await later(1000)
+    expect(await stored()).toBe('one two')
+
+    await reads.release()
+    await later(100)
+
+    expect(await field()).toHaveValue('one two')
   })
 
   it('is read anew after a clean page was left', async () => {
