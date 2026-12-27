@@ -63,9 +63,19 @@ function differingPart(from: readonly string[], to: readonly string[]) {
   return { start, end }
 }
 
+/** Places kept in one number: with a bit more for the carry, it stays a small integer. */
+const BITS = 30
+const ALL = 2 ** BITS - 1
+
 /**
- * The longest common subsequence, as pairs of places (Hunt and McIlroy). `last[k]` is the pair that
- * ends the best one of length `k + 1` so far: the one that ends earliest in `to`.
+ * The longest common subsequence, as pairs of places: those that Hunt and McIlroy's algorithm
+ * finds, on which node-diff3 is built. That one keeps, for each length, where in `to` the common
+ * subsequence that ends earliest ends, and goes through `from` line by line.
+ *
+ * Here these ends are the bits that are 0 in a row of bits, one for each place in `to`, so that one
+ * addition moves up to 30 of them (Crochemore and others, 2001). Which line of `from` moved an end is
+ * found by going back through the rows. Not all are kept, as that would fill the memory for a long
+ * page: every so often one is, and those in between are worked out a second time.
  */
 function longestCommon(from: readonly string[], to: readonly string[]): [number, number][] {
   const places = new Map<string, number[]>()
@@ -74,49 +84,81 @@ function longestCommon(from: readonly string[], to: readonly string[]): [number,
     if (known === undefined) places.set(line, [j])
     else known.push(j)
   })
+  // The others change nothing.
+  const lines = [...from.keys()].filter((i) => places.has(from[i] as string))
+  const width = Math.ceil(to.length / BITS)
+  const placesOf = placesAsBits(places, width)
 
-  const pairs: { i: number; j: number; before: number }[] = []
-  const last: number[] = []
-  let length = 0
-  /** Where each in `last` ends in `to`: ascending, and past any place where there is none yet. */
-  const ends = new Int32Array(Math.min(from.length, to.length) + 1).fill(to.length)
-  for (let i = 0; i < from.length; i++) {
-    const js = places.get(from[i] as string)
-    if (js === undefined) continue
-    // What this line improves is written once it is no longer read for the same line.
-    let pendingK = -1
-    let pendingJ = -1
-    let k = 0
-    // A plain loop: a page with many equal lines comes through here millions of times.
-    for (let at = 0; at < js.length; at++) {
-      const j = js[at] as number
-      while ((ends[k] as number) < j) k++
-      // `k` is now the first that does not end before `j`.
-      if (k === pendingK || ends[k] === j) continue
-      const before = k === 0 ? -1 : (last[k - 1] as number)
-      if (pendingK !== -1) {
-        last[pendingK] = pairs.length - 1
-        ends[pendingK] = pendingJ
-      }
-      pairs.push({ i, j, before })
-      pendingK = k
-      pendingJ = j
-      if (k === length) break
+  /** The row after line `i` of `from`, given the one before it. */
+  const step = (before: Int32Array, i: number, after: Int32Array) => {
+    const same = placesOf(from[i] as string)
+    let carry = 0
+    for (let at = 0; at < width; at++) {
+      const row = before[at] as number
+      const both = row & (same[at] as number)
+      const sum = row + both + carry
+      carry = sum >>> BITS
+      after[at] = (sum & ALL) | (row ^ both)
     }
-    if (pendingK !== -1) {
-      last[pendingK] = pairs.length - 1
-      ends[pendingK] = pendingJ
-    }
-    length = last.length
   }
+
+  const apart = Math.ceil(Math.sqrt(lines.length))
+  const kept: Int32Array[] = []
+  const row = new Int32Array(width).fill(ALL)
+  lines.forEach((i, n) => {
+    if (n % apart === 0) kept.push(row.slice())
+    step(row, i, row)
+  })
 
   const common: [number, number][] = []
-  for (let at = last.at(-1) ?? -1; at !== -1;) {
-    const { i, j, before } = pairs[at] as (typeof pairs)[number]
-    common.push([i, j])
-    at = before
+  const between = Array.from({ length: apart }, () => new Int32Array(width))
+  let end = lastEnd(row, to.length)
+  for (let first = (kept.length - 1) * apart; first >= 0 && end !== -1; first -= apart) {
+    const some = lines.slice(first, first + apart)
+    /** `rows[n]` is the one before the line `some[n]`. */
+    const rows = [kept.pop() as Int32Array, ...between]
+    some.slice(0, -1).forEach((i, n) => {
+      step(rows[n] as Int32Array, i, rows[n + 1] as Int32Array)
+    })
+    for (let n = some.length - 1; n >= 0 && end !== -1; n--) {
+      const before = rows[n] as Int32Array
+      // It was there already: an earlier line moved it there.
+      if (lastEnd(before, end + 1) === end) continue
+      common.push([some[n] as number, end])
+      end = lastEnd(before, end)
+    }
   }
   return common.reverse()
+}
+
+/** Where each line is, as bits. Kept for lines that are there often, which are few. */
+function placesAsBits(places: ReadonlyMap<string, readonly number[]>, width: number) {
+  const often = new Map<string, Int32Array>()
+  const latest = new Int32Array(width)
+  return (line: string): Int32Array => {
+    const known = often.get(line)
+    if (known !== undefined) return known
+    const js = places.get(line) ?? []
+    const bits = js.length > width ? new Int32Array(width) : latest.fill(0)
+    for (const j of js) {
+      const at = Math.floor(j / BITS)
+      bits[at] = (bits[at] as number) | (1 << (j % BITS))
+    }
+    if (bits !== latest) often.set(line, bits)
+    return bits
+  }
+}
+
+/** The last place before `limit` where the bit in `row` is 0, or -1. */
+function lastEnd(row: Int32Array, limit: number): number {
+  let at = Math.floor((limit - 1) / BITS)
+  let inside = (2 << ((limit - 1) % BITS)) - 1
+  for (; at >= 0; at--) {
+    const ends = ~(row[at] as number) & inside
+    if (ends !== 0) return at * BITS + 31 - Math.clz32(ends)
+    inside = ALL
+  }
+  return -1
 }
 
 /** Merges two changes to `base`, line by line, as `diff3Merge` of node-diff3 does. */

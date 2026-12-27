@@ -1,3 +1,4 @@
+import { spawnSync } from 'node:child_process'
 import fc from 'fast-check'
 import { diff3Merge, diffIndices } from 'node-diff3'
 import { describe, expect, it } from 'vitest'
@@ -14,6 +15,9 @@ const anyLines = (maxLength: number) =>
         .array(fc.nat({ max: maxLength }), { maxLength: 6 })
         .map((places) => lines.map((line, i) => (places.includes(i) ? `only ${String(i)}` : line))),
     )
+
+/** More than are compared at once. */
+const manyLines = fc.array(fc.constantFrom('', 'a', 'b', 'c'), { minLength: 50, maxLength: 100 })
 
 /** `base` with some lines changed, added or taken out. */
 const changesTo = (base: readonly string[]) =>
@@ -42,6 +46,7 @@ const anyMerge = fc.oneof(
       ),
     ),
   fc.tuple(anyLines(8), anyLines(8), anyLines(8)),
+  fc.tuple(manyLines, manyLines, manyLines),
 )
 
 describe('the diff of lines gives what node-diff3 gives', () => {
@@ -98,4 +103,41 @@ describe('on a long page of paragraphs with empty lines between', () => {
       expect(growth).toBeLessThan(CLEARLY_LESS_THAN_QUADRATIC)
     },
   )
+})
+
+/** Lines of so many kinds in random order, the same ones each time. */
+const LINES = `(length, kinds, seed) =>
+  Array.from({ length }, () => {
+    seed = (Math.imul(seed, 1103515245) + 12345) >>> 0
+    return String((seed >>> 8) % kinds)
+  }).join('\\n')`
+
+describe('the memory a merge of long pages in random order takes', () => {
+  // On its own, where running out of memory ends only that process. All it ever held is counted,
+  // also what is outside the heap.
+  it.each([
+    [10_000, 16],
+    [30_000, 16],
+    [30_000, 30_000],
+  ])('is little for %i lines of %i kinds', { timeout: SLOW }, (length, kinds) => {
+    const { status, stdout, stderr } = spawnSync(
+      process.execPath,
+      [
+        '--max-old-space-size=100',
+        '--input-type=module',
+        '--eval',
+        `import { merge3 } from ${JSON.stringify(new URL('./merge.ts', import.meta.url).href)}
+         const page = ${LINES}
+         const [base, mine, theirs] = [1, 2, 3].map((seed) => page(${String(length)}, ${String(kinds)}, seed))
+         const peak = () => process.resourceUsage().maxRSS / 1024
+         const before = peak()
+         merge3(base, mine, theirs)
+         console.log(peak() - before)`,
+      ],
+      { encoding: 'utf8' },
+    )
+
+    expect(status, stderr.slice(0, 500)).toBe(0)
+    expect(Number(stdout)).toBeLessThan(80)
+  })
 })
