@@ -2329,8 +2329,9 @@ button.week-grid-row[aria-current] {
   padding-top: 10px;
 }
 
-/* The focus comes here when the note it was in has gone. It is not a control: no ring. */
-.note-page:focus-visible {
+/* The focus comes here when what had it in the page is gone, or would bring up the on-screen
+   keyboard. It is not a control: no ring. */
+.page:focus-visible {
   outline: none;
 }
 

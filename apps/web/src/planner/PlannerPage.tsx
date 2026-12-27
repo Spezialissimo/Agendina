@@ -84,6 +84,7 @@ import {
   writeOpenDrawers,
 } from './openDrawers.ts'
 import { slide } from './slide.ts'
+import { focusPanel } from './writingPlace.ts'
 import { nextTextSize, readTextSize, writeTextSize } from './textSize.ts'
 
 /** Does `action`, which leaves, after asking if something on screen would be lost. */
@@ -532,14 +533,21 @@ function Planner({
         // The main area is marked for one drawer's slide only (slide.ts).
         sliding !== undefined && others.length === 0 ? { edge: sliding } : {},
       )
-      if (!lostFocus || !pageFocus.mayMoveFocus()) return
+      if (!lostFocus) return
       const day = currentDay()
       const main = resolveLayout(layout, day, weekRule).main
       const side = pageFocus.side === 'week' ? 'week' : 'day'
       const target =
         focusTarget({ weekStrip: false, main, drawers: {} }, side) ??
         pageOn(firstPage(main), activeId)
-      if (target !== undefined) pageFocus.request(target, day)
+      if (target === undefined) return
+      if (pageFocus.mayMoveFocus()) pageFocus.request(target, day)
+      else {
+        const panel = document.querySelector<HTMLElement>(
+          `.drawer-main [data-page-kind="${target.kind}"][data-page-key="${target.key}"]`,
+        )
+        if (panel !== null) focusPanel(panel, pageFocus)
+      }
     },
     [layout, activeId, weekRule, pageFocus, currentDay, openEdgesNow, setOpenEdges],
   )

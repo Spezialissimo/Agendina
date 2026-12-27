@@ -1,6 +1,9 @@
 import { formatBinding, type KeymapEntry } from '@agendina/core'
 import { useId, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
 import { usePlatform, useScreen } from '../app/AppProviders.tsx'
+import { isComposing } from '../app/composition.ts'
+import { usePageFocus } from '../planner/pageFocus.ts'
+import { giveFocusBack } from '../planner/writingPlace.ts'
 import { COMMANDS, type CommandId } from './registry.ts'
 
 interface Props {
@@ -11,11 +14,17 @@ interface Props {
   onClose: () => void
 }
 
-/** ⌘K: find any command by name, see its shortcut, run it. */
+/**
+ * ⌘K: find any command by name, see its shortcut, run it. Closed, it gives the focus back to where
+ * it was, before the command runs: that then does what it does from its shortcut.
+ */
 export function CommandPalette({ keymap, isAvailable = () => true, onRun, onClose }: Props) {
   const platform = usePlatform()
   const phone = useScreen() === 'phone'
   const listId = useId()
+  const { store } = usePageFocus()
+  // Read before the field takes it.
+  const [before] = useState(() => document.activeElement)
   const [query, setQuery] = useState('')
   const [active, setActive] = useState(0)
   // Whether a command is being chosen by key: a phone shows which one only then.
@@ -33,12 +42,17 @@ export function CommandPalette({ keymap, isAvailable = () => true, onRun, onClos
   )
   const selected = Math.min(active, matches.length - 1)
 
-  const run = (id: CommandId) => {
+  const close = () => {
+    giveFocusBack(before, store)
     onClose()
+  }
+  const run = (id: CommandId) => {
+    close()
     onRun(id)
   }
 
   const onInputKeyDown = (event: KeyboardEvent) => {
+    if (isComposing(event.nativeEvent)) return
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
       event.preventDefault()
       const step = event.key === 'ArrowDown' ? 1 : -1
@@ -57,9 +71,10 @@ export function CommandPalette({ keymap, isAvailable = () => true, onRun, onClos
 
   // Wherever the focus is in the palette, which is modal: it stays in it.
   const onDialogKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (isComposing(event.nativeEvent)) return
     if (event.key === 'Escape') {
       event.preventDefault()
-      onClose()
+      close()
     } else if (event.key === 'Tab') {
       event.preventDefault()
       const stops = [...event.currentTarget.querySelectorAll<HTMLElement>('input, button')]
@@ -70,7 +85,16 @@ export function CommandPalette({ keymap, isAvailable = () => true, onRun, onClos
 
   return (
     // Keeps the side the user was writing on, for the navigation commands run from here.
-    <div className="palette-backdrop" onPointerDown={onClose} data-keeps-page-side="">
+    <div
+      className="palette-backdrop"
+      onMouseDown={(event) => {
+        if (event.target !== event.currentTarget) return
+        // The press would move the focus on to what is under it.
+        event.preventDefault()
+        close()
+      }}
+      data-keeps-page-side=""
+    >
       <div
         className="popup palette"
         role="dialog"
@@ -80,9 +104,6 @@ export function CommandPalette({ keymap, isAvailable = () => true, onRun, onClos
         tabIndex={-1}
         data-choosing={arrowed || query !== '' || undefined}
         onKeyDown={onDialogKeyDown}
-        onPointerDown={(event) => {
-          event.stopPropagation()
-        }}
       >
         <div className="palette-bar">
           <input
@@ -107,7 +128,7 @@ export function CommandPalette({ keymap, isAvailable = () => true, onRun, onClos
           />
           {phone && (
             // A full-screen palette has no backdrop to tap, and a phone keyboard has no Escape.
-            <button type="button" className="button quiet" onClick={onClose}>
+            <button type="button" className="button quiet" onClick={close}>
               Close
             </button>
           )}
