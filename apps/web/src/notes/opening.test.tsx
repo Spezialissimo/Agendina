@@ -839,6 +839,19 @@ describe('a note opened over a page', () => {
     expect(shows(WEEK)).toBe(true)
   })
 
+  it('leaves nothing in the history entry on signing out, also from a layout with a browser', async () => {
+    const { user, router } = await open(layoutOf(group('split', page('day'), browser)))
+    await user.click(await link(DAY, 'Apps'))
+    await cursorIn('Apps')
+    expect(JSON.stringify(router.state.location.state)).toContain(APPS)
+
+    await command(user, 'Sign out')
+    await screen.findByLabelText('Email')
+    await act(rest)
+
+    expect(router.state.location.state ?? {}).toEqual({})
+  })
+
   describe('a link to a deleted note', () => {
     const notice = () => screen.queryByText('This note was deleted.')
 

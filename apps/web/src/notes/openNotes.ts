@@ -21,6 +21,7 @@ import {
 import { NavigationType, useLocation, useNavigate, useNavigationType } from 'react-router'
 import { z } from 'zod'
 import { useCurrentPath, useCurrentState, useOnNavigation } from '../app/AppProviders.tsx'
+import { useSession } from '../auth/session.ts'
 
 const STORAGE_KEY = 'agendina.notes'
 
@@ -234,6 +235,7 @@ export function useOpenNotesHistory(
   const currentPath = useCurrentPath()
   const currentState = useCurrentState()
   const onNavigation = useOnNavigation()
+  const session = useSession()
   useEffect(() => {
     if (layoutId === undefined) return
     const remember = () => {
@@ -242,7 +244,8 @@ export function useOpenNotesHistory(
       return found !== undefined
     }
     const fill = () => {
-      if (remember()) return
+      // Once signed out, an entry is not to say what was open.
+      if (remember() || session.hasEnded()) return
       const state = currentState()
       const open = { browser: readBrowser(layoutId), covers: coversIn(state, layoutId) }
       if (!hasBrowser && isEmpty(open.covers)) return
@@ -256,7 +259,7 @@ export function useOpenNotesHistory(
       if (!remember() && historyAction === NavigationType.Pop) lastCovers.delete(layoutId)
       queueMicrotask(fill)
     })
-  }, [layoutId, hasBrowser, navigate, currentPath, currentState, onNavigation])
+  }, [layoutId, hasBrowser, navigate, currentPath, currentState, onNavigation, session])
 
   // An entry made before the notes were loaded learns where its note is.
   useEffect(() => {
