@@ -7,7 +7,7 @@ import { type PageSaver, useSession } from '../auth/session.ts'
 import { useApi } from '../app/AppProviders.tsx'
 import { isDraft } from '../notes/newNote.ts'
 import { useTitleUnsaved } from '../notes/noteTitle.ts'
-import { placeToComeBack, storeNote, type NotePlace } from '../notes/useNoteTree.ts'
+import { placeToComeBack, storeNote, useKnownNote, type NotePlace } from '../notes/useNoteTree.ts'
 import { useTemplateFor } from '../templates/useTemplate.ts'
 import { SAVE_DELAY_MS, retryDelay, type SaveStatus } from './autosave.ts'
 import { resolvedText } from './conflictViews.ts'
@@ -68,6 +68,7 @@ export function useNoteDocument(kind: PageKind, key: string) {
   const query = noteQuery(api, kind, key)
   const { queryKey } = query
   const note = useQuery(query)
+  const known = useKnownNote(key, note)
   const template = useTemplateFor(kind, key)
   const unresolved = useUnresolvedPages()
   const owner = useOwner()
@@ -360,6 +361,6 @@ export function useNoteDocument(kind: PageKind, key: string) {
 
   const isError = note.isError || template.isError
   const textUnsaved = status !== 'saved' && (status !== 'loading' || kept !== undefined)
-  const gone = canBeGone && note.data === null && !textUnsaved && !titleUnsaved
+  const gone = canBeGone && known === null && !textUnsaved && !titleUnsaved
   return { text, status, conflict, edit, resolve, discard, isError, gone }
 }

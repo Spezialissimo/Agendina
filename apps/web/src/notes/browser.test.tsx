@@ -5,7 +5,7 @@ import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import type { Location } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Api } from '../api/client.ts'
-import { SAVE_DELAY_MS } from '../editor/autosave.ts'
+import { SAVE_DELAY_MS, retryDelay } from '../editor/autosave.ts'
 import { editorText, placeCursor, replaceText, typeInto } from '../test/editor.ts'
 import { holdRequests } from '../test/heldSaves.ts'
 import { rest } from '../test/pointer.ts'
@@ -437,6 +437,95 @@ describe('the notes browser', () => {
       await waitFor(async () => {
         expect(await api.getNote('note', PLAN)).toMatchObject({ title: 'Planxyz' })
       })
+    })
+  })
+
+  describe('the title of a note known to be out of date', () => {
+    const NOTE = new RegExp(`^GET /api/notes/note/${PLAN}$`)
+
+    it('stays locked when an older answer to an own save comes after the news', async () => {
+      const { user } = await openPlan()
+      const put = holdRequests(server, /^PUT /, 'answer')
+      typeInto(await textOf('Plan'), 'Ship it')
+      await waitFor(() => {
+        expect(put.count()).toBe(1)
+      })
+      await api.updateNote(PLAN, { title: 'Newer' })
+      const reading = holdRequests(server, new RegExp(`^GET /api/notes/(tree|note/${PLAN})$`))
+      await news()
+
+      await put.release()
+      await user.click(titleField())
+      await user.keyboard('x')
+
+      expect(titleField()).toHaveAttribute('readonly')
+      expect(titleField()).toHaveValue('Plan')
+      await reading.release()
+      await waitFor(() => {
+        expect(titleField()).toHaveValue('Newer')
+      })
+      expect(titleField()).not.toHaveAttribute('readonly')
+      expect(await api.getNote('note', PLAN)).toMatchObject({ title: 'Newer', content: 'Ship it' })
+    })
+
+    /** Lets reads of Plan fail, and counts those of any note. */
+    const failReads = () => {
+      const real = server.fetch
+      let count = 0
+      server.fetch = (input, init) => {
+        const request = `${init?.method ?? 'GET'} ${input}`
+        if (/^GET \/api\/notes\/note\/[^/]+$/.test(request)) count++
+        return NOTE.test(request)
+          ? Promise.reject(new TypeError('Failed to fetch'))
+          : real(input, init)
+      }
+      return {
+        count: () => count,
+        stop: () => {
+          server.fetch = real
+        },
+      }
+    }
+    const wait = (ms: number) => act(() => new Promise((resolve) => setTimeout(resolve, ms)))
+
+    it('is read again by itself after a failed read, and can be written then', async () => {
+      await openPlan()
+      await api.updateNote(PLAN, { title: 'Newer' })
+      const reads = failReads()
+      await news()
+      expect(reads.count()).toBe(1)
+      expect(titleField()).toHaveAttribute('readonly')
+
+      await wait(retryDelay(0) + 200)
+      expect(reads.count()).toBe(2)
+      reads.stop()
+
+      await waitFor(
+        () => {
+          expect(titleField()).not.toHaveAttribute('readonly')
+        },
+        { timeout: retryDelay(1) + 1000 },
+      )
+      expect(titleField()).toHaveValue('Newer')
+    }, 15_000)
+
+    it.each(['left', 'deleted'])('is not read again once it is %s', async (how) => {
+      const { user } = await openPlan()
+      await api.updateNote(PLAN, { title: 'Newer' })
+      const reads = failReads()
+      await news()
+      if (how === 'left') await user.click(level('Apps'))
+      else {
+        await api.deleteNotes(PLAN, 2)
+        await news()
+      }
+      await standsOn('Apps')
+      await act(rest)
+      const before = reads.count()
+
+      await wait(retryDelay(0) + 300)
+
+      expect(reads.count()).toBe(before)
     })
   })
 
@@ -1129,6 +1218,103 @@ describe('the notes browser', () => {
       expect(shown).not.toContain('Plan')
       expect(shown).not.toContain('Ideas')
       expect(await content(PLAN)).toBeUndefined()
+    })
+
+    describe.each(['shown earlier', 'on show'])(
+      'and brought back there, when it was %s',
+      (when) => {
+        const deletedAndBack = async () => {
+          const view = await openPlan()
+          if (when === 'shown earlier') {
+            await view.user.click(level('Apps'))
+            await standsOn('Apps')
+          }
+          await api.deleteNotes(PLAN, 2)
+          await news()
+          await standsOn('Apps')
+          const place = { title: 'Plan', parentKey: APPS }
+          const back = await api.saveNote('note', PLAN, 'Again', 0, place)
+          expect(back.status).not.toBe('conflict')
+          return view
+        }
+        const NOTE = new RegExp(`^GET /api/notes/note/${PLAN}$`)
+        const staysOnPlan = async () => {
+          await act(rest)
+          expect(browser()).toHaveAttribute('data-page-key', PLAN)
+        }
+
+        it('opens with the first click', async () => {
+          const { user } = await deletedAndBack()
+          await news()
+
+          await user.click(await card(/^Plan/))
+
+          await staysOnPlan()
+          await standsOn('Plan')
+          expect(editorText(await textOf('Plan'))).toBe('Again')
+        })
+
+        it('opens while the read is held', async () => {
+          const { user } = await deletedAndBack()
+          await news()
+          const plan = await card(/^Plan/)
+          const reading = holdRequests(server, NOTE)
+
+          await user.click(plan)
+
+          await staysOnPlan()
+          expect(titleField()).toHaveAttribute('readonly')
+          await reading.release()
+          await standsOn('Plan')
+        })
+
+        it('opens offline, and says that it could not be loaded', async () => {
+          const { user } = await deletedAndBack()
+          await news()
+          const plan = await card(/^Plan/)
+          server.setOffline(true)
+
+          await user.click(plan)
+
+          await staysOnPlan()
+          expect(await inBrowser().findByText(/could not be loaded/)).toBeVisible()
+        })
+
+        it('opens from a list that knows of it before the news does', async () => {
+          const { user } = await deletedAndBack()
+          holdRequests(server, /^GET \/api\/changes/)
+          // Something made here reads the lists again.
+          await user.click(newNote())
+          await standsOn('Untitled')
+          await user.click(level('Apps'))
+
+          await user.click(await card(/^Plan/))
+
+          await staysOnPlan()
+          await standsOn('Plan')
+        })
+      },
+    )
+
+    it('stays when it was brought back there and what was typed here is taken back', async () => {
+      await write(PLAN, 'one')
+      await openPlan()
+      const text = await textOf('Plan')
+      typeInto(text, ' two')
+      await api.deleteNotes(PLAN, 2)
+      await news()
+      await api.saveNote('note', PLAN, 'Again', 0, { title: 'Plan', parentKey: APPS })
+      const reading = holdRequests(server, new RegExp(`^GET /api/notes/note/${PLAN}$`))
+      await news()
+
+      replaceText(text, 'one')
+      await act(() => new Promise((resolve) => setTimeout(resolve, SAVE_DELAY_MS + 100)))
+
+      expect(browser()).toHaveAttribute('data-page-key', PLAN)
+      await reading.release()
+      await waitFor(async () => {
+        expect(editorText(await textOf('Plan'))).toBe('Again')
+      })
     })
 
     it('while the app was closed leaves the browser on "Notes"', async () => {

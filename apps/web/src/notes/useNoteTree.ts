@@ -1,9 +1,10 @@
-import type { Note, NoteTreeResponse } from '@agendina/contract'
+import type { Note, NoteChange, NoteTreeResponse } from '@agendina/contract'
 import { ROOT_NOTE, buildNoteTree, type NoteTree } from '@agendina/core'
-import { useQuery, type QueryClient } from '@tanstack/react-query'
-import { useMemo } from 'react'
+import { useQuery, type QueryClient, type UseQueryResult } from '@tanstack/react-query'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Api } from '../api/client.ts'
 import { useApi } from '../app/AppProviders.tsx'
+import { retryDelay } from '../editor/autosave.ts'
 
 type TreeNotes = NoteTreeResponse['notes']
 
@@ -34,26 +35,82 @@ export function refreshNoteLists(queryClient: QueryClient): void {
   }
 }
 
-/** A note as last read, which a live update has said is out of date since. */
-type OutdatedNote = Note & { outdated?: true }
+/** A note as last read, with the newest revision that a live update has told of since. */
+type OutdatedNote = Note & { newest?: number }
 
 /**
  * Takes in the news that a note was changed or deleted elsewhere: what is cached of it is out of
  * date until it is read again. The mark of the query itself does not tell, as a failed read sets
- * it too.
+ * it too. Of a note that was gone, and that the news is about again, nothing is known until then.
  */
 export function markOutdated(
   queryClient: QueryClient,
-  { key, deleted }: { key: string; deleted: boolean },
+  { key, deleted, revision }: Pick<NoteChange, 'key' | 'deleted' | 'revision'>,
 ): void {
-  queryClient.setQueryData<OutdatedNote | null>(['note', 'note', key], (note) =>
-    note && !deleted ? { ...note, outdated: true } : note && null,
-  )
+  const queryKey = ['note', 'note', key]
+  const note = queryClient.getQueryData<OutdatedNote | null>(queryKey)
+  if (deleted) {
+    if (note !== undefined) queryClient.setQueryData(queryKey, null)
+  } else if (note === null) {
+    queryClient.getQueryCache().find({ queryKey, exact: true })?.reset()
+  } else if (note !== undefined) {
+    queryClient.setQueryData<OutdatedNote>(queryKey, { ...note, newest: revision })
+  }
 }
 
 /** Whether something newer than `note`, as cached, is known to exist. */
 export const isOutdated = (note: OutdatedNote, tree: NoteTree | undefined): boolean =>
-  note.outdated === true || (tree?.get(note.key)?.revision ?? 0) > note.revision
+  Math.max(note.newest ?? 0, tree?.get(note.key)?.revision ?? 0) > note.revision
+
+/**
+ * What is known of note `key` in this showing of it, from what is cached: a `null` that was there
+ * when it was opened says only that the note was gone when it was last asked for, and does not
+ * count until it is read again.
+ */
+export function useKnownNote(
+  key: string,
+  { data, dataUpdatedAt }: Pick<UseQueryResult<Note | null>, 'data' | 'dataUpdatedAt'>,
+): Note | null | undefined {
+  const [opened, setOpened] = useState({ key, at: dataUpdatedAt })
+  const now = opened.key === key ? opened : { key, at: dataUpdatedAt }
+  if (now !== opened) setOpened(now)
+  return data === null && dataUpdatedAt === now.at ? undefined : data
+}
+
+/**
+ * Reads a note on show again by itself while it is out of date, as after a read that failed, with
+ * the same delays as between tries to save.
+ */
+export function useReadAgain(
+  key: string,
+  outdated: boolean,
+  {
+    fetchStatus,
+    refetch,
+    dataUpdatedAt,
+    errorUpdateCount,
+  }: Pick<
+    UseQueryResult<Note | null>,
+    'fetchStatus' | 'refetch' | 'dataUpdatedAt' | 'errorUpdateCount'
+  >,
+): void {
+  const tries = useRef(0)
+  useEffect(() => {
+    tries.current = 0
+  }, [key, outdated])
+  const waiting = outdated && fetchStatus === 'idle'
+  useEffect(() => {
+    if (!waiting) return
+    const timer = setTimeout(() => {
+      tries.current += 1
+      void refetch()
+    }, retryDelay(tries.current))
+    return () => {
+      clearTimeout(timer)
+    }
+    // Each read that ends counts, also one that is over before it is rendered as under way.
+  }, [key, waiting, refetch, dataUpdatedAt, errorUpdateCount])
+}
 
 /**
  * Takes in a note that the server has just answered a change with: the open note and the tree show
@@ -61,9 +118,10 @@ export const isOutdated = (note: OutdatedNote, tree: NoteTree | undefined): bool
  */
 export function storeNote(queryClient: QueryClient, note: Note): void {
   const queryKey = ['note', 'note', note.key]
-  const cached = queryClient.getQueryData<Note | null>(queryKey)
+  const cached = queryClient.getQueryData<OutdatedNote | null>(queryKey)
   if (cached == null || cached.revision <= note.revision) {
-    queryClient.setQueryData<Note | null>(queryKey, note)
+    // The answer may be older than what a live update has told of meanwhile.
+    queryClient.setQueryData<OutdatedNote>(queryKey, { ...note, newest: cached?.newest ?? 0 })
   }
   // Where the news of a deletion and this answer cross, only the server knows which came last. An
   // answer still under way may be older than this one.

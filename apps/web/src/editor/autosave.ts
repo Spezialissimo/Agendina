@@ -4,8 +4,8 @@ export type SaveStatus = 'loading' | 'saved' | 'dirty' | 'saving' | 'offline' | 
 
 /** How long after the last key press. */
 export const SAVE_DELAY_MS = 700
-const RETRY_DELAYS_MS = [1000, 3000, 10_000, 30_000]
+const RETRY_DELAYS_MS = [1000, 3000, 10_000]
+const LONGEST_RETRY_MS = 30_000
 
-/** How long to wait before saving again, after `retries` attempts to do so. */
-export const retryDelay = (retries: number) =>
-  RETRY_DELAYS_MS[Math.min(retries, RETRY_DELAYS_MS.length - 1)]
+/** How long to wait before trying again, after `retries` attempts to do so. */
+export const retryDelay = (retries: number) => RETRY_DELAYS_MS[retries] ?? LONGEST_RETRY_MS

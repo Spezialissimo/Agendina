@@ -21,7 +21,7 @@ import { isDraft } from './newNote.ts'
 import { cleanTitle, useTitleUnsaved } from './noteTitle.ts'
 import { titleOf, UNTITLED } from './titleOf.ts'
 import { useNoteTitle } from './useNoteTitle.ts'
-import { isOutdated, useNoteTree } from './useNoteTree.ts'
+import { isOutdated, useKnownNote, useNoteTree, useReadAgain } from './useNoteTree.ts'
 
 interface Props {
   noteKey: string
@@ -61,13 +61,16 @@ export function NoteView(props: Props) {
 
   // The title that this tab remembers may be out of date by now, as may the tree's: until the note
   // is loaded and nothing newer is known, or it is known to be gone, only one typed here counts.
-  const known = saved.data
-  const loaded =
-    titleUnsaved || draft || known === null || (known !== undefined && !isOutdated(known, tree))
+  const known = useKnownNote(noteKey, saved)
+  const outdated = known != null && !draft && isOutdated(known, tree)
+  useReadAgain(noteKey, outdated, saved)
+  const loaded = titleUnsaved || draft || (known !== undefined && !outdated)
   const inTree = tree?.get(noteKey)?.title
   const treeIsNewer = (tree?.get(noteKey)?.revision ?? 0) > (known?.revision ?? 0)
+  // The tree says that there is no such note, and the note itself is still being asked for.
+  const unknown = !loaded && known === undefined && tree !== undefined && inTree === undefined
   const shownTitle =
-    !loaded && treeIsNewer
+    unknown || (!loaded && treeIsNewer)
       ? (inTree ?? '')
       : title.status === 'loading'
         ? (known?.title ?? inTree ?? '')
