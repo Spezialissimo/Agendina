@@ -83,6 +83,14 @@ export function livePreview(state: EditorState, { focused = true } = {}): Previe
     }
   }
   const raw = (pos: number) => activeLines.has(state.doc.lineAt(pos).number)
+  /** Whether a cursor is on any of the lines that `node` is on. */
+  const rawWithin = (node: SyntaxNode) => {
+    const last = state.doc.lineAt(node.to).number
+    for (let line = state.doc.lineAt(node.from).number; line <= last; line++) {
+      if (activeLines.has(line)) return true
+    }
+    return false
+  }
   const items: PreviewItem[] = []
   /** Tables shown as grids: their checkboxes are drawn by the grid. */
   const grids: { from: number; to: number }[] = []
@@ -150,7 +158,8 @@ export function livePreview(state: EditorState, { focused = true } = {}): Previe
             items.push({ kind: 'address', from: node.to, to: node.to, url: written })
           }
           const className = linkClass(state, target)
-          if (raw(node.from)) {
+          // Its address says what its words are: they show together, also where it is over lines.
+          if (rawWithin(node)) {
             items.push({ kind: 'mark', ...shown, className })
           } else {
             items.push({ kind: 'mark', ...shown, className, target })

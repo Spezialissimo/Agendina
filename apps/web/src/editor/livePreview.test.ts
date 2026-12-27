@@ -170,6 +170,38 @@ describe('livePreview', () => {
       expect(rendered(s, livePreview(s))).toBe('Plan [draft] a*b \\ \\*\n\n    \\*\n')
     })
 
+    it.each([
+      ['its first line', 'see [the b‸ig\nplan](/day/2026-12-26) now'],
+      ['its last line', 'see [the big\npl‸an](/day/2026-12-26) now'],
+      ['the line of its address', 'see [the big plan](\n/day/2026‸-12-26) now'],
+    ])('shows all of the markdown of one over lines while the cursor is on %s', (_, doc) => {
+      const items = livePreview(state(doc))
+      expect(items.filter(({ kind }) => kind === 'hide')).toEqual([])
+      expect(items).toMatchObject([{ kind: 'mark', className: 'cm-link' }])
+      expect(items[0]).not.toHaveProperty('target')
+    })
+
+    it('hides the markdown of one over lines while the cursor is beside it', () => {
+      const s = state('‸before\n\nsee [the big\nplan](/day/2026-12-26) now')
+      expect(livePreview(s)).toMatchObject([
+        { kind: 'mark', target: { type: 'page' } },
+        { kind: 'hide' },
+        { kind: 'hide' },
+      ])
+    })
+
+    it('keeps showing the marks of the line being edited in other formatting over lines', () => {
+      const s = state('**bold\nte‸xt** and `code\nmore`')
+      const hidden = livePreview(s).flatMap((item) =>
+        item.kind === 'hide' ? [[item.from, s.doc.sliceString(item.from, item.to)]] : [],
+      )
+      // Only those on the lines beside it.
+      expect(hidden).toEqual([
+        [0, '**'],
+        [s.doc.length - 1, '`'],
+      ])
+    })
+
     it('tells links to a deleted note apart, once the notes are known', () => {
       const s = state(`[Home](/note/${NOTE}) [Notes](/note/root) [day](/day/2026-12-26)\n‸`)
       const normal = ['cm-link: Home', 'cm-link: Notes', 'cm-link: day']
