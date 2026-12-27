@@ -1217,7 +1217,8 @@ describe('the notes browser', () => {
       await back(router)
       await standsOn('Notes')
       observer.disconnect()
-      expect(shown).toContain('Apps')
+      // It stood on Apps all the while: only the last step changed anything.
+      expect(shown).toContain('Notes')
       expect(shown).not.toContain('Plan')
       expect(shown).not.toContain('Ideas')
       expect(await content(PLAN)).toBeUndefined()
@@ -1320,16 +1321,19 @@ describe('the notes browser', () => {
       })
     })
 
-    it('while the app was closed leaves the browser on "Notes"', async () => {
+    it.each([
+      ['leaves the browser on "Notes"', 'Notes'],
+      ['and in its history moves the browser to the nearest place above', 'Apps'],
+    ])('while the app was closed %s', async (_, title) => {
       const first = await openPlan()
       const at = first.router.state.location
       first.unmount()
       forgetOpenNotes()
       await api.deleteNotes(PLAN, 2)
 
-      await open([at])
+      await open(title === 'Apps' ? [at] : undefined)
 
-      await standsOn('Notes')
+      await standsOn(title)
     })
 
     it('stays while text typed in it is not saved, which brings it back', async () => {

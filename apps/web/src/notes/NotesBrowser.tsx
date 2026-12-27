@@ -10,7 +10,7 @@ import { usePageFocus } from '../planner/pageFocus.ts'
 import { draftNote, newNoteKey } from './newNote.ts'
 import { NotePath } from './NotePath.tsx'
 import { NoteView } from './NoteView.tsx'
-import { rememberPlace, useOpenNotesActions, useOpenNotesHere } from './openNotes.ts'
+import { rememberPlace, rememberTree, useOpenNotesActions, useOpenNotesHere } from './openNotes.ts'
 import { storeNote, useNoteTree } from './useNoteTree.ts'
 
 const NOWHERE: readonly TreeNote[] = []
@@ -50,6 +50,9 @@ export function NotesBrowser({ panelId }: { panelId: string }) {
     const known = tree ?? (isError ? TOP_ONLY : undefined)
     return known === undefined ? NOWHERE : levelsAbove(known, key, note)
   }, [tree, isError, key, note])
+  useEffect(() => {
+    if (tree !== undefined) rememberTree(tree)
+  }, [tree])
   useEffect(() => {
     rememberPlace(key, levels)
   }, [key, levels])

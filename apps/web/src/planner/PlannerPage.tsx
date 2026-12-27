@@ -68,7 +68,7 @@ import {
   useOpenNotesActionsIn,
   useOpenNotesHistory,
 } from '../notes/openNotes.ts'
-import { treeNow } from '../notes/useNoteTree.ts'
+import { isNoteGone } from '../notes/deleteNote.ts'
 import { TopBar } from './TopBar.tsx'
 import { MonthPopupContext, PlannerContext } from './PlannerContext.tsx'
 import { PageFocus, PageFocusContext, focusTarget, type PageFocusApi } from './pageFocus.ts'
@@ -287,11 +287,11 @@ function Planner({
         : panelsOf(layout).find(({ panel }) => panel.type === 'notesBrowser')?.id,
     [layout],
   )
-  const isNoteThere = useCallback(
-    (key: string) => treeNow(queryClient)?.has(key) === true,
-    [queryClient],
+  const isGone = useCallback(
+    (key: string) => isNoteGone({ queryClient, session, unresolved }, key),
+    [queryClient, session, unresolved],
   )
-  useOpenNotesHistory(browserPanel === undefined ? undefined : activeId, isNoteThere)
+  useOpenNotesHistory(browserPanel === undefined ? undefined : activeId, isGone)
   const { browse } = useOpenNotesActionsIn(activeId ?? '')
   const openNotes = useOpenNotes(activeId ?? '')
   const openNotesHere = useMemo<ContextType<typeof OpenNotesContext>>(() => {

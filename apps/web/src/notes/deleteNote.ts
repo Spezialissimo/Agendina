@@ -5,7 +5,6 @@ import { withinTime } from '../app/timeLimit.ts'
 import type { Session } from '../auth/session.ts'
 import type { UnresolvedPages } from '../editor/unresolved.ts'
 import { isDraft } from './newNote.ts'
-import { passBy } from './openNotes.ts'
 import { dropCopies, readTreeAgain, treeNow } from './useNoteTree.ts'
 
 /** How long the server may take to answer. The dialog cannot be left meanwhile. */
@@ -85,6 +84,21 @@ function draftsIn(queryClient: QueryClient, keys: readonly string[]): string[] {
 }
 
 /**
+ * Whether note `key` is known to be deleted, with nothing in it that is still to be saved or
+ * decided, which would bring it back.
+ */
+export function isNoteGone(
+  { queryClient, session, unresolved }: Omit<Desk, 'api'>,
+  key: string,
+): boolean {
+  const tree = treeNow(queryClient)
+  if (tree === undefined || tree.has(key)) return false
+  if (isDraft(queryClient.getQueryData<Note | null>(['note', 'note', key]))) return false
+  if (unresolved.get('note', key) !== undefined) return false
+  return ![...session.pages].some((saver) => saver.page === `note/${key}` && saver.unsaved())
+}
+
+/**
  * Forgets what this tab has of those of `keys` that are deleted, so that nothing here brings them
  * back. One that the tree still has was moved out, or came back, on another device: it is kept.
  */
@@ -97,7 +111,6 @@ export async function dropDeleted(
   const tree = isRead ? treeNow(queryClient) : undefined
   const gone = new Set(keys.filter((key) => tree?.has(key) !== true))
   await dropCopies(queryClient, gone)
-  passBy(gone)
   for (const key of gone) unresolved.delete('note', key)
   for (const saver of [...session.pages]) {
     if (gone.has(saver.page.replace(/^note\//, ''))) saver.discard()

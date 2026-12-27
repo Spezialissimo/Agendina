@@ -258,6 +258,97 @@ describe('deleting a note', () => {
     expect(await notes()).toEqual(['Apps', 'Ideas', 'Home'])
   })
 
+  describe('after a reload, once notes were deleted elsewhere', () => {
+    /** Notes / Apps / Plan / Ideas / Later were opened one by one, then "Notes"; Ideas is gone. */
+    const reloaded = async (steps: number) => {
+      const first = await open(ROOT_NOTE, 'Notes')
+      for (const title of ['Apps', 'Plan', 'Ideas', 'Later']) {
+        await first.user.click(await card(new RegExp(`^${title}`)))
+        await text(title)
+      }
+      await act(rest)
+      const entries = [first.router.state.location]
+      for (let i = 0; i < 4; i++) {
+        await act(() => first.router.navigate(-1))
+        await act(rest)
+        entries.unshift(first.router.state.location)
+      }
+      first.unmount()
+      forgetOpenNotes()
+      await api.deleteNotes(IDEAS, 2)
+      const seen = new Set<string>()
+      const look = new MutationObserver(() => {
+        const page = document.querySelector<HTMLElement>('[data-page-kind="note"]')
+        if (page !== null) seen.add(`${page.dataset.pageKey ?? ''} ${page.ariaLabel ?? ''}`)
+      })
+      look.observe(document.body, { subtree: true, childList: true, attributes: true })
+      const { router } = renderApp(server, entries.slice(0, steps))
+      await text(DAY)
+      return { router, seen, look }
+    }
+
+    it('Forward and Back go to the nearest note above that is there', async () => {
+      const { router, seen, look } = await reloaded(5)
+      await standsOn('Plan')
+      await act(() => router.navigate(-4))
+      await standsOn('Notes')
+      await act(rest)
+      seen.clear()
+
+      for (const step of [3, 1, -1]) {
+        await act(() => router.navigate(step))
+        await act(rest)
+        await standsOn('Plan')
+      }
+
+      look.disconnect()
+      expect([...seen].filter((each) => each.startsWith(IDEAS) || each.startsWith(LATER))).toEqual(
+        [],
+      )
+    })
+
+    it('the entry it opens on does so too, and never shows a note without a name', async () => {
+      const { seen, look } = await reloaded(5)
+
+      await standsOn('Plan')
+
+      look.disconnect()
+      expect([...seen].filter((each) => each.endsWith('Untitled'))).toEqual([])
+    })
+  })
+
+  it.each(['title', 'conflict'])(
+    'goes back to a note deleted elsewhere for its unsaved %s',
+    async (what) => {
+      const { user, router } = await open(APPS, 'Apps')
+      await user.click(await card(/^Plan/))
+      await text('Plan')
+      if (what === 'title') {
+        holdRequests(server, /^PATCH /)
+        await typeTitle('Plan B')
+      } else {
+        await api.saveNote('note', PLAN, 'theirs', 1)
+        replaceText(await text('Plan'), 'mine')
+        await screen.findByRole('group', { name: 'This page also changed on another device' })
+      }
+      await user.click(within(browser()).getByRole('button', { name: 'Apps' }))
+      await standsOn('Apps')
+      await api.deleteNotes(PLAN, 3)
+      await news()
+
+      await act(() => router.navigate(-1))
+      await act(rest)
+
+      expect(browser().dataset.pageKey).toBe(PLAN)
+      if (what === 'title') expect(await text('Title')).toHaveValue('Plan B')
+      else {
+        expect(
+          screen.getByRole('group', { name: 'This page also changed on another device' }),
+        ).toBeVisible()
+      }
+    },
+  )
+
   describe('with something unsaved', () => {
     it('stays deleted right after typing its text and title', async () => {
       const { user } = await open(PLAN, 'Plan')

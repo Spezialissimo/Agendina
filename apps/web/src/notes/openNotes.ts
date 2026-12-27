@@ -1,5 +1,11 @@
 import { NoteId } from '@agendina/contract'
-import { ROOT_NOTE, type DayKey, type OpenNotes, type ShownNote } from '@agendina/core'
+import {
+  ROOT_NOTE,
+  type DayKey,
+  type NoteTree,
+  type OpenNotes,
+  type ShownNote,
+} from '@agendina/core'
 import {
   createContext,
   useContext,
@@ -56,7 +62,6 @@ export function forgetOpenNotes(): void {
   inThisTab.clear()
   takingBack = false
   parents.clear()
-  deleted.clear()
 }
 
 function subscribe(listener: () => void): () => void {
@@ -68,6 +73,9 @@ export function useOpenNotes(layoutId: string): OpenNotes {
   return useSyncExternalStore(subscribe, () => readOpenNotes(layoutId))
 }
 
+/** How many levels above a note its history entry holds. Browsers limit the size of an entry. */
+const MOST_LEVELS = 50
+
 /** What a history entry holds of the notes that were open, beside what others keep in it. */
 const EntryState = z.object({
   openNotes: z.object({
@@ -76,16 +84,22 @@ const EntryState = z.object({
     covers: z.record(z.string(), z.object({ note: NoteId, over: z.string() })),
     /** This entry was added by `browse`: the one before it is what it was opened from. */
     added: z.literal(true).optional(),
+    /** Where the note in the browser was, the nearest level first: for once it is deleted. */
+    above: z.array(NoteId).optional().catch(undefined),
   }),
 })
 
 const notesInEntry = (state: unknown) => EntryState.safeParse(state).data?.openNotes
 
-/** `state` with the notes it holds changed: everything else in it stays, `added` too. */
+/**
+ * `state` with the notes it holds changed: everything else in it stays, `added` too. Where the note
+ * was is what this tab knows of it by now.
+ */
 function entryWith(state: unknown, layout: string, { browser, covers }: OpenNotes) {
   const others = typeof state === 'object' ? state : {}
   const added = notesInEntry(state)?.added
-  return { ...others, openNotes: { layout, browser, covers, ...(added && { added }) } }
+  const above = levelsAbove(browser).slice(0, MOST_LEVELS)
+  return { ...others, openNotes: { layout, browser, covers, above, ...(added && { added }) } }
 }
 
 /** The layout on screen, if it has a notes browser. */
@@ -107,11 +121,11 @@ let takingBack = false
  * Opens again what was open whenever Back, Forward or a reload arrives at a history entry. Every
  * entry holds what the browser of layout `layoutId` showed there: one that comes without is filled;
  * without a browser in the layout (`undefined`) entries are left as they are. In place of a note
- * that is deleted it opens the nearest one above; `isThere` says whether a note is in the tree.
+ * for which `isGone` it opens the nearest one above.
  */
 export function useOpenNotesHistory(
   layoutId: string | undefined,
-  isThere: (key: string) => boolean,
+  isGone: (key: string) => boolean,
 ): void {
   const location = useLocation()
   const arrivedBy = useNavigationType()
@@ -122,9 +136,12 @@ export function useOpenNotesHistory(
     const ownStep = takingBack
     takingBack = false
     if (found === undefined) return
+    // From before a reload: what this tab has learnt since is newer.
+    for (const [i, above] of (found.above ?? []).entries()) {
+      const note = found.above?.[i - 1] ?? found.browser
+      if (!parents.has(note)) parents.set(note, above)
+    }
     if (!ownStep) {
-      // Another device may have brought one back.
-      const isGone = (key: string) => deleted.has(key) && !isThere(key)
       const note = found.browser
       const browser = isGone(note) ? nearestAbove(note, (key) => !isGone(key)) : note
       const open = { browser, covers: found.covers }
@@ -139,7 +156,7 @@ export function useOpenNotesHistory(
     if (open.browser === found.browser) return
     const state = entryWith(location.state, found.layout, open)
     void navigate(location.pathname, { replace: true, state })
-  }, [location, arrivedBy, navigate, isThere])
+  }, [location, arrivedBy, navigate, isGone])
 
   const currentPath = useCurrentPath()
   const currentState = useCurrentState()
@@ -169,12 +186,12 @@ export function useOpenNotesHistory(
 /** Note → the note it was in when it was last seen: where to go once it is gone. */
 const parents = new Map<string, string>()
 
-/** Notes that this tab knows were deleted. */
-const deleted = new Set<string>()
-
-/** `gone` are deleted: Back and Forward do not open them again. */
-export function passBy(gone: Iterable<string>): void {
-  for (const key of gone) deleted.add(key)
+/** Keeps where every note of `tree` is, also of those that were not opened yet. */
+export function rememberTree(tree: NoteTree): void {
+  for (const key of tree.within(ROOT_NOTE)) {
+    const parent = tree.parentOf(key)
+    if (parent !== undefined) parents.set(key, parent)
+  }
 }
 
 /** Keeps where note `key` is: in the last of `levels`, each of which is in the one before. */
@@ -186,15 +203,20 @@ export function rememberPlace(key: string, levels: readonly { key: string }[]): 
   }
 }
 
-function nearestAbove(note: string, isThere: (key: string) => boolean): string {
-  const passed = new Set<string>()
+/** Where `note` is or was, the nearest level first. */
+function levelsAbove(note: string): string[] {
+  // Moves elsewhere can leave a loop in what this tab knows.
+  const levels = new Set<string>()
   let above = parents.get(note)
-  while (above !== undefined && !isThere(above) && !passed.has(above)) {
-    passed.add(above)
+  while (above !== undefined && above !== note && !levels.has(above)) {
+    levels.add(above)
     above = parents.get(above)
   }
-  return above === undefined || passed.has(above) ? ROOT_NOTE : above
+  return [...levels]
 }
+
+const nearestAbove = (note: string, isThere: (key: string) => boolean): string =>
+  levelsAbove(note).find(isThere) ?? ROOT_NOTE
 
 interface OpenNotesHere {
   layoutId: string
@@ -244,7 +266,6 @@ export function useOpenNotesActionsIn(layoutId: string) {
        * `isThere`, and returns that. Back does not return to `note`.
        */
       leave: (note: string, isThere: (key: string) => boolean): string => {
-        passBy([note])
         const next = { ...readOpenNotes(layoutId), browser: nearestAbove(note, isThere) }
         writeOpenNotes(layoutId, next)
         if (inEntry() !== undefined) replaceEntry(next)
