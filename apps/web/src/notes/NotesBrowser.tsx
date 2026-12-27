@@ -6,7 +6,7 @@ import { useOpenNotesActions, useOpenNotesHere } from './openNotes.ts'
 
 /** The panel that goes around the tree of notes, one note at a time. */
 export function NotesBrowser({ panelId }: { panelId: string }) {
-  const { shown, currentDay } = useOpenNotesHere()
+  const { shown, currentDay, onGone } = useOpenNotesHere()
   const { showAt, leave, takeBack } = useOpenNotesActions()
   const { store } = usePageFocus()
   const key = shown.get(panelId)?.note ?? ROOT_NOTE
@@ -29,7 +29,10 @@ export function NotesBrowser({ panelId }: { panelId: string }) {
         showAt('browser', made)
       }}
       takeBack={(made, before) => takeBack('browser', made, before)}
-      onGone={(isThere) => leave(key, isThere)}
+      onGone={(isThere) => {
+        onGone(key)
+        return leave(key, isThere)
+      }}
     />
   )
 }

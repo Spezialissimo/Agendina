@@ -26,7 +26,7 @@ export function CoveredPage({
   const locale = useLocale()
   const { weekRule } = usePlannerContext()
   const phone = useScreen() === 'phone'
-  const { currentDay } = useOpenNotesHere()
+  const { currentDay, onGone } = useOpenNotesHere()
   const { showAt, uncover, dropCover, takeBack } = useOpenNotesActions()
   const { store } = usePageFocus()
   const openPage = useOpenPage()
@@ -66,6 +66,7 @@ export function CoveredPage({
           takeBack={(made, before) => takeBack(place, made, before)}
           onGone={() => {
             dropCover(panelId, note)
+            onGone(note)
             return undefined
           }}
         />

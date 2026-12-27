@@ -68,7 +68,10 @@ function writeBrowser(layoutId: string, note: string): void {
   for (const listener of listeners) listener()
 }
 
-/** Forgets what this tab has open, as a reload does (for tests, which share this module). */
+/**
+ * Forgets what this tab has open and where it saw notes: they are those of the account that signed
+ * out. (Tests, which share this module, use it as a reload.)
+ */
 export function forgetOpenNotes(): void {
   inThisTab.clear()
   lastCovers.clear()
@@ -105,6 +108,10 @@ const EntryState = z.object({
 })
 
 const notesInEntry = (state: unknown) => EntryState.safeParse(state).data?.openNotes
+
+/** `state` without the notes it holds. */
+export const withoutNotes = (state: unknown): unknown =>
+  typeof state === 'object' && state !== null ? { ...state, openNotes: undefined } : state
 
 /** What lies over the pages of layout `layoutId` in the history entry that holds `state`. */
 function coversIn(state: unknown, layoutId: string): Covers {
@@ -168,6 +175,15 @@ export function entryForDay(
     return { replace, state: replace ? state : undefined }
   }
   return { replace: stays, state: entryWith(stays ? state : undefined, id, open) }
+}
+
+/** Whether a note lies over the page that shows for `day` in the layout in use, on that day. */
+export function isDayCovered(state: unknown, day: DayKey): boolean {
+  if (layoutInUse === undefined) return false
+  const { id, on } = layoutInUse
+  const layout = on(day)
+  const count = (side?: 'day') => Object.keys(openNotesOn(id, state, layout, side).covers).length
+  return count('day') < count()
 }
 
 /** Whether `takeBack` is going back: the browser stands where it should before it arrives. */
@@ -309,6 +325,8 @@ interface OpenNotesHere {
   shown: ReadonlyMap<string, ShownNote>
   /** The day open right now. */
   currentDay: () => DayKey
+  /** Note `key` turned out to be deleted, and was taken off the screen. */
+  onGone: (key: string) => void
 }
 
 export const OpenNotesContext = createContext<OpenNotesHere | undefined>(undefined)

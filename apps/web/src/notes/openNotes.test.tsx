@@ -16,7 +16,12 @@ afterEach(() => {
 
 it('adds nothing to the history for the note that is on show already', async () => {
   let entries = 0
-  const here = { layoutId: 'one', shown: new Map(), currentDay: () => '2026-10-26' as DayKey }
+  const here = {
+    layoutId: 'one',
+    shown: new Map(),
+    currentDay: () => '2026-10-26' as DayKey,
+    onGone: () => undefined,
+  }
   const wrapper = ({ children }: { children: ReactNode }) => {
     const router = createMemoryRouter([
       { path: '*', element: <OpenNotesContext value={here}>{children}</OpenNotesContext> },

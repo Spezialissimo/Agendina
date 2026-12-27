@@ -88,7 +88,7 @@ export class Session {
   /** The tab is about to close: saves what it can, and says whether something may be lost. */
   saveOnClosing(): boolean {
     // While another account is signed in, it is not for them to know.
-    if (this.hasEnded() || this.isAway()) return false
+    if (this.isAway()) return false
     const unsaved = [...this.pages].filter((page) => page.unsaved())
     for (const page of unsaved) page.saveOnClosing?.()
     return unsaved.length > 0

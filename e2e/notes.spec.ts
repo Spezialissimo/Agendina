@@ -550,4 +550,90 @@ test.describe('notes', () => {
     await expect(notes).toBeVisible()
     await expect(page.getByRole('button', { name: /^Back to/ })).toBeVisible()
   })
+  test('a page left before its text is saved shows it on the way back, and goes on with it', async ({
+    page,
+  }, testInfo) => {
+    await enterAs(
+      page,
+      `unsaved-${String(testInfo.retry)}-${String(testInfo.repeatEachIndex)}@example.com`,
+    )
+    const headers = { origin: new URL(page.url()).origin }
+    const garden = '3f2a0000-0000-4000-8000-000000000001'
+    await page.request.post('/api/notes/note', {
+      headers,
+      data: { key: garden, title: 'Garden', parentKey: 'root' },
+    })
+    const content = `[the garden](/note/${garden})\n\nThen`
+    await page.request.put('/api/notes/week/2027-04-05', {
+      headers,
+      data: { baseRevision: 0, content },
+    })
+    await page.goto('/day/2027-04-06')
+    const week = page.locator('[data-page-kind="week"]')
+    const link = page.getByRole('link', { name: 'the garden', exact: true })
+    const note = page.getByRole('textbox', { name: 'Garden', exact: true })
+    // Without a connection for what is written, until told.
+    let writes = 0
+    await page.route('**/api/notes/week/**', async (route) => {
+      if (route.request().method() !== 'PUT') return route.fallback()
+      writes += 1
+      await route.abort()
+    })
+
+    await week.getByText('Then').click()
+    await page.keyboard.press('End')
+    await page.keyboard.type(' rest')
+    await link.click()
+    await expect(note).toBeFocused()
+    await page.getByRole('button', { name: /^Back to Week 14/ }).click()
+
+    await expect(week.getByRole('textbox')).toBeFocused()
+    await expect(week).toContainText('Then rest')
+    await week.getByText('Then rest').click()
+    await page.keyboard.press('End')
+    await page.keyboard.type(' and sleep')
+    await expect.poll(() => writes).toBeGreaterThan(1)
+    await page.unroute('**/api/notes/week/**')
+    // The browser tells the page that the connection is back.
+    await page.context().setOffline(true)
+    await page.context().setOffline(false)
+    await savedOnServer(page, 'week/2027-04-05', `${content} rest and sleep`)
+    await expect(week).toContainText('Then rest and sleep')
+    await expect(page.getByText('This page also changed on another device')).toBeHidden()
+  })
+
+  test('a link to a note that turns out to be deleted says so beside it', async ({
+    page,
+  }, testInfo) => {
+    await enterAs(
+      page,
+      `late-${String(testInfo.retry)}-${String(testInfo.repeatEachIndex)}@example.com`,
+    )
+    const headers = { origin: new URL(page.url()).origin }
+    const garden = '3f2a0000-0000-4000-8000-000000000001'
+    await page.request.post('/api/notes/note', {
+      headers,
+      data: { key: garden, title: 'Garden', parentKey: 'root' },
+    })
+    await page.request.put('/api/notes/week/2027-04-05', {
+      headers,
+      data: { baseRevision: 0, content: `See\n\n[the garden](/note/${garden})` },
+    })
+    await page.goto('/day/2027-04-06')
+    const link = page.getByRole('link', { name: 'the garden', exact: true })
+    await expect(link).toBeVisible()
+    // This tab has not heard of it yet.
+    await page.route('**/api/changes**', (route) => route.abort())
+    const gone = await page.request.delete(`/api/notes/note/${garden}?count=1`, { headers })
+    expect(gone.ok()).toBe(true)
+
+    await link.click()
+
+    const notice = page.getByText('This note was deleted.')
+    await expect(notice).toBeVisible()
+    const [said, at] = [await notice.boundingBox(), await link.boundingBox()]
+    if (said === null || at === null) throw new Error('not on screen')
+    expect(said.x).toBeGreaterThan(at.x + at.width)
+    expect(Math.abs(said.y + said.height / 2 - (at.y + at.height / 2))).toBeLessThan(3)
+  })
 })

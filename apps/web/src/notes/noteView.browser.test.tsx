@@ -62,6 +62,7 @@ function Panel({ width }: { width: number }) {
       layoutId: 'test',
       shown: new Map([['notes', { note: browser, role: 'browser' as const, editable: true }]]),
       currentDay,
+      onGone: () => undefined,
     }),
     [browser],
   )

@@ -382,6 +382,42 @@ describe('a note opened over a page', () => {
       await back(view)
       expect(await text('Home')).toBeVisible()
     })
+
+    const TODAY_KEY = '{Meta>}{Alt>}[KeyT]{/Alt}{/Meta}'
+    it.each<[string, (user: User) => Promise<void>]>([
+      ['the button', (user) => user.click(screen.getByRole('button', { name: 'Today' }))],
+      ['the shortcut', (user) => user.keyboard(TODAY_KEY)],
+      ['the palette', (user) => command(user, 'Today')],
+    ])('is taken off by Today, with %s, which Back undoes', async (_, today) => {
+      const view = await open()
+      await view.user.click(await link(DAY, 'Home'))
+      await cursorIn('Home')
+
+      await today(view.user)
+
+      await cursorIn(DAY)
+      expect(shows('Home')).toBe(false)
+      await back(view)
+      expect(await text('Home')).toBeVisible()
+    })
+
+    it('stays over the week when Today is chosen, which adds no entry when nothing changes', async () => {
+      const view = await withCover()
+      const entries = vi.fn()
+      const stop = view.router.subscribe(({ historyAction }) => {
+        entries(historyAction)
+      })
+
+      await view.user.click(screen.getByRole('button', { name: 'Today' }))
+      await view.user.keyboard(TODAY_KEY)
+      await act(rest)
+
+      stop()
+      expect(entries).not.toHaveBeenCalledWith('PUSH')
+      expect(shows('Apps')).toBe(true)
+      await back(view)
+      expect(await text(WEEK)).toBeVisible()
+    })
   })
 
   describe('through the history', () => {
@@ -786,6 +822,23 @@ describe('a note opened over a page', () => {
     })
   })
 
+  it('is forgotten when its account signs out', async () => {
+    const { user, router } = await withCover()
+
+    await command(user, 'Sign out')
+    await user.type(await screen.findByLabelText('Email'), 'me@example.com')
+    await user.type(screen.getByLabelText('Password'), PASSWORD)
+    await user.click(screen.getByRole('button', { name: 'Sign in' }))
+
+    expect(await text(WEEK)).toBeVisible()
+    expect(edge(WEEK_EDGE)).toBeNull()
+    // An entry that says nothing of notes, as the first of a new account.
+    await act(() => router.navigate('/day/2026-10-26'))
+    await act(rest)
+    expect(shows('Apps')).toBe(false)
+    expect(shows(WEEK)).toBe(true)
+  })
+
   describe('a link to a deleted note', () => {
     const notice = () => screen.queryByText('This note was deleted.')
 
@@ -813,6 +866,45 @@ describe('a note opened over a page', () => {
       expect(shows(WEEK)).toBe(true)
       await end(user, router)
       expect(notice()).toBeNull()
+    })
+
+    it.each<[string, string, Layout]>([
+      ['over the page', WEEK, PAGES],
+      ['in the browser', DAY, layoutOf(group('split', page('day'), browser))],
+    ])('says so where the link is when that is only found out %s', async (_, where, layout) => {
+      const { user } = await open(layout)
+      const pressed = await link(where, 'Apps')
+      await api.deleteNotes(APPS, 2)
+
+      await user.click(pressed)
+
+      await waitFor(() => {
+        expect(notice()).toBeVisible()
+      })
+      expect(notice()).toHaveAttribute('data-beside')
+      expect(shows('Apps')).toBe(false)
+      expect(await text(where)).toBeVisible()
+      await act(rest)
+      expect(notice()).toBeVisible()
+      await user.keyboard('{Escape}')
+      expect(notice()).toBeNull()
+    })
+
+    it('says so under the top bar when the link is not on screen any more', async () => {
+      const { user } = await open()
+      const pressed = await link(WEEK, 'Apps')
+      await api.deleteNotes(APPS, 2)
+      const below = vi
+        .spyOn(HTMLAnchorElement.prototype, 'getBoundingClientRect')
+        .mockReturnValue(new DOMRect(0, 5000, 50, 20))
+
+      await user.click(pressed)
+
+      await waitFor(() => {
+        expect(notice()).toBeVisible()
+      })
+      expect(notice()).not.toHaveAttribute('data-beside')
+      below.mockRestore()
     })
   })
 

@@ -48,7 +48,14 @@ import { ConfirmDialog } from '../app/ConfirmDialog.tsx'
 import { useAuthClient } from '../auth/authClient.ts'
 import { useSession } from '../auth/session.ts'
 import { UnresolvedContext } from '../editor/unresolved.ts'
-import { useApi, useCurrentState, useLocale, useScreen, useToday } from '../app/AppProviders.tsx'
+import {
+  useApi,
+  useCurrentPath,
+  useCurrentState,
+  useLocale,
+  useScreen,
+  useToday,
+} from '../app/AppProviders.tsx'
 import { useKeyboardUser } from '../app/useKeyboardUser.ts'
 import { CommandPalette } from '../commands/CommandPalette.tsx'
 import { COMMANDS, type CommandId } from '../commands/registry.ts'
@@ -61,12 +68,7 @@ import {
   titleInUse,
   writingField,
 } from '../editor/focusedEditor.ts'
-import {
-  linkAtCursor,
-  openLinkAtCursor,
-  type OpenLink,
-  type PressedLink,
-} from '../editor/openLinks.ts'
+import { linkAtCursor, openLinkAtCursor, type OpenLink } from '../editor/openLinks.ts'
 import { addColumn, addRow } from '../editor/tables.ts'
 import { LayoutEditor } from '../layoutEditor/LayoutEditor.tsx'
 import { useLayoutDraft } from '../layoutEditor/useLayoutDraft.ts'
@@ -79,7 +81,9 @@ import {
   openNotesOn,
   useOpenNotes,
   useOpenNotesActionsIn,
+  forgetOpenNotes,
   useOpenNotesHistory,
+  withoutNotes,
 } from '../notes/openNotes.ts'
 import { AskedPage } from '../notes/AskedPage.tsx'
 import { isNoteGone } from '../notes/deleteNote.ts'
@@ -91,7 +95,9 @@ import { MonthPopupContext, PlannerContext } from './PlannerContext.tsx'
 import { PageFocus, PageFocusContext, focusTarget, type PageFocusApi } from './pageFocus.ts'
 import { useCurrentDay } from './useCurrentDay.ts'
 import { useLiveUpdates } from './useLiveUpdates.ts'
+import { useDeletedNotice } from './useDeletedNotice.ts'
 import { useOpenDay } from './useOpenDay.ts'
+import { useShowToday } from './useShowToday.ts'
 import { useReturnFocus } from './useReturnFocus.ts'
 import { useSettings } from './useSettings.ts'
 import { nodeTitle } from './weeks.ts'
@@ -229,7 +235,6 @@ function Planner({
   settingsCategory: SettingsCategory | undefined
   templateKind: NoteKind | undefined
 }) {
-  const today = useToday()
   const screen = useScreen()
   const locale = useLocale()
   const api = useApi()
@@ -309,8 +314,12 @@ function Planner({
     }
   }, [activeId, layout, weekRule])
   useOpenNotesHistory(layoutInUse, isGone)
+  useEffect(() => {
+    session.whenEnded(forgetOpenNotes)
+  }, [session])
   const { open: openNotesAs } = useOpenNotesActionsIn(activeId ?? '', currentDay)
   const currentState = useCurrentState()
+  const currentPath = useCurrentPath()
   /** What is open once `resolved` is on screen, as of now; with `side`, that page is asked for. */
   const openIn = useCallback(
     (resolved: ResolvedLayout, side?: NoteKind) =>
@@ -318,12 +327,13 @@ function Planner({
     [activeId, currentState],
   )
   const openNotes = useOpenNotes(activeId ?? '')
+  const { deleted, sayDeleted, forgetDeleted, follow, onGone } = useDeletedNotice()
   const openNotesHere = useMemo<ContextType<typeof OpenNotesContext>>(() => {
     if (active === undefined || weekRule === undefined) return undefined
     const resolved = resolveLayout(active.layout, focus, weekRule)
     const shown = shownNotes(resolved, openNotes, { openChildren, openDrawers })
-    return { layoutId: active.id, shown, currentDay }
-  }, [active, weekRule, focus, openChildren, openDrawers, openNotes, currentDay])
+    return { layoutId: active.id, shown, currentDay, onGone }
+  }, [active, weekRule, focus, openChildren, openDrawers, openNotes, currentDay, onGone])
   // The month closes with the top bar's controls, so that it is not open when they are back.
   if (calendarOpen && editingLayout) setCalendarOpen(false)
   const monthPopup = useMemo(
@@ -490,19 +500,11 @@ function Planner({
       pageFocus,
     ],
   )
-  /** The link, if there is one, whose note was found to be deleted. */
-  const [deleted, setDeleted] = useState<{ link?: PressedLink }>()
-  const sayDeleted = useCallback((link?: PressedLink) => {
-    setDeleted(link === undefined ? {} : { link })
-  }, [])
-  const forgetDeleted = useCallback(() => {
-    setDeleted(undefined)
-  }, [])
   const openLink = useCallback<OpenLink>(
     (target, how) => {
-      openLinkOn({ openPage, isGone, sayDeleted }, target, how)
+      openLinkOn({ openPage, isGone, sayDeleted, follow }, target, how)
     },
-    [openPage, isGone, sayDeleted],
+    [openPage, isGone, sayDeleted, follow],
   )
   /**
    * Opens a closed child from its bar. The bar goes away with its focus, so the cursor goes into
@@ -683,6 +685,8 @@ function Planner({
     try {
       await api.logout()
       session.end()
+      // The entry on screen would tell the next account what was open here.
+      void navigate(currentPath(), { replace: true, state: withoutNotes(currentState()) })
       await authClient.resetQueries()
     } catch {
       session.reopen()
@@ -690,7 +694,7 @@ function Planner({
       setSigningOut(false)
       signOutUnderWay.current = false
     }
-  }, [api, authClient, session])
+  }, [api, authClient, session, navigate, currentPath, currentState])
   /**
    * Signs out, once nothing is lost by it or the user has agreed to the loss: conflicts are asked
    * about first, then text that cannot be saved, and last what `leave` asks. Staying at any of them
@@ -767,6 +771,7 @@ function Planner({
     [remember, navigate, currentDay],
   )
 
+  const showToday = useShowToday(focusAfterNavigation)
   const run = useCallback(
     (id: CommandId) => {
       const go = (day: DayKey, keepOpenPage = false) => {
@@ -787,7 +792,7 @@ function Planner({
           go(addDays(currentDay(), 7), true)
           break
         case 'focus.today':
-          go(today)
+          showToday()
           break
         case 'calendar.open':
           setCalendarOpen(true)
@@ -870,7 +875,7 @@ function Planner({
     },
     [
       currentDay,
-      today,
+      showToday,
       navigate,
       openDay,
       signOut,

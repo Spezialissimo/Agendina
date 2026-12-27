@@ -10,6 +10,8 @@ interface Desk {
   isGone: (key: string) => boolean
   /** Says so beside the link. */
   sayDeleted: (link: PressedLink) => void
+  /** Told that `link` opens note `key`, for when that turns out to be deleted. */
+  follow: (key: string, address: string, link: PressedLink) => void
 }
 
 /** In a tab that cannot reach this one, and is not told where it was opened from. */
@@ -32,8 +34,10 @@ export function openLinkOn(
   else if (newTab) openTab(pageAddress(target.page))
   else if (isGoneNote(target.page, desk)) desk.sayDeleted(link)
   else {
+    const { page } = target
+    if (page.kind === 'note') desk.follow(page.key, pageAddress(page), link)
     const panelId = link.element.closest<HTMLElement>('[data-panel]')?.dataset.panel
-    desk.openPage(target.page, panelId === undefined ? undefined : { panelId })
+    desk.openPage(page, panelId === undefined ? undefined : { panelId })
   }
 }
 

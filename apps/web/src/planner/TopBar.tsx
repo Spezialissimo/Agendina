@@ -1,13 +1,13 @@
 import type { DayKey } from '@agendina/core'
 import { useContext, type ReactNode } from 'react'
-import { useScreen, useToday } from '../app/AppProviders.tsx'
+import { useScreen } from '../app/AppProviders.tsx'
 import { CommandIcon, SettingsIcon } from '../app/icons.tsx'
 import type { CommandId } from '../commands/registry.ts'
 import { MonthPicker } from './MonthPicker.tsx'
 import { MonthPopupContext, PlannerContext, usePlannerContext } from './PlannerContext.tsx'
 import { usePageFocus } from './pageFocus.ts'
 import { useOpenDay } from './useOpenDay.ts'
-import { useStepToDay } from './useStepToDay.ts'
+import { useShowToday } from './useShowToday.ts'
 import { WeekStrip } from './WeekStrip.tsx'
 
 interface Props {
@@ -64,10 +64,9 @@ export function TopBar({ focus, weekStrip, onRun }: Props) {
 function DayControls({ focus, buttons }: { focus: DayKey; buttons: boolean }) {
   const { weekRule } = usePlannerContext()
   const { open, setOpen } = useContext(MonthPopupContext)
-  const today = useToday()
   const openDay = useOpenDay()
   const { focusAfterNavigation } = usePageFocus()
-  const step = useStepToDay()
+  const showToday = useShowToday(focusAfterNavigation)
   return (
     // Like the week arrows, they keep the side the user was writing on.
     <div className="topbar-day" data-keeps-page-side="">
@@ -76,7 +75,8 @@ function DayControls({ focus, buttons }: { focus: DayKey; buttons: boolean }) {
           type="button"
           className="button quiet"
           onClick={(event) => {
-            step(event, today)
+            // Pressed with a key, the focus stays on the button (`useStepToDay`).
+            showToday({ moveFocus: event.detail !== 0 })
           }}
         >
           Today
