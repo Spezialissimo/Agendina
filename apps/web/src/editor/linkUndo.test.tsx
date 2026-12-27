@@ -1,5 +1,12 @@
 import { ISO_WEEK, ROOT_NOTE, buildNoteTree } from '@agendina/core'
 import { isolateHistory, redo, undo } from '@codemirror/commands'
+import {
+  ChangeSet,
+  EditorState,
+  type EditorSelection,
+  type StateCommand,
+  type Transaction,
+} from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
 import { QueryClient } from '@tanstack/react-query'
 import { act, cleanup, render, screen } from '@testing-library/react'
@@ -13,6 +20,7 @@ import { LinkedNotes } from '../notes/linkedNotes.ts'
 import { chooseRow, linkMenu, type Linking } from './linkMenu.ts'
 import { PageEditor } from './PageEditor.tsx'
 import { pageDocumentOf, type PageDocument } from './pageDocument.ts'
+import { linkRemovals, type WrittenLink } from './pageLinks.ts'
 
 const HOME = '3f2a0000-0000-4000-8000-000000000001'
 const TREE = buildNoteTree([{ key: HOME, title: 'Home', parentKey: ROOT_NOTE, createdAt: '' }])
@@ -20,7 +28,7 @@ const TREE = buildNoteTree([{ key: HOME, title: 'Home', parentKey: ROOT_NOTE, cr
 const anyStep = fc.record({
   do: fc.constantFrom(
     ...(['type', 'type', 'create', 'create', 'link', 'change', 'cut'] as const),
-    ...(['fail', 'make', 'undo', 'undo', 'redo'] as const),
+    ...(['fail', 'make', 'undo', 'undo', 'redo', 'select', 'select'] as const),
   ),
   n: fc.nat({ max: 20 }),
 })
@@ -31,6 +39,36 @@ const LINK = /\[[^[\]]*\]\(\/note\/([\da-f-]+)\)/g
 const wordsIn = (text: string) => new Set(text.match(/\b(?:word|title|more)\d+\b/g))
 const missing = (from: Set<string>, now: Set<string>) => [...from].filter((word) => !now.has(word))
 
+/** The text and what is selected in it. */
+interface Shown {
+  text: string
+  selection: EditorSelection
+}
+
+/** Where `command`, again and again from `state` on, leads: the state it ends in, and each stop. */
+function walk(command: StateCommand, state: EditorState) {
+  const stops: Shown[] = []
+  const dispatch = (tr: Transaction) => {
+    state = tr.state
+    stops.push({ text: state.doc.toString(), selection: state.selection })
+  }
+  while (command({ state, dispatch }));
+  return { state, stops }
+}
+
+/** All that undo, redo and undo again show, and what each began with. */
+function tour(start: EditorState) {
+  const legs: Shown[][] = []
+  let state = start
+  for (const command of [undo, redo, undo]) {
+    const from = { text: state.doc.toString(), selection: state.selection }
+    const { stops, state: end } = walk(command, state)
+    legs.push([from, ...stops])
+    state = end
+  }
+  return legs
+}
+
 /** A page in the editor, with the notes made for its links in the hands of the test. */
 class World {
   private readonly session = new Session()
@@ -39,6 +77,7 @@ class World {
   private readonly lost = new Set<string>()
   private readonly page: PageDocument
   private words = 0
+  private readonly written: WrittenLink[] = []
 
   constructor() {
     const api = new Api((_input, init) => {
@@ -67,7 +106,11 @@ class World {
     const { page } = this
     const linking: Linking = {
       ...{ today: '2026-12-26', weekRule: ISO_WEEK, locale: 'en-US', parentKey: ROOT_NOTE },
-      make: (note, typed) => notes.make(note, page, typed),
+      make: (note, typed) => {
+        const link = notes.make(note, page, typed)
+        this.written.push({ link, typed })
+        return link
+      },
       linked: ({ key }, link) => {
         notes.linked(key, page, link)
       },
@@ -107,6 +150,10 @@ class World {
     const view = EditorView.findFromDOM(screen.getByRole('textbox', { name: 'Today' }))
     if (view === null) throw new Error('No editor')
     return view
+  }
+
+  get isWaiting(): boolean {
+    return this.waiting.size > 0
   }
 
   get text(): string {
@@ -153,6 +200,11 @@ class World {
       if (link === undefined) return
       if (what === 'change') this.write(`more${String(word)} `, link.index + 1)
       else this.write('', link.index, link.index + link[0].length)
+    } else if (what === 'select') {
+      const other = places[(n * 7) % places.length] ?? 0
+      act(() => {
+        this.view.dispatch({ selection: { anchor: at, head: other }, userEvent: 'select' })
+      })
     } else if (what === 'undo' || what === 'redo') {
       act(() => {
         ;(what === 'undo' ? undo : redo)(this.view)
@@ -163,16 +215,39 @@ class World {
       if (key === undefined || answer === undefined) return
       this.waiting.delete(key)
       if (what === 'fail') this.lost.add(key)
+      const before = tour(this.view.state)
       await act(async () => {
         answer(what === 'make')
         await new Promise((resolve) => setTimeout(resolve, 5))
       })
+      if (what === 'fail') this.checkCursors(before, key)
     }
   }
 
   check() {
     expect(this.links.filter(([, key = '']) => this.lost.has(key))).toEqual([])
     expect(this.page.get().text).toBe(this.text)
+  }
+
+  /** Undo and redo show what they did `before`, but without note `key`, and stop nowhere twice. */
+  private checkCursors(before: Shown[][], key: string) {
+    const without = ({ text, selection }: Shown): Shown => {
+      const changes = ChangeSet.of(linkRemovals(text, key, this.written), text.length)
+      const { doc } = EditorState.create({ doc: text })
+      return { text: changes.apply(doc).toString(), selection: selection.map(changes) }
+    }
+    const shown = (stops: Shown[]) =>
+      stops.map(({ text, selection: { main } }) => [text, main.anchor, main.head])
+    const expected = before.map((leg) => {
+      const [first, ...stops] = leg.map(without)
+      return stops.filter(({ text }, i) => text !== (i === 0 ? first : stops[i - 1])?.text)
+    })
+    const [now, ...after] = [this.view.state.selection.main, ...tour(this.view.state)]
+    const [start] = before[0]?.map(without) ?? []
+    expect([now.anchor, now.head]).toEqual([
+      ...[start?.selection.main.anchor, start?.selection.main.head],
+    ])
+    expect(after.map(([, ...stops]) => shown(stops))).toEqual(expected.map(shown))
   }
 
   /** Undoes all there is, one by one, and as many times redoes: each step alone, nothing is gone. */
@@ -214,6 +289,7 @@ describe('undo and redo around links to notes that are not made', () => {
             await world.run(step)
             world.check()
           }
+          while (world.isWaiting) await world.run({ do: 'fail', n: 0 })
           world.checkHistory()
         } finally {
           world.end()
