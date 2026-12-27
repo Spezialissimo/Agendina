@@ -112,15 +112,22 @@ describe.each<[PageKind, string, string, string]>([
 
     expect(editorText(await comeBack(view))).toBe(text('first', 'last and more'))
 
-    // Later than the first tries, so that the next would take long.
-    await act(() => new Promise((resolve) => setTimeout(resolve, 1500)))
-    online()
+    // After the first try again, so that the next would come in 3 seconds.
+    const page = within(screen.getByRole('region', { name }))
     await waitFor(
-      async () => {
-        expect(await stored()).toBe(text('first', 'last and more'))
+      () => {
+        expect(sent.length).toBeGreaterThan(1)
+        expect(page.getByText('Offline, will retry')).toBeInTheDocument()
       },
-      { timeout: 500 },
+      { timeout: 10_000 },
     )
+    sent = []
+    online()
+    // At once, however long the save then takes.
+    expect(sent).toEqual([text('first', 'last and more')])
+    await waitFor(async () => {
+      expect(await stored()).toBe(text('first', 'last and more'))
+    })
     expect(editorText(await editor())).toBe(text('first', 'last and more'))
   })
 
