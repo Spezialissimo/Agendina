@@ -330,6 +330,29 @@ describe.each<[PageKind, string]>([
     expect(session.pages.size).toBe(0)
   })
 
+  it('takes in news after it was discarded while a save of it was under way that then failed', async () => {
+    await open()
+    await type('kept')
+    await later(1000)
+    const saves = holdRequests(server, /^PUT /)
+    await type('discarded')
+    await later(750)
+    const [page] = session.pages
+    act(() => page?.discard())
+
+    await saves.fail()
+    await later(5000)
+    expect(page?.unsaved()).toBe(false)
+    await elsewhere('news')
+    act(() => {
+      void queries.invalidateQueries({ queryKey: ['note'] })
+    })
+    await later(100)
+
+    expect(await field()).toHaveValue('news')
+    expect(await stored()).toBe('news')
+  })
+
   it('left behind by an account that is not signed in now is neither sent nor asked about', async () => {
     const view = await open()
     server.setOffline(true)
@@ -558,6 +581,22 @@ describe.each<[PageKind, string]>([
       expect(status()).toBe('saved')
       expect(await field()).toHaveValue(since)
       expect(await stored()).toBe(since)
+    })
+
+    it('takes a text exactly like it for that save, also if another device wrote it', async () => {
+      await elsewhere(BASE)
+      await open()
+      const saves = holdRequests(server, /^PUT /)
+      await type(MINE)
+      await later(750)
+      await saves.fail()
+      await elsewhere(MINE)
+
+      await type(`${MINE} too`)
+      await later(35_000)
+
+      expect(status()).toBe('saved')
+      expect(await stored()).toBe(`${MINE} too`)
     })
 
     it('asks the server nothing more once a save is answered again', async () => {

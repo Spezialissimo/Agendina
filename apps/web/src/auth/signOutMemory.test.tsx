@@ -331,6 +331,27 @@ describe('what the tab keeps of an account', () => {
     await nothingIsKept()
   })
 
+  it('is nothing of a save that fails afterwards', async () => {
+    const { user } = await open()
+    const saves = holdRequests(server, /^PUT /)
+    replaceText(screen.getByRole('textbox', { name: DAY }), `mine ${MARK}`)
+    await later(1000)
+    await waitFor(() => {
+      expect(saves.count()).toBe(1)
+    })
+    await signOut(user)
+    await later(10_000)
+    await user.click(
+      within(await screen.findByRole('alertdialog')).getByRole('button', { name: /^Sign out/ }),
+    )
+    await later(10_000)
+    await signedOut()
+
+    await saves.fail()
+
+    await nothingIsKept()
+  })
+
   it('is all there when signing out failed', async () => {
     const { user } = await open()
     await api.saveNote('note', PLAN, `theirs ${MARK}`, 2)

@@ -249,11 +249,12 @@ export class PageDocument implements PageSaver {
     } catch {
       this.running = undefined
       this.failed = true
-      this.unanswered = withUnanswered(this.unanswered, sent)
       if (!this.loaded) {
+        // Discarded or signed out meanwhile: nothing of it stays here.
         this.settled()
         return
       }
+      this.unanswered = withUnanswered(this.unanswered, sent)
       this.show({ status: 'offline' })
       this.timer = setTimeout(() => void this.save(), retryDelay(this.retries))
       this.retries += 1

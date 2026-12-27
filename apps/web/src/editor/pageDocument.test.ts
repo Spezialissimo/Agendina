@@ -12,7 +12,7 @@ import { noteQuery } from './useNoteDocument.ts'
 type Step = { do: (typeof STEPS)[number]; n: number; m: number }
 const STEPS = [
   ...(['type', 'type', 'type', 'wait', 'wait', 'arrive', 'answer', 'answer', 'lose'] as const),
-  ...(['elsewhere', 'leave', 'return', 'read', 'decide'] as const),
+  ...(['elsewhere', 'elsewhere', 'leave', 'return', 'read', 'decide', 'arrive late'] as const),
 ]
 const WAITS = [100, 700, 1000, 3000, 30_000]
 
@@ -29,6 +29,10 @@ const anyStart = fc.record({
 })
 type Start = typeof anyStart extends fc.Arbitrary<infer T> ? T : never
 
+const wordsIn = (text: string) => text.match(/word\d+/g) ?? []
+const twiceIn = (text: string) =>
+  wordsIn(text).filter((word, i, words) => words.indexOf(word) !== i)
+
 /** A request of this device: nothing happens to it by itself. */
 interface Request {
   arrive: () => Promise<void>
@@ -38,10 +42,13 @@ interface Request {
 
 /**
  * The text of one page and its saver against the real server, with the network, the other device
- * and the time in the hands of the test. Every line written is unlike any other.
+ * and the time in the hands of the test. Every word written is unlike any other; a line can have
+ * several, from both sides.
  */
 class World {
   private readonly requests: Request[] = []
+  /** Given up by this device before they arrived, but perhaps still on their way. */
+  private readonly givenUp: (() => Promise<unknown>)[] = []
   private readonly queries = new QueryClient()
   private readonly session = new Session()
   private readonly written = new Set<string>()
@@ -50,7 +57,11 @@ class World {
   private readonly device: Api
   readonly document: ReturnType<typeof pageDocumentOf>
   private close: (() => void) | undefined
-  private lines = 0
+  private words = 0
+  /** What may be there twice, such as by a decision for both sides, as that is what was asked for. */
+  private readonly doubled = new Set<string>()
+  /** Whether a request arrived that this device got no answer to. */
+  hasArrivedUnanswered = false
   /** How often a decision was asked for. */
   asked = 0
   /** The text as this device left it. */
@@ -74,8 +85,11 @@ class World {
     lines: readonly string[],
     private readonly isWritten: boolean,
   ) {
-    this.typed = lines.map((line) => (line === 'new' ? this.newLine() : line)).join('\n')
+    this.typed = lines.map((line) => (line === 'new' ? this.newWord() : line)).join('\n')
     this.template = kind === 'note' || isWritten ? null : { content: this.typed, revision: 1 }
+    // Known: where two devices are the first to write on a page, the server merges them from an empty
+    // text, not from the template that both began with, and can have a line of that twice.
+    if (this.template !== null) for (const word of this.written) this.doubled.add(word)
     this.device = new Api((input, init) => this.hold(() => real(input, init)))
     this.document = pageDocumentOf(kind, key, {
       api: this.device,
@@ -111,6 +125,8 @@ class World {
         },
         lose: () => {
           over()
+          if (arrived === undefined) this.givenUp.push(send)
+          else this.hasArrivedUnanswered = true
           reject(new TypeError('Failed to fetch'))
         },
       }
@@ -118,23 +134,36 @@ class World {
     })
   }
 
-  private newLine(): string {
-    const line = `line ${String(++this.lines)}`
-    this.written.add(line)
-    return line
+  private newWord(): string {
+    const word = `word${String(++this.words)}`
+    this.written.add(word)
+    return word
   }
 
-  /** `text` with a line added, changed or taken out, as its writer sees it. */
+  /** `text` with a line added, changed or taken out, or a word in one, as its writer sees it. */
   private change(text: string, { n, m }: Step): string {
     const lines = text === '' ? [] : text.split('\n')
     const at = n % (lines.length + 1)
-    const isThere = at < lines.length
-    const what = m % 7
-    if (isThere && what > 2) this.deleted.add(lines[at] ?? '')
-    if (isThere && what > 4) lines.splice(at, 1)
-    else if (isThere && what > 2) lines.splice(at, 1, this.newLine())
-    else lines.splice(at, 0, what === 2 ? '' : this.newLine())
+    const line = lines[at]
+    const changes = ['add', 'add', 'add empty', 'replace', 'before', 'after', 'word', 'remove']
+    const change = line === undefined ? 'add' : changes[m % changes.length]
+    if (line === undefined || change === 'add') lines.splice(at, 0, this.newWord())
+    else if (change === 'add empty') lines.splice(at, 0, '')
+    else if (change === 'before') lines[at] = `${this.newWord()} ${line}`
+    else if (change === 'after') lines[at] = `${line} ${this.newWord()}`
+    else if (change === 'word') {
+      const words = line.split(' ')
+      this.takeOut(words[m % words.length] ?? '')
+      lines[at] = words.with(m % words.length, this.newWord()).join(' ')
+    } else {
+      this.takeOut(line)
+      lines.splice(at, 1, ...(change === 'replace' ? [this.newWord()] : []))
+    }
     return lines.join('\n')
+  }
+
+  private takeOut(text: string) {
+    for (const word of wordsIn(text)) this.deleted.add(word)
   }
 
   private open() {
@@ -177,16 +206,28 @@ class World {
     return this.close !== undefined && status !== 'loading' && conflict === undefined
   }
 
-  /** Keeps every line of both. */
-  private decide() {
+  /** Decides about each part on its own: both sides, mine or theirs. */
+  private decide(n = 0) {
     this.renew()
     const { conflict } = this.document.get()
     if (this.close === undefined || conflict === undefined) return
     this.asked += 1
-    const lines = conflict.chunks.flatMap((chunk) =>
-      chunk.type === 'ok' ? chunk.lines : [...chunk.mine, ...chunk.theirs],
-    )
-    this.document.resolve(lines.join('\n'))
+    const text = conflict.chunks
+      .flatMap((chunk, i) => {
+        if (chunk.type === 'ok') return chunk.lines
+        const { mine, theirs } = chunk
+        return [[...mine, ...theirs], mine, theirs][(n + i) % 3] ?? []
+      })
+      .join('\n')
+    const kept = new Set(wordsIn(text))
+    for (const chunk of conflict.chunks) {
+      if (chunk.type === 'ok') continue
+      for (const word of wordsIn([...chunk.mine, ...chunk.theirs].join('\n'))) {
+        if (!kept.has(word)) this.deleted.add(word)
+      }
+    }
+    for (const word of twiceIn(text)) this.doubled.add(word)
+    this.document.resolve(text)
   }
 
   async step(step: Step): Promise<void> {
@@ -231,8 +272,15 @@ class World {
         this.read()
         break
       case 'decide':
-        this.decide()
+        this.decide(step.n)
         break
+      case 'arrive late': {
+        const send = this.givenUp.splice(step.n % Math.max(this.givenUp.length, 1), 1)[0]
+        if (send === undefined) return
+        this.hasArrivedUnanswered = true
+        await send()
+        break
+      }
     }
     await this.rest()
   }
@@ -266,10 +314,15 @@ class World {
 
   stored = async () => (await this.other.getNote(this.kind, this.key))?.content
 
-  /** The lines that somebody wrote, nobody took out, and `text` does not have. */
+  /** The words that somebody wrote, nobody took out, and `text` does not have. */
   missingIn(text: string): string[] {
-    const there = new Set(text.split('\n'))
-    return [...this.written].filter((line) => !this.deleted.has(line) && !there.has(line))
+    const there = new Set(wordsIn(text))
+    return [...this.written].filter((word) => !this.deleted.has(word) && !there.has(word))
+  }
+
+  /** The words that `text` has twice, though nobody decided so. */
+  twiceIn(text: string): string[] {
+    return twiceIn(text).filter((word) => !this.doubled.has(word))
   }
 
   over() {
@@ -285,9 +338,9 @@ class World {
 const ON_A_TEMPLATE: [Start, Step[]] = [
   { kind: 'day', lines: ['', 'new', 'new'], isWritten: false },
   [
-    { do: 'type', n: 5, m: 19 },
+    { do: 'type', n: 5, m: 7 },
     { do: 'wait', n: 1, m: 0 },
-    { do: 'type', n: 0, m: 19 },
+    { do: 'type', n: 0, m: 7 },
     { do: 'arrive', n: 0, m: 0 },
     { do: 'lose', n: 0, m: 0 },
   ],
@@ -326,25 +379,31 @@ describe('the text of a page, in any order of typing, saves, answers and leaving
     }
   }
 
-  it('loses no line that somebody wrote and nobody took out', { timeout: 120_000 }, async () => {
-    await fc.assert(
-      fc.asyncProperty(
-        anyStart,
-        fc.array(anyStep, { maxLength: 30, size: 'max' }),
-        async (start, steps) => {
-          const { world, text } = await run(start, steps, () => undefined)
-          expect(world.missingIn(text)).toEqual([])
-        },
-      ),
-      { numRuns: 400 },
-    )
-  })
+  it(
+    'loses nothing that somebody wrote and nobody took out, and has nothing twice',
+    { timeout: 120_000 },
+    async () => {
+      await fc.assert(
+        fc.asyncProperty(
+          anyStart,
+          fc.array(anyStep, { maxLength: 30, size: 'max' }),
+          async (start, steps) => {
+            const { world, text } = await run(start, steps, () => undefined)
+            expect(world.missingIn(text)).toEqual([])
+            // Known: what arrived without an answer can be merged into once more.
+            if (!world.hasArrivedUnanswered) expect(world.twiceIn(text)).toEqual([])
+          },
+        ),
+        { numRuns: 400 },
+      )
+    },
+  )
 
   it(
     'is what was typed, without a question, if nobody else writes',
     { timeout: 120_000 },
     async () => {
-      const alone = anyStep.filter((step) => step.do !== 'elsewhere')
+      const alone = anyStep.filter((step) => step.do !== 'elsewhere' && step.do !== 'arrive late')
       await fc.assert(
         fc.asyncProperty(
           anyStart,
@@ -375,11 +434,27 @@ describe('the text of a page, in any order of typing, saves, answers and leaving
         Object.values(world.document).filter((v) => typeof v === 'string' || Array.isArray(v)),
       )
     for (const step of ['type', 'wait', 'lose'] as const) await world.step({ do: step, n: 1, m: 0 })
-    expect(texts()).toContain('line 2')
+    expect(texts()).toContain('word2')
 
     world.over()
 
-    expect(texts()).not.toContain('line')
+    expect(texts()).not.toContain('word')
     expect(world.document.get().text).toBe('')
+  })
+
+  it('is nowhere either when a save fails after its account is gone', async () => {
+    const start: Start = { kind: 'day', lines: ['new'], isWritten: true }
+    const world = await World.start(server, start, ++worlds)
+    for (const step of ['type', 'wait'] as const) await world.step({ do: step, n: 1, m: 0 })
+    world.over()
+
+    // Its editor is still on screen.
+    await world.step({ do: 'lose', n: 0, m: 0 })
+
+    const kept = Object.values(world.document)
+      .flat()
+      .filter((each) => typeof each === 'string')
+    expect(kept.join()).not.toContain('word')
+    expect(world.document.unsaved()).toBe(false)
   })
 })
