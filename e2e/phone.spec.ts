@@ -451,3 +451,37 @@ test('goes where a tapped link leads, without the on-screen keyboard', async ({ 
     await page.evaluate<boolean>("document.activeElement?.closest('.cm-editor') != null"),
   ).toBe(false)
 })
+
+test('opens a note over the page it is linked from, whose edge leads back', async ({ page }) => {
+  const headers = { origin: new URL(page.url()).origin }
+  const key = crypto.randomUUID()
+  const date = '2027-05-11'
+  const made = await page.request.post('/api/notes/note', {
+    headers,
+    data: { key, title: 'Garden', parentKey: 'root' },
+  })
+  expect(made.ok()).toBe(true)
+  await page.request.put(`/api/notes/day/${date}`, {
+    headers,
+    data: { baseRevision: 0, content: `See [the garden](/note/${key})\n\nThen` },
+  })
+  await page.goto(`/day/${date}`)
+
+  await page.getByRole('link', { name: 'the garden' }).tap()
+
+  const garden = page.getByRole('region', { name: 'Garden', exact: true })
+  await expect(garden).toBeVisible()
+  await expect(garden.getByRole('textbox', { name: 'Garden', exact: true })).not.toBeFocused()
+  const edge = page.getByRole('button', { name: 'Back to Tuesday, May 11', exact: true })
+  for (const target of [
+    edge,
+    garden.getByRole('button', { name: 'More for this note' }),
+    garden.getByRole('button', { name: 'New note here' }),
+  ])
+    expect((await target.boundingBox())?.height).toBeGreaterThanOrEqual(44)
+  expect(await offendersWiderThanScreen(page)).toEqual([])
+  await edge.tap()
+  await expect(dayPage(page, date)).toContainText('Then')
+  await page.goBack()
+  await expect(garden).toBeVisible()
+})

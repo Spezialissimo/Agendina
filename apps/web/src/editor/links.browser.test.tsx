@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { page, userEvent } from 'vitest/browser'
 import { render } from 'vitest-browser-react'
 import { MarkdownView } from './MarkdownView.tsx'
+import { openLinkAtCursor, type OpenLink, type PressedLink } from './openLinks.ts'
 import { PageEditor } from './PageEditor.tsx'
 import { linksIn } from './pageLinks.ts'
 import '../styles.css'
@@ -26,6 +27,12 @@ const DOC = [
 ].join('\n')
 
 const opened = vi.fn<(target: LinkTarget, how: { newTab: boolean }) => void>()
+/** Where the link that was opened last is said to be. */
+let place: PressedLink | undefined
+const onOpen: OpenLink = (target, { link: pressed, ...how }) => {
+  place = pressed
+  opened(target, how)
+}
 const changed = vi.fn<(text: string) => void>()
 
 /** The clicks that the browser would act on, opening a link by itself. */
@@ -62,7 +69,7 @@ function Harness({ initial = DOC, tree }: { initial?: string; tree?: NoteTree })
           changed(text)
           setValue(text)
         }}
-        onOpenLink={opened}
+        onOpenLink={onOpen}
         noteTree={tree}
       />
     </section>
@@ -104,6 +111,50 @@ function drag(from: Element, x: number, y: number) {
   // Within one element, a browser reports a click as well.
   if (from.contains(on)) fire(from, 'click', end, 0)
 }
+
+describe('where an opened link is', () => {
+  const near = (box: PressedLink['box'] | undefined, to: DOMRect) => {
+    for (const side of ['left', 'right', 'top', 'bottom'] as const)
+      expect(box?.[side], side).toBeCloseTo(to[side], 0)
+  }
+
+  it('is around its words', async () => {
+    await render(<Harness />)
+    const box = link('Home').getBoundingClientRect()
+
+    await userEvent.click(link('Home'))
+
+    near(place?.box, box)
+    expect(place?.element.closest('.page')).not.toBeNull()
+  })
+
+  it('is the line that was pressed of one that wraps', async () => {
+    const words = 'a very long name '.repeat(9).trim()
+    await render(<Harness initial={`first\n\n[${words}](/note/${NOTE})`} />)
+    const lines = [...link(words).getClientRects()]
+    const second = lines[1] as DOMRect
+    expect(lines.length).toBeGreaterThan(1)
+
+    const { left: from, top } = link(words).getBoundingClientRect()
+    const position = { x: second.left - from + 20, y: second.top - top + second.height / 2 }
+    await userEvent.click(link(words), { position })
+
+    near(place?.box, second)
+  })
+
+  it('is the cursor for the command', async () => {
+    await render(<Harness />)
+    placeCursor(DOC.indexOf('Home') + 2)
+
+    expect(openLinkAtCursor(view())).toBe(true)
+
+    expect(opened.mock.calls).toEqual([[HOME, { newTab: false }]])
+    const at = view().coordsAtPos(DOC.indexOf('Home') + 2)
+    expect(place?.box.left).toBeCloseTo(at?.left ?? 0, 0)
+    placeCursor(0)
+    expect(openLinkAtCursor(view())).toBe(false)
+  })
+})
 
 describe('links in a page', () => {
   it('are drawn as links, with safe addresses only', async () => {
@@ -407,7 +458,7 @@ describe('a link over two lines', () => {
 
 describe('links in a view to read', () => {
   it('open by a click, also by keyboard, and can be selected', async () => {
-    await render(<MarkdownView text={DOC} onOpenLink={opened} />)
+    await render(<MarkdownView text={DOC} onOpenLink={onOpen} />)
 
     await userEvent.click(link('Home'))
     link('the plan').focus()
@@ -422,7 +473,7 @@ describe('links in a view to read', () => {
   })
 
   it('tell one to a deleted note', async () => {
-    await render(<MarkdownView text={DOC} noteTree={buildNoteTree([])} onOpenLink={opened} />)
+    await render(<MarkdownView text={DOC} noteTree={buildNoteTree([])} onOpenLink={onOpen} />)
 
     expect(link('Home').className).toBe('cm-link cm-link-gone')
   })

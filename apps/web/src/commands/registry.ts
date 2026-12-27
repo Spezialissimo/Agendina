@@ -96,6 +96,7 @@ export const COMMANDS = [
     context: 'editor',
     defaultBindings: ['Mod+Enter'],
   },
+  { id: 'editor.openLink', title: 'Open link', context: 'editor', defaultBindings: [] },
   {
     id: 'editor.addTableRow',
     title: 'Add table row',

@@ -2329,6 +2329,64 @@ button.week-grid-row[aria-current] {
   padding-top: 10px;
 }
 
+/* A note over a page: the page's edge shows above it, and is the way back. */
+.covered {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.covered-page {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 10px;
+  height: 52px;
+  /* The note lies over the last 12px. */
+  padding: 0 22px 12px;
+  border: 0;
+  border-radius: var(--radius) var(--radius) 0 0;
+  background: var(--chip);
+  color: var(--ink);
+  font: inherit;
+  font-size: 14px;
+  text-align: start;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+/* The arrow is drawn on 16px, and the icon has more room around it. */
+.covered-page > svg {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin: -2px;
+  stroke-width: 1.9;
+}
+
+.covered-page > strong {
+  flex: none;
+  font-weight: 600;
+}
+
+.covered-page > span {
+  overflow: hidden;
+  min-width: 0;
+  color: var(--soft);
+  text-overflow: ellipsis;
+}
+
+.covered-page:focus-visible {
+  outline-offset: -2px;
+}
+
+.covered > .page {
+  min-height: 0;
+  margin-top: -12px;
+}
+
 /* The focus comes here when what had it in the page is gone, or would bring up the on-screen
    keyboard. It is not a control: no ring. */
 .page:focus-visible {
@@ -2801,6 +2859,26 @@ button.week-grid-row[aria-current] {
 
 .note-menu {
   width: 184px;
+}
+
+/* Beside a link to a deleted note, or under the top bar for an address. */
+.deleted-notice {
+  position: fixed;
+  z-index: 20;
+  top: 64px;
+  left: 50%;
+  width: max-content;
+  max-width: calc(100vw - 16px);
+  margin: 0;
+  padding: 10px 14px;
+  border-radius: 8px;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 12%);
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.deleted-notice:not([data-beside]) {
+  translate: -50%;
 }
 
 /* A dialog about a note, with the tree. Its top stays where it is while the tree opens and
@@ -4813,9 +4891,29 @@ a.button {
 }
 
 /* The page open on a phone has no edge of its own, as drawn: it is the only one. With the
-   keyboard in use it has, to say where typing goes (useKeyboardUser.ts). */
-:root:not([data-keyboard]) .planner[data-screen='phone'] .page[data-writing] {
+   keyboard in use it has, to say where typing goes (useKeyboardUser.ts). A note over a page has it
+   always: it parts the two. */
+:root:not([data-keyboard]) .planner[data-screen='phone'] .page[data-writing]:not(.covered > .page) {
   border-color: var(--rule);
+}
+
+.planner[data-screen='phone'] .covered-page {
+  height: 60px;
+  padding: 0 16px 12px;
+  font-size: 16px;
+}
+
+.planner[data-screen='phone'] .covered > .page {
+  padding: 6px 22px 22px;
+}
+
+.planner[data-screen='phone'] .note-path,
+.planner[data-screen='phone'] .note-header .note-new {
+  font-size: 16px;
+}
+
+.planner[data-screen='phone'] .note-header .note-new {
+  min-height: 50px;
 }
 
 /* Settings on the phone: a screen for the list of categories, and one for each. */
@@ -5082,6 +5180,23 @@ a.button {
     min-height: 44px;
     margin: -13px -10px -13px -8px;
     font-size: 16px;
+  }
+
+  .note-header .page-text-size {
+    min-width: 44px;
+    min-height: 44px;
+    margin-right: -10px;
+    font-size: 16px;
+  }
+
+  .note-more {
+    width: 44px;
+    height: 44px;
+  }
+
+  .note-path-measured,
+  .note-path button {
+    min-height: 44px;
   }
 
   .template-switch button {

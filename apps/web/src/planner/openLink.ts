@@ -1,30 +1,23 @@
-import {
-  pageAddress,
-  weekStart,
-  type DayKey,
-  type LinkTarget,
-  type NoteTree,
-  type WeekRule,
-} from '@agendina/core'
+import { pageAddress, type LinkTarget, type PageRef } from '@agendina/core'
 import { createContext, useContext } from 'react'
-import type { OpenLink } from '../editor/openLinks.ts'
+import type { OpenLink, PressedLink } from '../editor/openLinks.ts'
+import type { OpenPage } from '../notes/useOpenPage.ts'
 
 /** What the planner can do for a link. */
 interface Desk {
-  weekRule: WeekRule
-  currentDay: () => DayKey
-  /** Shows a day, with its page or that of its week. */
-  openDay: (day: DayKey, side: 'day' | 'week') => void
-  /** Shows a note where the layout has room for it; undefined if it has none. */
-  openNote: ((key: string) => void) | undefined
-  /** The notes there are; undefined while that is not known. */
-  notes: () => NoteTree | undefined
+  openPage: OpenPage
+  /** Whether a note is known to be deleted; not while the notes are not known. */
+  isGone: (key: string) => boolean
+  /** Says so beside the link. */
+  sayDeleted: (link: PressedLink) => void
 }
 
 /** In a tab that cannot reach this one, and is not told where it was opened from. */
 function openTab(address: string): void {
   window.open(address, '_blank', 'noopener,noreferrer')
 }
+
+const isGoneNote = ({ kind, key }: PageRef, desk: Desk) => kind === 'note' && desk.isGone(key)
 
 /**
  * Where a link of the text opens: the one place that decides it. A `LinkTarget` comes only from
@@ -33,25 +26,15 @@ function openTab(address: string): void {
 export function openLinkOn(
   desk: Desk,
   target: LinkTarget,
-  { newTab }: Parameters<OpenLink>[1],
+  { newTab, link }: Parameters<OpenLink>[1],
 ): void {
-  if (target.type === 'web') {
-    openTab(target.url)
-    return
+  if (target.type === 'web') openTab(target.url)
+  else if (newTab) openTab(pageAddress(target.page))
+  else if (isGoneNote(target.page, desk)) desk.sayDeleted(link)
+  else {
+    const panelId = link.element.closest<HTMLElement>('[data-panel]')?.dataset.panel
+    desk.openPage(target.page, panelId === undefined ? undefined : { panelId })
   }
-  const { kind, key } = target.page
-  if (newTab) {
-    openTab(pageAddress(target.page))
-    return
-  }
-  if (kind === 'note') {
-    const notes = desk.notes()
-    if (notes === undefined || notes.has(key)) desk.openNote?.(key)
-    return
-  }
-  const day = desk.currentDay()
-  const inOpenWeek = weekStart(key, desk.weekRule) === weekStart(day, desk.weekRule)
-  desk.openDay(kind === 'week' && inOpenWeek ? day : key, kind)
 }
 
 /** Opens the links of the pages inside; without it they lead nowhere. */

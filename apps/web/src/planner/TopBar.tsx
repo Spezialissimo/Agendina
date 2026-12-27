@@ -88,7 +88,7 @@ function DayControls({ focus, buttons }: { focus: DayKey; buttons: boolean }) {
         button={buttons}
         onPick={(day) => {
           focusAfterNavigation(day, 'day')
-          openDay(day)
+          openDay(day, { side: 'day' })
         }}
         open={open}
         setOpen={setOpen}

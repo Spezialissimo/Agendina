@@ -70,7 +70,7 @@ export function WeekStrip({ focus }: { focus: DayKey }) {
                     focusAfterNavigation(day, 'day')
                     // As the link does it, but with what the entry is to hold as of now.
                     event.preventDefault()
-                    openDay(day, { replace: day === currentDay() })
+                    openDay(day, { replace: day === currentDay(), side: 'day' })
                   }
                 }}
               >

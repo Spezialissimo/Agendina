@@ -5,12 +5,7 @@ import { createMemoryRouter, NavigationType, RouterProvider } from 'react-router
 import { afterEach, expect, it } from 'vitest'
 import { Api } from '../api/client.ts'
 import { AppProviders } from '../app/AppProviders.tsx'
-import {
-  forgetOpenNotes,
-  OpenNotesContext,
-  readOpenNotes,
-  useOpenNotesActions,
-} from './openNotes.ts'
+import { forgetOpenNotes, OpenNotesContext, useOpenNotesActions } from './openNotes.ts'
 
 const PLAN = '3f2a0000-0000-4000-8000-000000000002'
 
@@ -42,17 +37,17 @@ it('adds nothing to the history for the note that is on show already', async () 
   const { result } = renderHook(() => useOpenNotesActions(), { wrapper })
 
   await act(async () => {
-    result.current.browse(ROOT_NOTE)
+    result.current.showAt('browser', ROOT_NOTE)
     await Promise.resolve()
   })
   expect(entries).toBe(0)
 
   for (let i = 0; i < 2; i++) {
     await act(async () => {
-      result.current.browse(PLAN)
+      result.current.showAt('browser', PLAN)
       await Promise.resolve()
     })
   }
   expect(entries).toBe(1)
-  expect(readOpenNotes('one').browser).toBe(PLAN)
+  expect(result.current.now().browser).toBe(PLAN)
 })

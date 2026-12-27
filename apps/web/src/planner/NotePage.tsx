@@ -34,7 +34,7 @@ export function NotePage({ panelId, view }: { panelId: string; view: NoteView })
   const locale = useLocale()
   const { weekRule } = usePlannerContext()
   const pageKey = usePageKey(view)
-  const focusRequest = useFocusRequest(view)
+  const focusRequest = useFocusRequest(view, panelId)
   const textSize = useTextSize(view.kind)
   const phone = useScreen() === 'phone'
   const { store } = usePageFocus()

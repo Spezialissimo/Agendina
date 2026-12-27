@@ -4,8 +4,14 @@ import { Decoration, type EditorView, ViewPlugin, WidgetType } from '@codemirror
 import { linksOf, type Link } from './pageLinks.ts'
 import { fullTree } from './tables.ts'
 
+/** Where on the screen a link is that was pressed, or that the cursor is in. */
+export interface PressedLink {
+  element: Element
+  box: Pick<DOMRect, 'left' | 'top' | 'right' | 'bottom'>
+}
+
 /** Opens what a link of the text leads to. */
-export type OpenLink = (target: LinkTarget, how: { newTab: boolean }) => void
+export type OpenLink = (target: LinkTarget, how: { newTab: boolean; link: PressedLink }) => void
 
 /** Without it, links are drawn but lead nowhere, as in a preview that is one button. */
 export const linkOpener = Facet.define<OpenLink | undefined, OpenLink | undefined>({
@@ -166,7 +172,9 @@ export const linkClicks = ViewPlugin.fromClass(
           found !== undefined && event.detail <= 1 && (found !== press || !isFar(found, event))
         // The browser would open it as well. In text to read, Shift may still open a window.
         if (anchor && !(event.shiftKey && view.state.readOnly)) event.preventDefault()
-        if (opens) open(found.target, { newTab: !found.edited && withKey(event) })
+        if (opens) {
+          open(found.target, { newTab: !found.edited && withKey(event), link: placeOf(found) })
+        }
         return opens
       },
       auxclick(event, view) {
@@ -174,12 +182,21 @@ export const linkClicks = ViewPlugin.fromClass(
         this.press = undefined
         if (event.button !== 1 || press === undefined || isFar(press, event)) return false
         event.preventDefault()
-        view.state.facet(linkOpener)?.(press.target, { newTab: true })
+        view.state.facet(linkOpener)?.(press.target, { newTab: true, link: placeOf(press) })
         return true
       },
     },
   },
 )
+
+/** Of a link over two lines, the part that was pressed. */
+function placeOf({ x, y, on, edited }: Press): PressedLink {
+  if (edited) return { element: on, box: { left: x, right: x, top: y, bottom: y } }
+  const link = on.closest('a.cm-link, .cm-link-arrow') ?? on
+  const lines = [...link.getClientRects()]
+  const pressed = lines.find((line) => line.top <= y && y <= line.bottom)
+  return { element: link, box: pressed ?? link.getBoundingClientRect() }
+}
 
 const withKey = (event: MouseEvent) => event.metaKey || event.ctrlKey
 
@@ -218,4 +235,26 @@ function editedTarget(event: MouseEvent, view: EditorView, on: Element): LinkTar
   const letters = { from: letter, to: letter + 1 }
   return linksWithin(view.state, letters).find(({ from, to }) => from <= letter && letter < to)
     ?.target
+}
+
+/** The link that the cursor of `view` is in or beside, where links open. */
+export function linkAtCursor(view: EditorView): Link | undefined {
+  if (view.state.facet(linkOpener) === undefined) return undefined
+  const { head } = view.state.selection.main
+  const near = { from: Math.max(head - 1, 0), to: Math.min(head + 1, view.state.doc.length) }
+  const links = linksWithin(view.state, near).filter(({ from, to }) => from <= head && head <= to)
+  // Between two, the one after the cursor.
+  return links.find(({ to }) => head < to) ?? links[0]
+}
+
+/** Opens the link at the cursor as a click on it does. Returns whether there is one. */
+export function openLinkAtCursor(view: EditorView): boolean {
+  const link = linkAtCursor(view)
+  if (link === undefined) return false
+  const { head } = view.state.selection.main
+  const { node } = view.domAtPos(head)
+  const element = node instanceof Element ? node : (node.parentElement ?? view.contentDOM)
+  const box = view.coordsAtPos(head) ?? view.contentDOM.getBoundingClientRect()
+  view.state.facet(linkOpener)?.(link.target, { newTab: false, link: { element, box } })
+  return true
 }

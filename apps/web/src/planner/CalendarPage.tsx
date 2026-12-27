@@ -33,7 +33,7 @@ export function CalendarPage({ view }: { view: CalendarView }) {
           onPick={(day) => {
             // Picking a day writes in that day, as in the week strip.
             focusAfterNavigation(day, 'day')
-            openDay(day)
+            openDay(day, { side: 'day' })
           }}
         />
       </div>

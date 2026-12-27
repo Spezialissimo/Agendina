@@ -167,17 +167,17 @@ describe('a link in a page', () => {
     })
   })
 
-  it('to a note does nothing while the layout has no place for one', async () => {
-    const { user, router, link } = await open(beside(page('week'), page('day')))
-    placeCursor(await editor(TODAY), 2)
-    const at = router.state.location.key
+  it('to a note opens it over the page while the layout has no place for one', async () => {
+    const { user, link } = await open(beside(page('week'), page('day')))
 
     await user.click(link('Home'))
-    await rest()
 
-    expect(router.state.location.key).toBe(at)
+    const home = await editor('Home')
+    await waitFor(() => {
+      expect(home).toHaveFocus()
+    })
     expect(openTab).not.toHaveBeenCalled()
-    expect(cursorPosition(await editor(TODAY))).toBe(2)
+    expect(screen.queryByRole('textbox', { name: TODAY })).not.toBeInTheDocument()
   })
 
   it('to a deleted note opens nothing', async () => {
