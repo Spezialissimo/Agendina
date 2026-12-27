@@ -4,6 +4,7 @@ import { Outlet } from 'react-router'
 import { useApi } from '../app/AppProviders.tsx'
 import { AccountForm } from './AccountForm.tsx'
 import { AuthCard } from './AuthCard.tsx'
+import { Accounts } from './session.ts'
 import { SignedIn } from './SignedIn.tsx'
 import { SignInScreen } from './SignInScreen.tsx'
 
@@ -23,6 +24,7 @@ export function useAuthState() {
 /** Shows first-run setup or sign-in until there is a session, then the requested page. */
 export function AuthGate() {
   const auth = useAuthState()
+  const [accounts] = useState(() => new Accounts())
   // Once the session check has answered, a failed refetch keeps the planner: unmounting the editor
   // would lose what was typed while offline, as no draft is kept locally.
   // Before that, what failed is remembered while it is tried again: the card stays, and with it
@@ -81,7 +83,7 @@ export function AuthGate() {
   if (auth.data.setupRequired) return <AccountForm mode="setup" />
   if (auth.data.user === null) return <SignInScreen signupOpen={auth.data.signupOpen} />
   return (
-    <SignedIn userId={auth.data.user.id}>
+    <SignedIn userId={auth.data.user.id} accounts={accounts}>
       <Outlet />
     </SignedIn>
   )

@@ -40,7 +40,7 @@ import {
 import { Navigate, useNavigate, useParams } from 'react-router'
 import { ConfirmDialog } from '../app/ConfirmDialog.tsx'
 import { useSession } from '../auth/session.ts'
-import { UnresolvedContext, UnresolvedPages } from '../editor/unresolved.ts'
+import { UnresolvedContext } from '../editor/unresolved.ts'
 import { useApi, useLocale, useScreen, useToday } from '../app/AppProviders.tsx'
 import { useKeyboardUser } from '../app/useKeyboardUser.ts'
 import { CommandPalette } from '../commands/CommandPalette.tsx'
@@ -226,9 +226,9 @@ function Planner({
   const [signingOut, setSigningOut] = useState(false)
   // Also from the command palette, which has no button to show it on.
   const signOutUnderWay = useRef(false)
-  // Conflicts left undecided, kept while the planner is: signing out ends them.
-  const [unresolved] = useState(() => new UnresolvedPages())
   const session = useSession()
+  // Conflicts left undecided: signing out ends them.
+  const { unresolved } = session
   /** What signing out asks before it drops something, one question at a time. */
   const [dropping, setDropping] = useState<Dropping>()
   const currentDay = useCurrentDay(focus)

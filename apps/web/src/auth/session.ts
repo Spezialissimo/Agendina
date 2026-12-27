@@ -1,4 +1,6 @@
 import { createContext, useContext, useState } from 'react'
+import type { Api } from '../api/client.ts'
+import { UnresolvedPages } from '../editor/unresolved.ts'
 
 /** Text of one page, or its title, that the server may not have yet. */
 export interface PageSaver {
@@ -13,17 +15,29 @@ export interface PageSaver {
 const SAVE_LIMIT_MS = 10_000
 
 /**
- * The signed-in planner's account: what of it is still to be saved, and whether anything may
- * still be written for it. It is closed by signing out.
+ * The signed-in planner's account: what of it is still to be saved or decided, and whether
+ * anything may still be written for it. It is closed by signing out. A login that only expires
+ * leaves it open, for when the same account signs in again.
  */
 export class Session {
   /** The pages with text to save, on screen or left behind. */
   readonly pages = new Set<PageSaver>()
-  private state: 'open' | 'closing' | 'closed' = 'open'
+  /** The pages whose conflict still needs a decision. */
+  readonly unresolved = new UnresolvedPages()
+  private state: 'open' | 'closing' | 'away' | 'closed' = 'open'
 
   /** Nothing is written while this is not so. */
   get open(): boolean {
     return this.state === 'open'
+  }
+
+  /** Another account is signed in: what is unsaved here waits, unsent, for this one. */
+  isAway(): boolean {
+    return this.state === 'away'
+  }
+
+  leave(): void {
+    if (!this.hasEnded()) this.state = 'away'
   }
 
   /** Signed out: what is still unsaved is dropped. */
@@ -43,6 +57,7 @@ export class Session {
   end(): void {
     this.state = 'closed'
     this.pages.clear()
+    this.unresolved.clear()
   }
 
   /** Saves every page, and returns how many could not be saved in time. */
@@ -68,6 +83,36 @@ export class Session {
     await Promise.race([save(), limit])
     clearTimeout(timer)
     return new Set(unsaved().map(({ page }) => page)).size
+  }
+}
+
+/** A session with the API client that writes for it. */
+interface Account {
+  session: Session
+  api: Api
+}
+
+/** The accounts signed in to in this tab, at most one at a time. */
+export class Accounts {
+  private readonly known = new Map<string, Account>()
+
+  /**
+   * Account `userId` is signed in: the same session as before, unless that was signed out, so that
+   * what is unsaved in it still has its one saver.
+   */
+  enter(userId: string, api: Api): Account {
+    for (const [id, { session }] of this.known) {
+      if (session.hasEnded()) this.known.delete(id)
+      else if (id !== userId) session.leave()
+    }
+    let account = this.known.get(userId)
+    if (account === undefined) {
+      const session = new Session()
+      account = { session, api: api.forAccount(userId, () => session.open) }
+      this.known.set(userId, account)
+    }
+    account.session.reopen()
+    return account
   }
 }
 

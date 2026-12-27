@@ -173,7 +173,8 @@ export class NoteTitleDocument implements PageSaver {
   private readonly onOnline = () => void this.save()
 
   private readonly onBeforeUnload = (event: BeforeUnloadEvent) => {
-    const atRisk = this.unsaved() && !this.session.hasEnded()
+    // While another account is signed in, it is not for them to know.
+    const atRisk = this.unsaved() && !this.session.hasEnded() && !this.session.isAway()
     void this.save({ keepalive: true })
     if (atRisk) event.preventDefault()
   }
