@@ -660,6 +660,23 @@ describe.each<[PageKind, string]>([
     expect(await field()).toHaveValue('newest')
   })
 
+  it('leaves the cache once the page is deleted elsewhere', async () => {
+    await elsewhere('text')
+    await open()
+    const revision = (await api.getNote(kind, pageKey))?.revision ?? 0
+    const path = `/api/notes/${kind}/${pageKey}`
+    const query = kind === 'note' ? 'count=1' : `baseRevision=${String(revision)}`
+    expect((await server.fetch(`${path}?${query}`, { method: 'DELETE' })).ok).toBe(true)
+
+    act(() => {
+      void queries.invalidateQueries({ queryKey: ['note'] })
+    })
+
+    await waitFor(() => {
+      expect(queries.getQueryData(['note', kind, pageKey])).toBeNull()
+    })
+  })
+
   it('is read anew after a clean page was left', async () => {
     const view = await open()
     await type('typed')

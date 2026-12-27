@@ -340,12 +340,11 @@ export class PageDocument implements PageSaver {
         revision === 0 && this.base === 0 && fromTemplate?.revision !== this.templateRevision
       if (revision <= this.base && !newTemplate) return
     }
-    const isNews = this.loaded
     this.loaded = true
     this.base = revision
     this.saved = note?.content ?? fromTemplate?.content ?? ''
     this.templateRevision = fromTemplate?.revision
-    this.show({ text: this.saved, merged: isNews ? this.saved : undefined, status: 'saved' })
+    this.show({ text: this.saved, merged: this.saved, status: 'saved' })
   }
 
   /** Nothing is left to be saved or decided. */

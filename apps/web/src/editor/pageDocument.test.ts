@@ -363,4 +363,23 @@ describe('the text of a page, in any order of typing, saves, answers and leaving
       )
     },
   )
+
+  it('is nowhere any more once its account is gone, also what was sent without an answer', async () => {
+    const world = await World.start(
+      server,
+      { kind: 'day', lines: ['new'], isWritten: true },
+      ++worlds,
+    )
+    const texts = () =>
+      JSON.stringify(
+        Object.values(world.document).filter((v) => typeof v === 'string' || Array.isArray(v)),
+      )
+    for (const step of ['type', 'wait', 'lose'] as const) await world.step({ do: step, n: 1, m: 0 })
+    expect(texts()).toContain('line 2')
+
+    world.over()
+
+    expect(texts()).not.toContain('line')
+    expect(world.document.get().text).toBe('')
+  })
 })
