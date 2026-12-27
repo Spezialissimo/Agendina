@@ -21,7 +21,7 @@ stays possible (ADR 0006).
   shown, so an extra stored link does no harm; a missing one would.
 - **After a merge** the text is not the one the list was made from. The server keeps the stored and the
   sent links together, and the client sends the right list for the merged revision. A list for an
-  older revision is ignored, and a save without a list (the previous release) leaves the stored one.
+  older revision or another text is ignored and never changes the page, and a save without a list (the previous release) leaves the stored one.
 - **A bad list never blocks a save**: the client drops what is not valid and sends at most 1000.
 - **A link to a week is a link to any of its days.** The first day of the week is a setting (ADR 0005),
   so asking what links to a week covers its seven days.

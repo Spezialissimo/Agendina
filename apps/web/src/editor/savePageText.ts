@@ -46,8 +46,8 @@ async function sendLinks(
     try {
       merged ??= await api.getNote(kind, key)
       if (merged === null) return
-      // Never brings back a page that was deleted. If there is a newer text, the server ignores the
-      // list: who saved that has sent its own.
+      // Never changes the page or brings it back. If there is another text by then, the server
+      // ignores the list: who saved that has sent its own.
       const links = pageTargets(merged.content)
       await api.saveNote(kind, key, merged.content, merged.revision, {
         keepalive,
