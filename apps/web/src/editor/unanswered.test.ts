@@ -63,12 +63,14 @@ describe('saves without an answer', () => {
     expect(mayBeStored(`${base}\nTHEIRS`, { sent: base, unanswered, base })).toBe(false)
     // The same without a line that is only theirs, which tells without combining any.
     expect(mayBeStored(`${base}\nline 7`, { sent: base, unanswered, base })).toBe(false)
+    expect(vi.mocked(merge3).mock.calls.length).toBeLessThan(60)
   })
 
   it('count as what the server has when another device wrote exactly the same', () => {
     const [base, mine] = ['a', 'a\nmine']
 
     expect(mayBeStored(mine, { sent: `${mine} too`, unanswered: [mine], base })).toBe(true)
+    expect(merge3).not.toHaveBeenCalled()
   })
 
   describe.each([300, 1000, 10_000])('on a page of %i lines, half of them empty', (length) => {

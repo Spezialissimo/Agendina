@@ -87,11 +87,15 @@ describe('on a long page of paragraphs with empty lines between', () => {
     expect(growth).toBeLessThan(CLEARLY_LESS_THAN_QUADRATIC)
   })
 
-  it('nor do the edits between two texts', { timeout: SLOW }, () => {
-    const growth = growthOf(1000, (length) => {
-      const lines = page(length)
-      return () => lineEdits(lines.join('\n'), edited(lines, 0.1, 'changed'))
-    })
-    expect(growth).toBeLessThan(CLEARLY_LESS_THAN_QUADRATIC)
-  })
+  it.each([0.1, 0.95])(
+    'nor do the edits between two texts, %f down the page',
+    { timeout: SLOW },
+    (place) => {
+      const growth = growthOf(1000, (length) => {
+        const lines = page(length)
+        return () => lineEdits(lines.join('\n'), edited(lines, place, 'changed'))
+      })
+      expect(growth).toBeLessThan(CLEARLY_LESS_THAN_QUADRATIC)
+    },
+  )
 })

@@ -39,7 +39,7 @@ export function mayBeStored(
   { sent, unanswered, base }: { sent: string; unanswered: readonly string[]; base: string },
 ): boolean {
   if (text === sent || unanswered.includes(text)) return true
-  if (unanswered.length === 0 || hasOtherLines(text, [base, ...unanswered, sent])) return false
+  if (hasOtherLines(text, [base, ...unanswered, sent])) return false
 
   const baseLines = base.split('\n')
   const works = new Map<string, number>()
