@@ -4,6 +4,7 @@ import { useQuery, type QueryClient, type UseQueryResult } from '@tanstack/react
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Api } from '../api/client.ts'
 import { useApi } from '../app/AppProviders.tsx'
+import { withinTime } from '../app/timeLimit.ts'
 import { retryDelay } from '../editor/autosave.ts'
 
 type TreeNotes = NoteTreeResponse['notes']
@@ -35,11 +36,15 @@ export function refreshNoteLists(queryClient: QueryClient): void {
   }
 }
 
-/** Reads the notes again; resolves once that is done, also when it failed. */
+/** How long a question waits for the tree before it says what it knows. */
+const TREE_LIMIT_MS = 10_000
+
+/** Reads the notes again; resolves once that is done, failed or takes too long. */
 export async function readTreeAgain(queryClient: QueryClient): Promise<void> {
   refreshNoteLists(queryClient)
   // The reading that this began, not another one.
-  await queryClient.refetchQueries({ queryKey: TREE_KEY }, { cancelRefetch: false })
+  const reading = queryClient.refetchQueries({ queryKey: TREE_KEY }, { cancelRefetch: false })
+  await withinTime(TREE_LIMIT_MS, reading).catch(() => undefined)
 }
 
 /** A note as last read, with the newest revision that a live update has told of since. */

@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useRef } from 'react'
 import { createPortal } from 'react-dom'
@@ -34,4 +34,16 @@ it('keeps the focus with a press on text, and lets a field take it', async () =>
   expect(screen.getByRole('textbox')).toHaveFocus()
   await user.click(screen.getByText('Some text'))
   expect(screen.getByRole('textbox')).toHaveFocus()
+})
+
+it('gives the focus to a button that is pressed, also where a press does not, as in Safari', () => {
+  render(<Modal />)
+  screen.getByRole('textbox').focus()
+
+  // No more than the event: the browser itself moves no focus here.
+  const goesOn = fireEvent.mouseDown(screen.getByRole('button'))
+
+  expect(screen.getByRole('button')).toHaveFocus()
+  // Safari would take the focus away again.
+  expect(goesOn).toBe(false)
 })

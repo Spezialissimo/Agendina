@@ -55,12 +55,16 @@ export function useModal(
     const keep = (event: KeyboardEvent) => {
       event.stopPropagation()
     }
-    // On the document, before anything behind: the keys are the dialog's wherever the focus is.
     const onPress = (event: MouseEvent) => {
-      if ((event.target as Element).closest(TAKES_FOCUS) === null) event.preventDefault()
+      const pressed = (event.target as Element).closest<HTMLElement>(TAKES_FOCUS)
+      if (pressed !== null && !(pressed instanceof HTMLButtonElement)) return
+      event.preventDefault()
+      // Safari gives a button no focus, and takes it from where it was.
+      pressed?.focus({ preventScroll: true })
     }
     const element = backdrop.current
     element?.addEventListener('mousedown', onPress)
+    // On the document, before anything behind: the keys are the dialog's wherever the focus is.
     document.addEventListener('keydown', listener, true)
     document.addEventListener('keydown', keep)
     return () => {

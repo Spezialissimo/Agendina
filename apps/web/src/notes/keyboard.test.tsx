@@ -6,7 +6,7 @@ import {
   type LayoutNode,
   type Platform,
 } from '@agendina/core'
-import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { Api } from '../api/client.ts'
 import { COMMANDS } from '../commands/registry.ts'
@@ -70,6 +70,8 @@ describe('the notes browser by keyboard', () => {
   })
 
   afterEach(async () => {
+    // First: an app still on screen would remember its open notes for the next test.
+    cleanup()
     localStorage.clear()
     forgetOpenNotes()
     await server.close()

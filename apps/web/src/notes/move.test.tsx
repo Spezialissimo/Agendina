@@ -1,6 +1,6 @@
 import { ROOT_NOTE, layoutOf, type LayoutNode } from '@agendina/core'
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Api } from '../api/client.ts'
 import { editorText, placeCursor, replaceText } from '../test/editor.ts'
 import { holdRequests } from '../test/heldSaves.ts'
@@ -509,6 +509,32 @@ describe('moving a note', () => {
       })
       expect(path()).toEqual(['Notes', 'Home'])
     })
+  })
+
+  it('says that it failed when the notes cannot be read again in time', async () => {
+    const { user } = await open(PLAN, 'Plan')
+    await startMoving(user)
+    await user.click(row('Home'))
+    const patch = holdRequests(server, /^PATCH /)
+    await user.click(go())
+    await waitFor(() => {
+      expect(patch.count()).toBe(1)
+    })
+    const tree = holdRequests(server, /^GET \/api\/notes\/tree$/)
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true })
+    try {
+      await patch.fail()
+      await act(() => vi.advanceTimersByTimeAsync(5000))
+      expect(inDialog().queryByRole('alert')).not.toBeInTheDocument()
+
+      await act(() => vi.advanceTimersByTimeAsync(5000))
+
+      expect(inDialog().getByRole('alert')).toHaveTextContent(FAILED)
+      expect(go()).not.toHaveAttribute('aria-busy')
+    } finally {
+      vi.useRealTimers()
+    }
+    await tree.release()
   })
 
   describe('while the notes change elsewhere', () => {
