@@ -21,7 +21,7 @@ import { isDraft } from './newNote.ts'
 import { cleanTitle, useTitleUnsaved } from './noteTitle.ts'
 import { titleOf, UNTITLED } from './titleOf.ts'
 import { useNoteTitle } from './useNoteTitle.ts'
-import { useNoteTree } from './useNoteTree.ts'
+import { isOutdated, useNoteTree } from './useNoteTree.ts'
 
 interface Props {
   noteKey: string
@@ -60,14 +60,18 @@ export function NoteView(props: Props) {
   const titleUnsaved = useTitleUnsaved(noteKey)
 
   // The title that this tab remembers may be out of date by now, as may the tree's: until the note
-  // is loaded, or is known to be gone, only one typed here counts.
-  const loaded = saved.data !== undefined || titleUnsaved
+  // is loaded and nothing newer is known, or it is known to be gone, only one typed here counts.
+  const known = saved.data
+  const loaded =
+    titleUnsaved || draft || known === null || (known !== undefined && !isOutdated(known, tree))
   const inTree = tree?.get(noteKey)?.title
-  const shownTitle = !loaded
-    ? (inTree ?? title.title)
-    : title.status === 'loading'
-      ? (saved.data?.title ?? inTree ?? '')
-      : title.title
+  const treeIsNewer = (tree?.get(noteKey)?.revision ?? 0) > (known?.revision ?? 0)
+  const shownTitle =
+    !loaded && treeIsNewer
+      ? (inTree ?? '')
+      : title.status === 'loading'
+        ? (known?.title ?? inTree ?? '')
+        : title.title
   const label = !loaded && shownTitle === '' ? 'Note' : titleOf({ title: shownTitle })
 
   // The focus was in the note shown before: it stays in the panel, but not in what can be typed in.
@@ -237,6 +241,8 @@ function TitleField({
   const field = useRef<HTMLTextAreaElement>(null)
   // Where the cursor goes after a title that is not kept as typed, which would move it to the end.
   const cursor = useRef<number>(undefined)
+  // The selection, for when a title from elsewhere takes the place of this one.
+  const selected = useRef<[start: number, end: number]>(undefined)
   const [focusFirst] = useState(autoFocus)
   useLayoutEffect(() => {
     if (focusFirst) field.current?.focus({ preventScroll: true })
@@ -246,6 +252,14 @@ function TitleField({
     field.current?.setSelectionRange(cursor.current, cursor.current)
     cursor.current = undefined
   })
+  const typed = useRef(title)
+  useLayoutEffect(() => {
+    if (typed.current === title) return
+    typed.current = title
+    const element = field.current
+    if (element === null || element !== document.activeElement) return
+    if (selected.current !== undefined) element.setSelectionRange(...selected.current)
+  }, [title])
   return (
     <h2 className="note-title">
       <textarea
@@ -263,7 +277,11 @@ function TitleField({
           if (cleanTitle(value) !== value) {
             cursor.current = cleanTitle(value.slice(0, selectionStart)).length
           }
+          typed.current = cleanTitle(value)
           onChange(value)
+        }}
+        onSelect={({ currentTarget: { selectionStart, selectionEnd } }) => {
+          selected.current = [selectionStart, selectionEnd]
         }}
         onKeyDown={(event) => {
           if (event.key !== 'Enter' || endsComposition(event.nativeEvent)) return

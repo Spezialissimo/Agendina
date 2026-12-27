@@ -296,6 +296,150 @@ describe('the notes browser', () => {
     })
   })
 
+  describe('the title of a note shown earlier, which is still in the cache', () => {
+    const NOTE = new RegExp(`^GET /api/notes/note/${PLAN}$`)
+    const saveTime = () =>
+      act(() => new Promise((resolve) => setTimeout(resolve, SAVE_DELAY_MS + 100)))
+
+    describe.each([
+      ['the tree', /^$/],
+      // The news of the change itself then has to do.
+      ['no tree', /^GET \/api\/notes\/tree$/],
+    ])('changed elsewhere since, with news of it and %s', (_, tree) => {
+      it.each(['held', 'failing'])('cannot be changed while the read is %s', async (how) => {
+        const { user } = await openPlan()
+        await user.click(level('Apps'))
+        await standsOn('Apps')
+        await api.updateNote(PLAN, { title: 'Newer' })
+        const readingTree = holdRequests(server, tree)
+        await news()
+        const reading = holdRequests(server, NOTE)
+        await user.click(await card(/^Newer/))
+        if (how === 'failing') await reading.fail()
+
+        await user.click(titleField())
+        await user.keyboard('x')
+
+        expect(titleField()).toHaveAttribute('readonly')
+        expect(titleField()).toHaveValue(readingTree.count() === 0 ? 'Newer' : 'Plan')
+        if (how === 'held') {
+          await reading.release()
+          await waitFor(() => {
+            expect(titleField()).toHaveValue('Newer')
+          })
+          expect(titleField()).not.toHaveAttribute('readonly')
+          expect(titleField()).toHaveFocus()
+        }
+        await saveTime()
+        expect(await api.getNote('note', PLAN)).toMatchObject({ title: 'Newer' })
+      })
+    })
+
+    it('cannot be changed when only the tree has told of a newer one', async () => {
+      const { user } = await openPlan()
+      await user.click(level('Apps'))
+      await standsOn('Apps')
+      holdRequests(server, /^GET \/api\/changes/)
+      await api.updateNote(PLAN, { title: 'Newer' })
+      // Something made here reads the tree again.
+      await user.click(newNote())
+      await standsOn('Untitled')
+      await user.click(level('Apps'))
+      await standsOn('Apps')
+      holdRequests(server, NOTE)
+      await user.click(await card(/^Newer/))
+
+      await user.click(titleField())
+      await user.keyboard('x')
+
+      expect(titleField()).toHaveAttribute('readonly')
+      expect(titleField()).toHaveValue('Newer')
+    })
+
+    it('can be changed offline when nothing newer is known', async () => {
+      const { user } = await openPlan()
+      await user.click(level('Apps'))
+      await standsOn('Apps')
+      server.setOffline(true)
+      await user.click(await card(/^Plan/))
+      await act(rest)
+
+      await user.click(titleField())
+      await user.keyboard('{End} B')
+
+      expect(titleField()).toHaveValue('Plan B')
+      server.setOffline(false)
+      act(() => {
+        window.dispatchEvent(new Event('online'))
+      })
+      await waitFor(async () => {
+        expect(await api.getNote('note', PLAN)).toMatchObject({ title: 'Plan B' })
+      })
+    })
+
+    it('waits for the read, cursor and all, when news of a change comes before a key', async () => {
+      const { user } = await openPlan()
+      await user.click(titleField())
+      titleField().setSelectionRange(2, 2)
+      fireEvent.select(titleField())
+      await api.updateNote(PLAN, { title: 'Newer' })
+      const reading = holdRequests(server, NOTE)
+      await news()
+
+      expect(titleField()).toHaveAttribute('readonly')
+      expect(titleField()).toHaveFocus()
+      await user.keyboard('x')
+      await reading.release()
+
+      await waitFor(() => {
+        expect(titleField()).not.toHaveAttribute('readonly')
+      })
+      expect(titleField()).toHaveValue('Newer')
+      expect(titleField()).toHaveFocus()
+      expect(titleField().selectionStart).toBe(2)
+    })
+
+    it('can be written in a new note when news of it comes before the answer', async () => {
+      const { user, router } = await openPlan()
+      const post = holdRequests(server, /^POST /)
+      await user.click(newNote())
+      await waitFor(() => {
+        expect(post.count()).toBe(1)
+      })
+      const { openNotes } = router.state.location.state as { openNotes: { browser: string } }
+      const key = openNotes.browser
+      await api.createNote({ key, title: '', parentKey: PLAN })
+      await news()
+
+      await user.keyboard('Mine')
+
+      expect(titleField()).toHaveValue('Mine')
+      await post.release()
+      await waitFor(async () => {
+        expect(await api.getNote('note', key)).toMatchObject({ title: 'Mine' })
+      })
+    })
+
+    it('goes on being typed when news of a change comes after a key', async () => {
+      const { user } = await openPlan()
+      await user.click(titleField())
+      await user.keyboard('{End}x')
+      await api.updateNote(PLAN, { title: 'Newer' })
+      const reading = holdRequests(server, NOTE)
+      await news()
+
+      expect(titleField()).not.toHaveAttribute('readonly')
+      await user.keyboard('y')
+      await reading.release()
+      await user.keyboard('z')
+
+      expect(titleField()).toHaveValue('Planxyz')
+      await waitFor(async () => {
+        expect(await api.getNote('note', PLAN)).toMatchObject({ title: 'Planxyz' })
+      })
+    })
+  })
+
   describe('the title of a note shown earlier, which the cache has dropped since', () => {
     const NOTE = new RegExp(`^GET /api/notes/note/${PLAN}$`)
     /** Plan was on show, and left; `meanwhile` happens; then its query is dropped, as after 5 minutes. */

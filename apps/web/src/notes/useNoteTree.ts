@@ -34,6 +34,27 @@ export function refreshNoteLists(queryClient: QueryClient): void {
   }
 }
 
+/** A note as last read, which a live update has said is out of date since. */
+type OutdatedNote = Note & { outdated?: true }
+
+/**
+ * Takes in the news that a note was changed or deleted elsewhere: what is cached of it is out of
+ * date until it is read again. The mark of the query itself does not tell, as a failed read sets
+ * it too.
+ */
+export function markOutdated(
+  queryClient: QueryClient,
+  { key, deleted }: { key: string; deleted: boolean },
+): void {
+  queryClient.setQueryData<OutdatedNote | null>(['note', 'note', key], (note) =>
+    note && !deleted ? { ...note, outdated: true } : note && null,
+  )
+}
+
+/** Whether something newer than `note`, as cached, is known to exist. */
+export const isOutdated = (note: OutdatedNote, tree: NoteTree | undefined): boolean =>
+  note.outdated === true || (tree?.get(note.key)?.revision ?? 0) > note.revision
+
 /**
  * Takes in a note that the server has just answered a change with: the open note and the tree show
  * it at once, unless they know a newer revision, and the lists of notes are read again.

@@ -83,7 +83,7 @@ function Panel({ width }: { width: number }) {
 }
 
 /** The browser, `width` px wide, on note `at`. */
-async function show(notes: Note[], at: string, width = 768) {
+async function show(notes: Note[], at: string, width = 768, queryClient = new QueryClient()) {
   localStorage.setItem('agendina.notes', JSON.stringify({ test: at }))
   await document.fonts.load('600 28px "Source Serif 4 Variable"')
   await document.fonts.load('14px "Inter Variable"')
@@ -97,7 +97,7 @@ async function show(notes: Note[], at: string, width = 768) {
       currentPath={() => router.state.location.pathname}
       currentState={() => router.state.location.state as unknown}
     >
-      <QueryClientProvider client={new QueryClient()}>
+      <QueryClientProvider client={queryClient}>
         <RouterProvider router={router} />
       </QueryClientProvider>
     </AppProviders>,
@@ -248,6 +248,25 @@ describe('the header', () => {
     expect(box('.note-title').height).toBeGreaterThan(before)
     const field = find('.note-title textarea')
     expect(field.scrollHeight).toBeLessThanOrEqual(field.offsetHeight)
+  })
+})
+
+describe('the title', () => {
+  it('keeps the cursor where it was when a title from elsewhere takes its place', async () => {
+    const notes = [note(1, 'Plan', ROOT_NOTE)]
+    const queryClient = new QueryClient()
+    await show(notes, id(1), 768, queryClient)
+    const title = find('.note-title textarea') as HTMLTextAreaElement
+    await expect.poll(() => title.value).toBe('Plan')
+    await userEvent.click(title)
+    await userEvent.keyboard('{Home}{ArrowRight}{ArrowRight}')
+
+    notes[0] = { ...note(1, 'Newer', ROOT_NOTE), revision: 2 }
+    await queryClient.invalidateQueries()
+
+    await expect.poll(() => title.value).toBe('Newer')
+    expect(document.activeElement).toBe(title)
+    expect([title.selectionStart, title.selectionEnd]).toEqual([2, 2])
   })
 })
 

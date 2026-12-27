@@ -3,7 +3,7 @@ import { compareDays } from '@agendina/core'
 import { focusManager, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 import { useApi } from '../app/AppProviders.tsx'
-import { refreshNoteLists } from '../notes/useNoteTree.ts'
+import { markOutdated, refreshNoteLists } from '../notes/useNoteTree.ts'
 import { templateQueryKey } from '../templates/useTemplate.ts'
 
 /** How often a visible tab asks the server what changed on other devices. */
@@ -98,6 +98,7 @@ function reload(queryClient: QueryClient, change: NoteChange) {
   }
   const noteKey = ['note', change.kind, change.key]
   if (upToDate(noteKey)) return
+  if (change.kind === 'note') markOutdated(queryClient, change)
   void queryClient.invalidateQueries({ queryKey: noteKey, exact: true })
   // Lists of pages in a range that includes this one: the week strip, the week page's key.
   void queryClient.invalidateQueries({

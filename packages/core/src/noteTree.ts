@@ -8,6 +8,8 @@ export interface TreeNote {
   /** As stored; `NoteTree.parentOf` says where the note shows. */
   parentKey: string | null
   createdAt: string
+  /** As of which revision this is, where that is known. */
+  revision?: number
 }
 
 /** The notes as they show (ADR 0016): each in one place, reachable from `root`. */
