@@ -184,7 +184,6 @@ export class PageDocument implements PageSaver {
   /** Saves what is unsaved now, unless a save is under way, which goes on with it. */
   private async save({ keepalive = false }: { keepalive?: boolean } = {}): Promise<void> {
     clearTimeout(this.timer)
-    if (this.session.hasEnded()) return
     if (!this.loaded || this.running !== undefined || this.shown.conflict !== undefined) return
     if (!this.isChanged()) {
       // Typed and erased again: nothing to save, and the page is clean once more.
@@ -226,7 +225,6 @@ export class PageDocument implements PageSaver {
     } catch {
       this.running = undefined
       this.failed = true
-      if (this.session.hasEnded()) return
       if (!this.loaded) {
         this.settled()
         return
