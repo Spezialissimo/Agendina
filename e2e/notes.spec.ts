@@ -602,6 +602,71 @@ test.describe('notes', () => {
     await expect(page.getByText('This page also changed on another device')).toBeHidden()
   })
 
+  for (const leaves of [false, true]) {
+    const how = leaves ? 'after leaving and coming back' : 'staying on the page'
+    test(`what another device wrote is kept when one types on during a save, ${how}`, async ({
+      page,
+    }, testInfo) => {
+      await enterAs(
+        page,
+        `merged-${String(leaves)}-${String(testInfo.retry)}-${String(testInfo.repeatEachIndex)}@example.com`,
+      )
+      const headers = { origin: new URL(page.url()).origin }
+      const garden = '3f2a0000-0000-4000-8000-000000000001'
+      await page.request.post('/api/notes/note', {
+        headers,
+        data: { key: garden, title: 'Garden', parentKey: 'root' },
+      })
+      const text = (first: string, last: string) =>
+        `${first}\n\n[the garden](/note/${garden})\n\n${last}`
+      const write = async (baseRevision: number, content: string) => {
+        const res = await page.request.put('/api/notes/week/2027-04-05', {
+          headers,
+          data: { baseRevision, content },
+        })
+        expect(res.ok()).toBe(true)
+      }
+      await write(0, text('First', 'Last'))
+      // This tab hears of the other device only by the answers to its saves.
+      await page.route('**/api/changes**', (route) => route.abort())
+      await page.goto('/day/2027-04-06')
+      const week = page.locator('[data-page-kind="week"]')
+      let saves = 0
+      let release = () => {}
+      const typedOn = new Promise<void>((resolve) => {
+        release = resolve
+      })
+      await page.route('**/api/notes/week/**', async (route) => {
+        if (route.request().method() !== 'PUT') return route.fallback()
+        saves += 1
+        await typedOn
+        await new Promise((resolve) => setTimeout(resolve, 400))
+        await route.continue()
+      })
+
+      await week.getByText('Last').click()
+      await page.keyboard.press('End')
+      await page.keyboard.type(' mine')
+      await expect.poll(() => saves).toBe(1)
+      await write(1, text('First THEIRS', 'Last'))
+      if (leaves) {
+        await page.getByRole('link', { name: 'the garden', exact: true }).click()
+        await expect(page.getByRole('textbox', { name: 'Garden', exact: true })).toBeFocused()
+        await page.getByRole('button', { name: /^Back to Week 14/ }).click()
+        await expect(week.getByRole('textbox')).toBeFocused()
+        await week.getByText('Last mine').click()
+        await page.keyboard.press('End')
+      }
+      await page.keyboard.type(' too')
+      release()
+
+      await savedOnServer(page, 'week/2027-04-05', text('First THEIRS', 'Last mine too'))
+      await expect(week).toContainText('First THEIRS')
+      await expect(week).toContainText('Last mine too')
+      await expect(page.getByText('This page also changed on another device')).toBeHidden()
+    })
+  }
+
   test('a link to a note that turns out to be deleted says so beside it', async ({
     page,
   }, testInfo) => {
