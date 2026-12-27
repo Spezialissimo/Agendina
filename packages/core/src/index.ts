@@ -1,4 +1,5 @@
 export * from './calendar.ts'
+export { pairsToCompare } from './diff3.ts'
 export * from './merge.ts'
 export * from './noteTree.ts'
 export * from './openNotes.ts'
