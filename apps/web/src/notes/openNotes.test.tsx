@@ -20,6 +20,8 @@ it('adds nothing to the history for the note that is on show already', async () 
     layoutId: 'one',
     shown: new Map(),
     currentDay: () => '2026-10-26' as DayKey,
+    deletedPins: new Set<string>(),
+    setPinDeleted: () => undefined,
     onGone: () => undefined,
   }
   const wrapper = ({ children }: { children: ReactNode }) => {

@@ -1,4 +1,4 @@
-import type { Layout, Layouts } from '@agendina/core'
+import type { Layout, LayoutNode, Layouts } from '@agendina/core'
 import { expect, test, type Page } from '@playwright/test'
 import { dayPage, enterAs, savedOnServer } from './helpers.ts'
 
@@ -871,4 +871,146 @@ test('notes: a long page stays where it is as the first link to it appears', asy
   expect((await last.boundingBox())?.y).toBeCloseTo(before?.y ?? Number.NaN, 0)
   await page.keyboard.type(' and on')
   await expect(day.getByText('line 120 and on', { exact: true })).toBeInViewport()
+})
+
+test.describe('notes: a pinned one', () => {
+  const [garden, beans] = [1, 2].map((n) => `3f2a0000-0000-4000-8000-00000000000${String(n)}`) as [
+    string,
+    string,
+  ]
+  const panel = (id: string, shows: Extract<LayoutNode, { type: 'panel' }>['panel']) =>
+    ({ node: { type: 'panel', id, panel: shows }, size: 0.5 }) as const
+  const day = panel('day', { type: 'note', kind: 'day', offset: 0 })
+  const browser = panel('browser', { type: 'notesBrowser' })
+  const pinned = panel('pin', { type: 'pinnedNote', noteKey: garden })
+  const beside = (...children: { node: LayoutNode; size: number }[]): Layout => ({
+    weekStrip: true,
+    main: { type: 'split', id: 'pages', direction: 'row', children },
+    drawers: {},
+  })
+
+  /** An account of its own with "Garden", which has a link to "Beans", inside it, in `layout`. */
+  async function open(page: Page, layout: Layout, account: string) {
+    await enterAs(page, `${account}@example.com`)
+    const headers = { origin: new URL(page.url()).origin }
+    for (const [key, title, parentKey, content] of [
+      [garden, 'Garden', 'root', `Sow the [beans](/note/${beans})\n\nand wait`],
+      [beans, 'Beans', garden, 'In May'],
+    ] as const) {
+      await page.request.post('/api/notes/note', { headers, data: { key, title, parentKey } })
+      const data = { content, baseRevision: 1 }
+      const saved = await page.request.put(`/api/notes/note/${key}`, { headers, data })
+      expect(saved.ok()).toBe(true)
+    }
+    await useLayout(page, layout)
+    await page.goto('/day/2027-04-06')
+    await expect(dayPage(page, '2027-04-06')).toBeVisible()
+    const inPanel = (id: string) => page.locator(`[data-panel="${id}"]`)
+    return {
+      inPanel,
+      text: (id: string, name: string) => inPanel(id).getByRole('textbox', { name, exact: true }),
+    }
+  }
+
+  test('beside the browser and a day has the one editor', async ({ page }, testInfo) => {
+    const account = `pin-a-${String(testInfo.retry)}-${String(testInfo.repeatEachIndex)}`
+    const { inPanel, text } = await open(page, beside(browser, pinned, day), account)
+    await expect(inPanel('pin').getByText('Pinned', { exact: true })).toBeVisible()
+
+    await inPanel('browser')
+      .getByRole('button', { name: /^Garden/ })
+      .click()
+    await expect(inPanel('browser')).toBeFocused()
+    await expect(inPanel('browser').getByRole('textbox')).toHaveCount(0)
+    await inPanel('browser').getByText('and wait').click()
+    await expect(text('pin', 'Garden')).toBeFocused()
+    await page.keyboard.press('ControlOrMeta+End')
+    await page.keyboard.type(' for rain')
+    await savedOnServer(page, `note/${garden}`, /and wait for rain$/)
+    await expect(inPanel('browser')).toContainText('and wait for rain')
+
+    await inPanel('pin').getByRole('link', { name: 'beans' }).click()
+    await expect(text('browser', 'Beans')).toBeFocused()
+    await expect(text('pin', 'Garden')).toBeVisible()
+    await page.goBack()
+    await expect(inPanel('browser')).toContainText('and wait for rain')
+  })
+
+  test('takes over from the browser while one types, and gives back', async ({
+    page,
+  }, testInfo) => {
+    const layout: Layout = {
+      ...beside(browser, day),
+      drawers: { left: { node: pinned.node, size: 0.35, closeOnBlur: false } },
+    }
+    const account = `pin-b-${String(testInfo.retry)}-${String(testInfo.repeatEachIndex)}`
+    const { inPanel, text } = await open(page, layout, account)
+    await inPanel('browser')
+      .getByRole('button', { name: /^Garden/ })
+      .click()
+    await expect(text('browser', 'Garden')).toBeFocused()
+    await page.keyboard.press('ControlOrMeta+End')
+    await page.keyboard.type(' one')
+    await page.keyboard.press('ControlOrMeta+\\')
+    await expect(text('pin', 'Garden')).toBeFocused()
+    await page.keyboard.type(' two')
+    await expect(inPanel('browser').getByRole('textbox')).toHaveCount(0)
+    await page.keyboard.press('ControlOrMeta+\\')
+    await expect(text('browser', 'Garden')).toBeFocused()
+    await page.keyboard.type(' three')
+    await savedOnServer(page, `note/${garden}`, /and wait one two three$/)
+
+    // The same in the title.
+    await inPanel('browser').getByRole('textbox', { name: 'Title', exact: true }).click()
+    // To the start of the line on a Mac, and of the word elsewhere.
+    await page.keyboard.press('ControlOrMeta+ArrowLeft')
+    await page.keyboard.type('A')
+    await page.keyboard.press('ControlOrMeta+\\')
+    const title = inPanel('pin').getByRole('textbox', { name: 'Title', exact: true })
+    await expect(title).toBeFocused()
+    await page.keyboard.type('B')
+    await expect(title).toHaveValue('ABGarden')
+  })
+
+  test('has notes over it, and can be deleted and replaced', async ({ page }, testInfo) => {
+    const account = `pin-c-${String(testInfo.retry)}-${String(testInfo.repeatEachIndex)}`
+    const { inPanel, text } = await open(page, beside(pinned, day), account)
+    const edge = page.getByRole('button', { name: 'Back to Pinned note, Garden' })
+
+    await inPanel('pin').getByRole('link', { name: 'beans' }).click()
+    await expect(text('pin', 'Beans')).toBeFocused()
+    await page.reload()
+    await expect(text('pin', 'Beans')).toBeVisible()
+    await edge.click()
+    await expect(text('pin', 'Garden')).toBeFocused()
+    await page.goBack()
+    await expect(text('pin', 'Beans')).toBeVisible()
+    await page.goBack()
+    await expect(text('pin', 'Garden')).toBeVisible()
+    await expect(edge).toBeHidden()
+
+    await inPanel('pin').getByRole('button', { name: 'New note here' }).click()
+    const title = inPanel('pin').getByRole('textbox', { name: 'Title', exact: true })
+    await expect(title).toHaveValue('')
+    await expect(title).toBeFocused()
+    await page.keyboard.type('Peas')
+    await expect(edge).toBeVisible()
+    await edge.click()
+    await expect(inPanel('pin').getByRole('button', { name: /^Peas/ })).toBeVisible()
+
+    await inPanel('pin').getByRole('button', { name: 'More for this note' }).click()
+    await page.getByRole('menuitem', { name: 'Delete…' }).click()
+    await page.getByRole('button', { name: 'Delete 3 notes' }).click()
+    await expect(
+      inPanel('pin').getByRole('heading', { name: 'This note was deleted' }),
+    ).toBeVisible()
+    await expect(inPanel('pin')).toBeFocused()
+    await page.getByRole('button', { name: 'Edit layout' }).press('Enter')
+    await expect(page.getByRole('button', { name: /Choose a note/ })).toBeFocused()
+    await page.keyboard.press('Enter')
+    await page.getByRole('treeitem', { name: 'Notes', exact: true }).press('Enter')
+    await page.getByRole('button', { name: 'Save layout' }).click()
+    await page.getByRole('link', { name: 'Back to planner' }).click()
+    await expect(text('pin', 'Notes')).toBeVisible()
+  })
 })

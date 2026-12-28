@@ -2384,6 +2384,10 @@ button.week-grid-row[aria-current] {
   min-height: 0;
 }
 
+.not-covered {
+  display: contents;
+}
+
 .covered-page {
   display: flex;
   flex: none;
@@ -2882,7 +2886,18 @@ button.week-grid-row[aria-current] {
   height: 16px;
 }
 
-.pinned-deleted {
+.note-header .pinned-mark {
+  grid-area: place;
+}
+
+.pinned-deleted > p {
+  max-width: 420px;
+  margin: 8px 0 20px;
+  font-size: 15px;
+  line-height: 23px;
+}
+
+.pinned-choose {
   margin: 8px 0 0;
   font-size: 15px;
   line-height: 23px;

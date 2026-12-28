@@ -88,6 +88,7 @@ import {
 import { AskedPage } from '../notes/AskedPage.tsx'
 import { isNoteGone } from '../notes/deleteNote.ts'
 import { LinkedFromContext } from '../notes/LinkedFrom.tsx'
+import { ChoosePinnedContext } from '../notes/PinnedNote.tsx'
 import { OpenPageContext, type OpenPage } from '../notes/useOpenPage.ts'
 import { DeletedNotice } from './DeletedNotice.tsx'
 import { OpenLinkContext, openLinkOn } from './openLink.ts'
@@ -187,8 +188,8 @@ function focusDrawer(edge: Edge): void {
 
 /** The page that `found`, a panel, shows while the notes in `open` are. */
 function pageOn({ panel, view }: PagePanel, open: OpenNotes): PageRef & { panel: string } {
-  if (view.type === 'pinnedNote') return { kind: 'note', key: view.noteKey, panel }
-  const note = view.type === 'notesBrowser' ? open.browser : open.covers[panel]?.note
+  const pinned = view.type === 'pinnedNote' ? view.noteKey : undefined
+  const note = view.type === 'notesBrowser' ? open.browser : (open.covers[panel]?.note ?? pinned)
   if (note !== undefined) return { kind: 'note', key: note, panel }
   // Without a note there, the panel shows its own page.
   const { kind, key } = view as NoteView
@@ -331,12 +332,32 @@ function Planner({
   )
   const openNotes = useOpenNotes(activeId ?? '')
   const { deleted, sayDeleted, forgetDeleted, follow, onGone } = useDeletedNotice()
+  const [deletedPins, setDeletedPins] = useState<ReadonlySet<string>>(new Set())
+  const setPinDeleted = useCallback((key: string, isDeleted: boolean) => {
+    setDeletedPins(
+      (pins) => new Set([...pins].filter((pin) => pin !== key).concat(isDeleted ? key : [])),
+    )
+  }, [])
   const openNotesHere = useMemo<ContextType<typeof OpenNotesContext>>(() => {
     if (active === undefined || weekRule === undefined) return undefined
     const resolved = resolveLayout(active.layout, focus, weekRule)
-    const shown = shownNotes(resolved, openNotes, { openChildren, openDrawers })
-    return { layoutId: active.id, shown, currentDay, onGone }
-  }, [active, weekRule, focus, openChildren, openDrawers, openNotes, currentDay, onGone])
+    const shown = shownNotes(resolved, openNotes, {
+      ...{ openChildren, openDrawers },
+      deleted: deletedPins,
+    })
+    return { layoutId: active.id, shown, currentDay, onGone, deletedPins, setPinDeleted }
+  }, [
+    active,
+    weekRule,
+    focus,
+    openChildren,
+    openDrawers,
+    openNotes,
+    currentDay,
+    onGone,
+    deletedPins,
+    setPinDeleted,
+  ])
   // The month closes with the top bar's controls, so that it is not open when they are back.
   if (calendarOpen && editingLayout) setCalendarOpen(false)
   const monthPopup = useMemo(
@@ -472,7 +493,7 @@ function Planner({
   )
   /** What `useOpenPage` gives the pages: the one way in which a page is opened by its name. */
   const openPage = useCallback<OpenPage>(
-    ({ kind, key }, from, { replace = false } = {}) => {
+    ({ kind, key }, from, { replace = false, inTitle = false } = {}) => {
       if (active === undefined || weekRule === undefined) return
       const day = currentDay()
       if (kind !== 'note') {
@@ -491,7 +512,7 @@ function Planner({
       if (opening.action !== 'focus') {
         openNotesAs(openNoteAt(resolved, open, opening, key), { replace })
       }
-      if (pageFocus.mayMoveFocus()) pageFocus.request({ kind, key }, day)
+      if (inTitle || pageFocus.mayMoveFocus()) pageFocus.request({ kind, key, inTitle }, day)
     },
     [
       active,
@@ -610,7 +631,8 @@ function Planner({
   )
   /**
    * Shows the drawers on `edges` and hides the others, from a shortcut: the cursor stays where it
-   * is, unless it was in a drawer that closes, when it goes to the selected page of the main area.
+   * is, unless it was in a drawer that closes. Then it goes to where the note it was in can be
+   * written in from now on, if that is on screen too, or else to the selected page of the main area.
    */
   const showDrawers = useCallback(
     (edges: readonly Edge[]) => {
@@ -620,6 +642,17 @@ function Planner({
       const lostFocus = closing.some(
         (edge) => focused?.closest(`[data-drawer="${edge}"] > .drawer-pages`) != null,
       )
+      const day = currentDay()
+      const resolved = resolveLayout(layout, day, weekRule)
+      // The note with the cursor, if it can be written in elsewhere once the drawer is closed.
+      const noteKey = lostFocus
+        ? focused?.closest<HTMLElement>('[data-page-kind="note"]')?.dataset.pageKey
+        : undefined
+      const onScreen = { openChildren: readOpenChildren(activeId), openDrawers: edges }
+      const elsewhere = [...shownNotes(resolved, openIn(resolved), onScreen)].find(
+        ([, { note, editable }]) => note === noteKey && editable,
+      )?.[0]
+      const goesOn = elsewhere !== undefined && pageFocus.mayMoveFocus()
       const [sliding, ...others] = [
         ...closing,
         ...edges.filter((edge) => !openEdgesNow().includes(edge)),
@@ -628,12 +661,18 @@ function Planner({
         () => {
           setOpenEdges(edges)
         },
-        // The main area is marked for one drawer's slide only (slide.ts).
-        sliding !== undefined && others.length === 0 ? { edge: sliding } : {},
+        {
+          // The main area is marked for one drawer's slide only (slide.ts).
+          ...(sliding !== undefined && others.length === 0 ? { edge: sliding } : {}),
+          // Not before: until then it is only read there.
+          after: () => {
+            if (!goesOn || noteKey === undefined) return
+            const inTitle = focused?.matches('[data-page-title]') === true
+            pageFocus.request({ kind: 'note', key: noteKey, panel: elsewhere, inTitle }, day)
+          },
+        },
       )
-      if (!lostFocus) return
-      const day = currentDay()
-      const resolved = resolveLayout(layout, day, weekRule)
+      if (!lostFocus || goesOn) return
       const { main } = resolved
       const side = pageFocus.side === 'week' ? 'week' : 'day'
       const target = focusTarget({ weekStrip: false, main, drawers: {} }, side) ?? firstPage(main)
@@ -899,6 +938,9 @@ function Planner({
     ],
   )
 
+  const choosePinned = (panelId: string) => {
+    startLayoutEdit(active?.id, { fromSettings: false, choosePinned: panelId })
+  }
   /** From Settings, which the editor takes the place of. */
   const editFromSettings = (id: string | undefined) => {
     // The control that had the focus there goes with the planner it was opened from.
@@ -966,38 +1008,40 @@ function Planner({
                     <OpenLinkContext value={openLink}>
                       <OpenPageContext value={openPage}>
                         <LinkedFromContext value={settings.linkedFrom}>
-                          <AskedPage isGone={isGone} sayDeleted={sayDeleted} />
-                          <DrawerFrame
-                            layout={resolveLayout(active.layout, focus, settings.weekRule)}
-                            openDrawers={openDrawers}
-                            nameOf={(node) => nodeTitle(node, locale, settings.weekRule)}
-                            onToggle={toggleDrawer}
-                            resizable={!active.preset}
-                            onResizeDrawer={(edge, size) => {
-                              update({
-                                ...settings,
-                                layouts: resizeDrawer(settings.layouts, active.id, edge, size),
-                              })
-                            }}
-                            renderNode={(node) => (
-                              <LayoutView
-                                layout={node}
-                                open={openChildren}
-                                onOpen={openChild}
-                                onResize={(splitId, sizes) => {
-                                  update({
-                                    ...settings,
-                                    layouts: resizeLayout(
-                                      settings.layouts,
-                                      active.id,
-                                      splitId,
-                                      sizes,
-                                    ),
-                                  })
-                                }}
-                              />
-                            )}
-                          />
+                          <ChoosePinnedContext value={canEditLayout ? choosePinned : undefined}>
+                            <AskedPage isGone={isGone} sayDeleted={sayDeleted} />
+                            <DrawerFrame
+                              layout={resolveLayout(active.layout, focus, settings.weekRule)}
+                              openDrawers={openDrawers}
+                              nameOf={(node) => nodeTitle(node, locale, settings.weekRule)}
+                              onToggle={toggleDrawer}
+                              resizable={!active.preset}
+                              onResizeDrawer={(edge, size) => {
+                                update({
+                                  ...settings,
+                                  layouts: resizeDrawer(settings.layouts, active.id, edge, size),
+                                })
+                              }}
+                              renderNode={(node) => (
+                                <LayoutView
+                                  layout={node}
+                                  open={openChildren}
+                                  onOpen={openChild}
+                                  onResize={(splitId, sizes) => {
+                                    update({
+                                      ...settings,
+                                      layouts: resizeLayout(
+                                        settings.layouts,
+                                        active.id,
+                                        splitId,
+                                        sizes,
+                                      ),
+                                    })
+                                  }}
+                                />
+                              )}
+                            />
+                          </ChoosePinnedContext>
                         </LinkedFromContext>
                       </OpenPageContext>
                     </OpenLinkContext>

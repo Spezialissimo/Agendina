@@ -10,11 +10,12 @@ import {
   type Drawers,
   type LayoutNode,
 } from './layout.ts'
-import { anyLayoutWithDrawers } from './layoutArbitrary.testing.ts'
+import { anyLayoutWithDrawers, pinnedKey } from './layoutArbitrary.testing.ts'
 import {
   coversOn,
   openNoteAt,
   pageId,
+  pageUnder,
   resolvedPanels,
   shownNotes,
   whereNoteOpens,
@@ -29,6 +30,11 @@ const day = (id: string, offset = 0): LayoutNode => ({
   panel: { type: 'note', kind: 'day', offset },
 })
 const browser: LayoutNode = { type: 'panel', id: 'browser', panel: { type: 'notesBrowser' } }
+const pinned = (noteKey: string, id = noteKey): LayoutNode => ({
+  type: 'panel',
+  id,
+  panel: { type: 'pinnedNote', noteKey },
+})
 const group = (type: 'split' | 'accordion', ...nodes: LayoutNode[]): LayoutNode => ({
   type,
   id: 'group',
@@ -38,6 +44,7 @@ const group = (type: 'split' | 'accordion', ...nodes: LayoutNode[]): LayoutNode 
 const resolved = (main: LayoutNode, drawers: Drawers = {}) =>
   resolveLayout(layoutOf(main, drawers), '2026-12-26', ISO_WEEK)
 const cover = (note: string, day = '2026-12-26') => ({ note, over: `day/${day}` })
+const overPinned = (note: string, noteKey: string) => ({ note, over: `note/${noteKey}` })
 const ALL_CLOSED: OnScreen = { openChildren: {}, openDrawers: [] }
 
 describe('shownNotes', () => {
@@ -92,6 +99,59 @@ describe('shownNotes', () => {
     expect(shownNotes(layout, { browser: 'root', covers }, ALL_CLOSED).size).toBe(0)
   })
 
+  it('lets a note be edited where it is pinned, rather than in the browser or over a page', () => {
+    const layout = resolved(group('split', day('day'), browser, pinned('plan')))
+    const covers = { day: cover('plan') }
+
+    expect([...shownNotes(layout, { browser: 'plan', covers }, ALL_CLOSED)]).toEqual([
+      ['plan', { note: 'plan', role: 'pinned', editable: true }],
+      ['browser', { note: 'plan', role: 'browser', editable: false }],
+      ['day', { note: 'plan', role: 'cover', editable: false }],
+    ])
+  })
+
+  it('leaves the note to the browser while the panel it is pinned in is not on screen', () => {
+    const layout = resolved(group('split', day('day'), browser), {
+      left: { node: pinned('plan'), size: 0.3, closeOnBlur: false },
+    })
+    const open: OpenNotes = { browser: 'plan', covers: {} }
+
+    expect(shownNotes(layout, open, ALL_CLOSED).get('browser')?.editable).toBe(true)
+    const on: OnScreen = { openChildren: {}, openDrawers: ['left'] }
+    expect(shownNotes(layout, open, on).get('browser')?.editable).toBe(false)
+  })
+
+  it('leaves the note to the browser while another one lies over it', () => {
+    const layout = resolved(group('split', day('day'), browser, pinned('plan')))
+    const covers = { plan: overPinned('home', 'plan') }
+
+    expect([...shownNotes(layout, { browser: 'plan', covers }, ALL_CLOSED)]).toEqual([
+      ['browser', { note: 'plan', role: 'browser', editable: true }],
+      ['plan', { note: 'home', role: 'cover', editable: true }],
+    ])
+  })
+
+  it('shows no note where the pinned one is known to be deleted', () => {
+    const layout = resolved(group('split', day('day'), browser, pinned('plan')))
+    const on: OnScreen = { ...ALL_CLOSED, deleted: new Set(['plan']) }
+
+    expect([...shownNotes(layout, { browser: 'plan', covers: {} }, on)]).toEqual([
+      ['browser', { note: 'plan', role: 'browser', editable: true }],
+    ])
+    const covers = { plan: overPinned('home', 'plan') }
+    expect(shownNotes(layout, { browser: 'root', covers }, on).get('plan')?.note).toBe('home')
+  })
+
+  it('leaves out a note over a pinned one that its panel has no longer', () => {
+    const layout = resolved(group('split', day('day'), pinned('plan', 'panel')))
+    const at = (over: Covers[string]) =>
+      shownNotes(layout, { browser: 'root', covers: { panel: over } }, ALL_CLOSED).get('panel')
+
+    expect(at(overPinned('home', 'apps'))).toMatchObject({ note: 'plan', role: 'pinned' })
+    // Nor does it lie over itself.
+    expect(at(overPinned('plan', 'plan'))).toMatchObject({ note: 'plan', role: 'pinned' })
+  })
+
   it('lets each note on screen be edited in exactly one panel', () => {
     fc.assert(
       fc.property(anyState, ({ layout, open, on }) => {
@@ -102,9 +162,23 @@ describe('shownNotes', () => {
       }),
     )
   })
+
+  it('lets a note be edited where it is pinned, else in the browser, else over a page', () => {
+    const order = ['pinned', 'browser', 'cover']
+    fc.assert(
+      fc.property(anyState, ({ layout, open, on }) => {
+        const all = [...shownNotes(layout, open, on).values()]
+        for (const { note, role } of all.filter((s) => s.editable)) {
+          const roles = all.filter((s) => s.note === note).map((s) => order.indexOf(s.role))
+          expect(order.indexOf(role)).toBe(Math.min(...roles))
+        }
+      }),
+    )
+  })
 })
 
-const NOTES = ['root', 'plan', 'home', 'apps']
+// Some of them are also pinned.
+const NOTES = [pinnedKey(0), 'plan', 'home', pinnedKey(1)]
 const anyNote = fc.constantFrom(...NOTES)
 
 /** Any layout, what is on screen of it and what is open in it, also over pages it does not show. */
@@ -124,8 +198,9 @@ const anyState = fc
     const covers: Record<string, Covers[string]> = {}
     resolvedPanels(layout).forEach(({ id, view }, i) => {
       const over = covered[i]
-      if (over == null || view.type !== 'note') return
-      covers[id] = { note: over.note, over: over.stale ? 'day/2020-01-01' : pageId(view) }
+      const page = pageUnder(view)
+      if (over == null || page === undefined) return
+      covers[id] = { note: over.note, over: over.stale ? 'day/2020-01-01' : page }
     })
     const openChildren: Record<string, string> = {}
     let at = 0
@@ -202,6 +277,59 @@ describe('whereNoteOpens', () => {
     expect(whereNoteOpens(layout, nothing, ALL_CLOSED, 'plan', undefined)?.panelId).toBe('next')
   })
 
+  it('goes to the panel that has the note pinned, also a closed one', () => {
+    const at = (layout: ReturnType<typeof resolved>, open = nothing) =>
+      whereNoteOpens(layout, open, ALL_CLOSED, 'plan', 'day')
+    const there = { panelId: 'plan', action: 'focus' }
+
+    expect(at(beside(day('day'), browser, pinned('plan')))).toEqual(there)
+    expect(at(resolved(group('accordion', day('day'), pinned('plan'))))).toEqual(there)
+    // In both: where it is edited.
+    const both = { browser: 'plan', covers: {} }
+    expect(at(beside(day('day'), browser, pinned('plan')), both)).toEqual(there)
+  })
+
+  it('takes off what lies over the note where it is pinned, rather than show it elsewhere', () => {
+    const layout = beside(day('day'), browser, pinned('plan'))
+    const open: OpenNotes = {
+      browser: 'root',
+      covers: { plan: overPinned('home', 'plan'), day: cover('apps') },
+    }
+
+    const opening = whereNoteOpens(layout, open, ALL_CLOSED, 'plan', 'plan')
+
+    expect(opening).toEqual({ panelId: 'plan', action: 'uncover' })
+    if (opening === undefined) return
+    expect(openNoteAt(layout, open, opening, 'plan')).toEqual({
+      browser: 'root',
+      covers: { day: cover('apps') },
+    })
+  })
+
+  it('covers the pinned note rather than a page: the one it is opened from, or else the first', () => {
+    const layout = beside(day('day'), pinned('home'), pinned('apps'))
+    const at = (from: string | undefined) =>
+      whereNoteOpens(layout, nothing, ALL_CLOSED, 'plan', from)
+
+    expect(at('apps')).toEqual({ panelId: 'apps', action: 'cover' })
+    expect(at('day')).toEqual({ panelId: 'home', action: 'cover' })
+    expect(at(undefined)).toEqual({ panelId: 'home', action: 'cover' })
+    const opening = at('apps')
+    if (opening === undefined) return
+    expect(openNoteAt(layout, nothing, opening, 'plan').covers).toEqual({
+      apps: overPinned('plan', 'apps'),
+    })
+  })
+
+  it('takes the browser rather than cover a pinned note', () => {
+    const layout = beside(day('day'), pinned('home'), browser)
+
+    expect(whereNoteOpens(layout, nothing, ALL_CLOSED, 'plan', 'home')).toEqual({
+      panelId: 'browser',
+      action: 'browse',
+    })
+  })
+
   it('follows its rules in order in any layout, and the note is then on screen', () => {
     fc.assert(
       fc.property(anyState, anyNote, fc.nat(), ({ layout, open, on }, note, pick) => {
@@ -213,17 +341,28 @@ describe('whereNoteOpens', () => {
         const panel = panels.find(({ id }) => id === panelId)
         const browserAt = panels.find(({ view }) => view.type === 'notesBrowser')
         const covering = Object.entries(coversOn(layout, open.covers))
+        const pins = panels.filter(({ view }) => view.type === 'pinnedNote')
+        const pinnedAt = pins.find(
+          ({ view }) => view.type === 'pinnedNote' && view.noteKey === note,
+        )
+        const isCovered = covering.some(([id]) => id === pinnedAt?.id)
 
         const onScreen = [...shownNotes(layout, open, on)].filter(([, s]) => s.note === note)
         const inLayout =
           (browserAt !== undefined && open.browser === note) ||
-          covering.some(([, over]) => over.note === note)
+          covering.some(([, over]) => over.note === note) ||
+          (pinnedAt !== undefined && !isCovered)
         if (onScreen.length > 0) {
           expect(action).toBe('focus')
           expect(onScreen.find(([, s]) => s.editable)?.[0]).toBe(panelId)
         } else if (inLayout) expect(action).toBe('focus')
-        else if (browserAt !== undefined) {
+        else if (pinnedAt !== undefined) {
+          expect(opening).toEqual({ panelId: pinnedAt.id, action: 'uncover' })
+        } else if (browserAt !== undefined) {
           expect(opening).toEqual({ panelId: browserAt.id, action: 'browse' })
+        } else if (pins.length > 0) {
+          const over = pins.find(({ id }) => id === from) ?? pins[0]
+          expect(opening).toEqual({ panelId: over?.id, action: 'cover' })
         } else {
           expect(action).toBe('cover')
           expect(panel?.view.type).toBe('note')
@@ -243,8 +382,6 @@ describe('whereNoteOpens', () => {
         // Nothing else moved.
         const all = resolvedPanels(layout).map(({ id }) => id)
         const after = coversOn(layout, next.covers)
-        const shownThere = panel?.view.type === 'notesBrowser' ? next.browser : after[panelId]?.note
-        expect(shownThere).toBe(note)
         for (const id of all.filter((id) => id !== panelId)) {
           expect(after[id]).toEqual(coversOn(layout, open.covers)[id])
         }
@@ -271,6 +408,15 @@ describe('coversOn', () => {
     // Sunday is in the same week, Monday in the next.
     expect(on('2026-12-27')).toEqual({ week: open.week })
     expect(on('2026-12-28')).toEqual({})
+  })
+
+  it('keeps a note over a pinned one on every day, whatever page is asked for', () => {
+    const layout = group('split', day('day'), pinned('plan'))
+    const covers = { plan: overPinned('home', 'plan'), day: cover('apps') }
+    const next = resolveLayout(layoutOf(layout), '2026-12-27', ISO_WEEK)
+
+    expect(coversOn(next, covers)).toEqual({ plan: covers.plan })
+    expect(coversOn(resolved(layout), covers, 'day')).toEqual({ plan: covers.plan })
   })
 
   it('takes the note off the page that was asked for, in each panel that shows it', () => {

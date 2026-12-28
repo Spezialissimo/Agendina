@@ -3,8 +3,8 @@ import { useQuery } from '@tanstack/react-query'
 import { useApi, useLocale } from '../app/AppProviders.tsx'
 import { MarkdownView } from '../editor/MarkdownView.tsx'
 import { noteQuery } from '../editor/useNoteDocument.ts'
-import { PinIcon } from '../app/icons.tsx'
 import { NoteCards } from '../notes/NoteCards.tsx'
+import { PinnedMark } from '../notes/PinnedMark.tsx'
 import { usePinnedNote } from '../notes/usePinnedNote.ts'
 import { useTemplateFor } from '../templates/useTemplate.ts'
 import { CalendarPage } from './CalendarPage.tsx'
@@ -85,15 +85,12 @@ function PinnedPreview({ noteKey, selected }: { noteKey: string; selected: boole
   const { title, isDeleted } = usePinnedNote(noteKey)
   return (
     <div className="page page-preview note-page pinned-preview" data-text-size={textSize}>
-      <p className="pinned-mark">
-        <PinIcon />
-        Pinned
-      </p>
+      <PinnedMark />
       <h2 className="note-title" aria-hidden="true">
         {isDeleted ? 'This note was deleted' : title}
       </h2>
       {isDeleted ? (
-        selected && <p className="pinned-deleted">Choose another one above.</p>
+        selected && <p className="pinned-choose">Choose another one above.</p>
       ) : (
         <>
           <PreviewText kind="note" pageKey={noteKey} />
