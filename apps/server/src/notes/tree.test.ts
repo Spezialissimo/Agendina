@@ -535,6 +535,21 @@ describe.each(testDatabases())('the note tree on $kind', ({ create }) => {
       expect(await read(A)).toEqual(note)
     })
 
+    it('asks, instead of doubling a line, when its title came back first with the old text', async () => {
+      await make(A, 'Ideas')
+      await savedOf(await put(A, { content: 'milk', baseRevision: 1 }))
+      await remove(A, 1)
+      // Renamed and written in on another device meanwhile: that sends the title first.
+      const place = { title: 'Shopping', parentKey: 'root' }
+      const { note } = await savedOf(await put(A, { content: 'milk', baseRevision: 2, ...place }))
+
+      const res = await put(A, { content: 'milk\n\neggs', baseRevision: 2, ...place })
+
+      expect(res.status).toBe(409)
+      expect(NoteConflict.parse(await res.json()).current).toEqual(note)
+      expect(await read(A)).toMatchObject({ content: 'milk', title: 'Shopping' })
+    })
+
     it('never puts it inside itself', async () => {
       await make(A, 'A')
       await make(B, 'B', A)
