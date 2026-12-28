@@ -1,4 +1,10 @@
-import { OPEN_PLANNER, deleteLayout, saveEditedLayout, type Layouts } from '@agendina/core'
+import {
+  OPEN_PLANNER,
+  deleteLayout,
+  renameLayout,
+  saveEditedLayout,
+  type Layouts,
+} from '@agendina/core'
 import { act, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Api } from '../api/client.ts'
@@ -102,6 +108,57 @@ describe('a settings request that is never answered', () => {
       expect(await storedFirstDay()).toBe(7)
     })
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  it('has the ten seconds together with reading them first', async () => {
+    const { user, saves, sent } = await openGeneral()
+    const reads = holdRequests(server, /^GET \/api\/settings$/)
+    await user.selectOptions(firstDay(), 'Sunday')
+    await waitFor(() => {
+      expect(reads.count()).toBe(1)
+    })
+    await later(6)
+    await reads.release()
+    await sent(1)
+
+    await later(5)
+    expect(screen.getByRole('alert')).toBeInTheDocument()
+
+    await later(5)
+    await sent(2)
+    await saves.release()
+    await waitFor(async () => {
+      expect(await storedFirstDay()).toBe(7)
+    })
+  })
+
+  it.each([
+    ['a setting', 'General'],
+    ['a layout', 'Layout'],
+  ])('is not followed by %s when reading was given up', async (_what, category) => {
+    const { user, saves, sent } = await openGeneral()
+    if (category === 'Layout') {
+      await user.click(screen.getByRole('link', { name: 'Layout' }))
+      await user.click(screen.getByRole('button', { name: 'New layout' }))
+      await screen.findByRole('textbox', { name: 'Layout' })
+    }
+    const reads = holdRequests(server, /^GET \/api\/settings$/)
+    if (category === 'Layout') await user.click(screen.getByRole('button', { name: 'Save layout' }))
+    else await user.selectOptions(firstDay(), 'Sunday')
+    await waitFor(() => {
+      expect(reads.count()).toBe(1)
+    })
+    await later(11)
+    expect(screen.getByRole('alert')).toBeInTheDocument()
+
+    await reads.release()
+    expect(saves.sent).toHaveLength(0)
+
+    // The editor waits to be asked again.
+    if (category === 'Layout') return
+    await later(5)
+    await sent(1)
+    await saves.release()
   })
 
   it('lets a later change be sent, which is the one stored', async () => {
@@ -505,6 +562,80 @@ describe('settings changed on another device while the planner is open', () => {
       expect((await api.settings()).linkedFrom).toBe(true)
       expect(linkedFrom()).toBeChecked()
     })
+  })
+
+  describe('and something is changed here before what was merged is drawn', () => {
+    /** Does `change` as the first save is sent, which is before React has drawn what it sends. */
+    const asItIsSent = (change: () => void) => {
+      const before = server.fetch
+      let isFirst = true
+      server.fetch = (input, init) => {
+        if (isFirst && input === '/api/settings' && init?.method === 'PUT') {
+          isFirst = false
+          change()
+        }
+        return before(input, init)
+      }
+    }
+
+    it('keeps a layout saved there when a switch is flipped', async () => {
+      const { user } = await open()
+      await elsewhere(add('Theirs'))
+      asItIsSent(() => {
+        linkedFrom().click()
+      })
+
+      await user.selectOptions(firstDay(), 'Sunday')
+
+      await waitFor(async () => {
+        expect((await api.settings()).linkedFrom).toBe(false)
+      })
+      expect((await api.settings()).weekRule.firstDay).toBe(7)
+      expect(await storedNames()).toEqual(['Theirs'])
+    })
+
+    it('keeps a layout saved there when one is saved in the editor', async () => {
+      const { user } = await open()
+      await elsewhere(add('Theirs'))
+      const answers = holdRequests(server, /^GET \/api\/settings$/, 'answer')
+      await user.selectOptions(firstDay(), 'Sunday')
+      await user.click(screen.getByRole('link', { name: 'Layout' }))
+      await user.click(screen.getByRole('button', { name: 'New layout' }))
+      const name = await screen.findByRole('textbox', { name: 'Layout' })
+      await user.clear(name)
+      await user.type(name, 'Mine')
+      await waitFor(() => {
+        expect(answers.count()).toBe(1)
+      })
+      asItIsSent(() => {
+        screen.getByRole('button', { name: 'Save layout' }).click()
+      })
+
+      await answers.release()
+
+      await screen.findByRole('list', { name: 'Layouts' })
+      expect((await storedNames()).sort()).toEqual(['Mine', 'Theirs'])
+      expect((await api.settings()).weekRule.firstDay).toBe(7)
+    })
+  })
+
+  it('does not take them over in a layout opened while they are being read', async () => {
+    await elsewhere(add('Old'))
+    const { user } = await open('layout')
+    await elsewhere((layouts) => renameLayout(layouts, 'id of Old', 'Renamed there'))
+    const answers = holdRequests(server, /^GET \/api\/settings$/, 'answer')
+    await focusWindow()
+    expect(answers.count()).toBe(1)
+
+    await user.click(screen.getByRole('button', { name: 'Edit Old' }))
+    await screen.findByRole('textbox', { name: 'Layout' })
+    await answers.release()
+    await wait()
+    await user.click(screen.getByRole('button', { name: 'Save layout' }))
+
+    // Nothing was changed here.
+    await screen.findByRole('list', { name: 'Layouts' })
+    expect(await storedNames()).toEqual(['Renamed there'])
   })
 
   it('shows them when the window gets the focus', async () => {

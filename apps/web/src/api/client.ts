@@ -51,12 +51,6 @@ type SaveTemplateResult =
   | { status: 'saved'; template: Template; merged: boolean }
   | { status: 'conflict'; current: Template; chunks: MergeChunk[] }
 
-/**
- * How long a save of the settings may go unanswered. They are sent one at a time, so one without
- * an answer would hold up all that follow, and signing out.
- */
-const SETTINGS_LIMIT_MS = 10_000
-
 /** The feed without changes of a kind this version does not know: they must not stop it. */
 const KnownChanges = ChangesResponse.extend({
   changes: z
@@ -286,25 +280,15 @@ export class Api {
   }
 
   /**
-   * `keepalive` lets the request finish even if the page is being closed. Rejects when there is no
-   * answer within the time limit; the request may still have reached the server.
+   * `keepalive` lets the request finish even if the page is being closed. One given up with `signal`
+   * may still have reached the server.
    */
   async saveSettings(
     settings: UserSettings,
-    { keepalive = false }: { keepalive?: boolean } = {},
+    { keepalive = false, signal }: { keepalive?: boolean; signal?: AbortSignal } = {},
   ): Promise<UserSettings> {
-    // Not AbortSignal.timeout, whose clock tests cannot move.
-    const limit = new AbortController()
-    const timer = setTimeout(() => {
-      limit.abort()
-    }, SETTINGS_LIMIT_MS)
-    try {
-      const { signal } = limit
-      const res = await this.send('PUT', '/api/settings', settings, [], keepalive, signal)
-      return (await this.parse(res, SettingsResponse)).settings
-    } finally {
-      clearTimeout(timer)
-    }
+    const res = await this.send('PUT', '/api/settings', settings, [], keepalive, signal)
+    return (await this.parse(res, SettingsResponse)).settings
   }
 
   private async call<T>(

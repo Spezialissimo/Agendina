@@ -980,14 +980,17 @@ function Planner({
   }
   /** Saves the layout being edited, and returns its id; undefined when that failed. */
   const saveLayout = async () => {
-    if (settings === undefined || draft === undefined) return undefined
-    const layouts = saveEditedLayout(settings.layouts, { ...draft, screen: 'desktop' })
-    if (layouts !== settings.layouts && (await save({ ...settings, layouts })) === undefined) {
-      return undefined
-    }
+    if (draft === undefined) return undefined
+    const saved = await save((current) => ({
+      ...current,
+      layouts: saveEditedLayout(current.layouts, { ...draft, screen: 'desktop' }),
+    }))
+    const isSaved = (id: string | undefined) => saved?.layouts.custom.some((c) => c.id === id)
+    const id = [draft.editing, draft.newId].find(isSaved)
+    if (id === undefined) return undefined
     // The saved layout may have other drawers on the same edges: all start closed.
     if (draft.editing !== undefined) forgetOpenDrawers(draft.editing)
-    return layouts.active.desktop
+    return id
   }
 
   const busy = paletteOpen || settingsShown || editingLayout || dropping !== undefined
@@ -1050,10 +1053,10 @@ function Planner({
                               onToggle={toggleDrawer}
                               resizable={!active.preset}
                               onResizeDrawer={(edge, size) => {
-                                update({
-                                  ...settings,
-                                  layouts: resizeDrawer(settings.layouts, active.id, edge, size),
-                                })
+                                update((current) => ({
+                                  ...current,
+                                  layouts: resizeDrawer(current.layouts, active.id, edge, size),
+                                }))
                               }}
                               renderNode={(node) => (
                                 <LayoutView
@@ -1061,15 +1064,15 @@ function Planner({
                                   open={openChildren}
                                   onOpen={openChild}
                                   onResize={(splitId, sizes) => {
-                                    update({
-                                      ...settings,
+                                    update((current) => ({
+                                      ...current,
                                       layouts: resizeLayout(
-                                        settings.layouts,
+                                        current.layouts,
                                         active.id,
                                         splitId,
                                         sizes,
                                       ),
-                                    })
+                                    }))
                                   }}
                                 />
                               )}

@@ -1,15 +1,22 @@
 import type { UserSettings } from '@agendina/contract'
 import { mergeSettings } from '@agendina/core'
 import { focusManager, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react'
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
 import { useApi } from '../app/AppProviders.tsx'
 import { withinTime } from '../app/timeLimit.ts'
 
 const SETTINGS_QUERY = ['settings'] as const
 const SAVE_DELAY_MS = 400
 const RETRY_DELAY_MS = 5000
-/** How long reading them may take: a save waits for it. */
-const READ_LIMIT_MS = 10_000
+/**
+ * How long a save may take, with the reading before it. They run one at a time, so one without an
+ * answer would hold up all that follow, and signing out.
+ */
+const LIMIT_MS = 10_000
+
+type Change = (settings: UserSettings) => UserSettings
+/** Changes the settings as they are now, which may be newer than those on show. */
+export type UpdateSettings = (change: Change) => void
 
 /**
  * The user's settings, and an `update` that applies immediately and saves shortly after. A change
@@ -55,6 +62,10 @@ export function useSettings({ isBeingEdited }: { isBeingEdited: boolean }) {
   const gone = useRef(false)
   // Whether they are being read again.
   const reading = useRef(false)
+  const beingEdited = useRef(isBeingEdited)
+  useLayoutEffect(() => {
+    beingEdited.current = isBeingEdited
+  }, [isBeingEdited])
 
   /** Counts as under way from the start of `request` to its end. */
   const underWay = useCallback(async <T>(request: () => Promise<T>): Promise<T> => {
@@ -65,13 +76,16 @@ export function useSettings({ isBeingEdited }: { isBeingEdited: boolean }) {
       sending.current -= 1
     }
   }, [])
-  const readNow = useCallback(() => withinTime(READ_LIMIT_MS, () => api.settings()), [api])
-  /** What a change made now is made from, for merging it. */
-  const knownNow = useCallback((): UserSettings[] => {
-    if (latest.current !== undefined) return known.current
-    const loaded = queryClient.getQueryData<UserSettings>(SETTINGS_QUERY)
-    return loaded === undefined ? [] : [loaded]
-  }, [queryClient])
+  /** `change` made to the newest settings, and what those were made from, for merging it. */
+  const changeNow = useCallback(
+    (change: Change) => {
+      const loaded = queryClient.getQueryData<UserSettings>(SETTINGS_QUERY)
+      const newest = latest.current ?? loaded
+      if (newest === undefined) return undefined
+      return { next: change(newest), from: latest.current === undefined ? [newest] : known.current }
+    },
+    [queryClient],
+  )
 
   /** The server has `settings`. A change made meanwhile stays unsaved, for its turn. */
   const stored = useCallback(
@@ -94,22 +108,24 @@ export function useSettings({ isBeingEdited }: { isBeingEdited: boolean }) {
     (isTakenOver: () => boolean): Promise<void> =>
       underWay(async () => {
         try {
-          const theirs = await readNow()
-          // Read after the wait: the newest.
-          const mine = latest.current
-          if (isTakenOver() || mine === undefined) return
-          const merged = merge(known.current, mine, theirs)
-          // From here on, what is changed is made from what the other device did too.
-          latest.current = merged
-          known.current = [theirs, merged]
-          setUnsaved(merged)
-          stored(merged, await api.saveSettings(merged))
+          await withinTime(LIMIT_MS, async (signal) => {
+            const theirs = await api.settings()
+            // Read after the wait: the newest.
+            const mine = latest.current
+            if (signal.aborted || isTakenOver() || mine === undefined) return
+            const merged = merge(known.current, mine, theirs)
+            // From here on, what is changed is made from what the other device did too.
+            latest.current = merged
+            known.current = [theirs, merged]
+            setUnsaved(merged)
+            stored(merged, await api.saveSettings(merged, { signal }))
+          })
         } catch {
           // One changed meanwhile has its own turn, and is said to have failed then.
           if (latest.current !== undefined && !isTakenOver()) setSaveFailed(true)
         }
       }),
-    [api, readNow, stored, underWay],
+    [api, stored, underWay],
   )
 
   /** Saves the unsaved change right away. Never rejects: a failure is retried later. */
@@ -127,7 +143,9 @@ export function useSettings({ isBeingEdited }: { isBeingEdited: boolean }) {
         const overtaking = sending.current > 0
         // There is no time to read first what another device changed.
         known.current = [...known.current, settings]
-        const sent = underWay(() => api.saveSettings(settings, { keepalive: true })).then(
+        const sent = underWay(() =>
+          withinTime(LIMIT_MS, (signal) => api.saveSettings(settings, { keepalive: true, signal })),
+        ).then(
           (saved) => {
             if (!overtaking) stored(settings, saved)
           },
@@ -178,35 +196,41 @@ export function useSettings({ isBeingEdited }: { isBeingEdited: boolean }) {
     }
   }, [saveFailed, flush])
 
-  const update = useCallback(
-    (next: UserSettings) => {
-      known.current = knownNow()
-      latest.current = next
-      setUnsaved(next)
+  const update: UpdateSettings = useCallback(
+    (change) => {
+      const changed = changeNow(change)
+      if (changed === undefined) return
+      known.current = changed.from
+      latest.current = changed.next
+      setUnsaved(changed.next)
       clearTimeout(timer.current)
       timer.current = setTimeout(() => void flush(), SAVE_DELAY_MS)
     },
-    [flush, knownNow],
+    [flush, changeNow],
   )
 
   /**
-   * Saves `next` now, after what is under way, and shows it only once the server has it: returns
-   * what that has. Undefined, with nothing of it kept to retry, when that failed: the caller still
-   * has the change. A change made meanwhile is kept and sent after.
+   * Makes `change` and saves it now, after what is under way, and shows it only once the server has
+   * it: returns what that has. Undefined, with nothing of it kept to retry, when that failed: the
+   * caller still has the change. A change made meanwhile is kept and sent after.
    */
   const save = useCallback(
-    (next: UserSettings): Promise<UserSettings | undefined> => {
-      // Part of `next`, which was made from what is on show: replaced by it.
+    async (change: Change): Promise<UserSettings | undefined> => {
+      const changed = changeNow(change)
+      if (changed === undefined) return undefined
+      // Part of what was changed: replaced by it.
       const before = latest.current
-      const from = knownNow()
       clearTimeout(timer.current)
       takenOver.current += 1
       nextFlush.current = undefined
       return inTurn(() =>
         underWay(async () => {
           try {
-            const theirs = await readNow()
-            const saved = await api.saveSettings(merge(from, next, theirs))
+            const saved = await withinTime(LIMIT_MS, async (signal) => {
+              const theirs = await api.settings()
+              signal.throwIfAborted()
+              return api.saveSettings(merge(changed.from, changed.next, theirs), { signal })
+            })
             queryClient.setQueryData(SETTINGS_QUERY, saved)
             if (latest.current === before) {
               latest.current = undefined
@@ -222,17 +246,17 @@ export function useSettings({ isBeingEdited }: { isBeingEdited: boolean }) {
         }),
       )
     },
-    [api, readNow, knownNow, underWay, queryClient, inTurn, flush],
+    [api, changeNow, underWay, queryClient, inTurn, flush],
   )
 
   // Changed on another device while this one was not in use.
   const readAgain = useEffectEvent(async () => {
-    const isInUse = () => isBeingEdited || latest.current !== undefined || sending.current > 0
+    const isInUse = () => beingEdited.current || latest.current !== undefined || sending.current > 0
     if (reading.current || document.visibilityState === 'hidden' || isInUse()) return
     reading.current = true
     const before = queryClient.getQueryData(SETTINGS_QUERY)
     try {
-      const settings = await readNow()
+      const settings = await withinTime(LIMIT_MS, () => api.settings())
       // Not over what was saved here meanwhile, which this may be from before.
       const isSame = queryClient.getQueryData(SETTINGS_QUERY) === before
       if (isSame && !isInUse() && !gone.current) queryClient.setQueryData(SETTINGS_QUERY, settings)

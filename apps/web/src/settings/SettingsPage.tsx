@@ -5,6 +5,7 @@ import { Link, Navigate, useNavigate } from 'react-router'
 import { useLocale, useScreen } from '../app/AppProviders.tsx'
 import { ArrowLeftIcon, ChevronRightIcon } from '../app/icons.tsx'
 import { useAuthState } from '../auth/authClient.ts'
+import type { UpdateSettings } from '../planner/useSettings.ts'
 import { GeneralSettings } from './GeneralSettings.tsx'
 import { LayoutSettings } from './LayoutSettings.tsx'
 import { PagesSettings } from './PagesSettings.tsx'
@@ -21,7 +22,7 @@ interface Props {
   /** The template the address names; the day's without one. */
   templateKind: NoteKind | undefined
   settings: UserSettings
-  onChange: (settings: UserSettings) => void
+  onChange: UpdateSettings
   onEditLayout: (id: string) => void
   onNewLayout: () => void
   /** The layout whose card gets the focus, coming back from the layout editor. */

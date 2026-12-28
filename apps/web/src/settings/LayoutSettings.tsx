@@ -14,11 +14,12 @@ import { useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState } f
 import { flushSync } from 'react-dom'
 import { CheckIcon, PlusIcon } from '../app/icons.tsx'
 import { randomId } from '../app/randomId.ts'
+import type { UpdateSettings } from '../planner/useSettings.ts'
 import { LayoutPreview } from './LayoutPreview.tsx'
 
 interface Props {
   settings: UserSettings
-  onChange: (settings: UserSettings) => void
+  onChange: UpdateSettings
   /** Edits a layout, and shows it; a preset is duplicated first. */
   onEditLayout: (id: string) => void
   /** Makes a new layout, starting from the one on show. */
@@ -45,8 +46,8 @@ export function LayoutSettings({
   const { layouts } = settings
   const appliedId = activeLayout(layouts, 'desktop').id
   const canAdd = canAddLayout(layouts)
-  const setLayouts = (next: Layouts) => {
-    if (next !== layouts) onChange({ ...settings, layouts: next })
+  const changeLayouts = (change: (layouts: Layouts) => Layouts) => {
+    onChange((current) => ({ ...current, layouts: change(current.layouts) }))
   }
   /**
    * Makes a change that takes away the button that asked for it, and moves the focus from there
@@ -115,7 +116,7 @@ export function LayoutSettings({
             onApply={(card) => {
               changeAndFocus(
                 () => {
-                  setLayouts(selectLayout(layouts, 'desktop', layout.id))
+                  changeLayouts((current) => selectLayout(current, 'desktop', layout.id))
                 },
                 () => card.querySelector('.layout-applied'),
               )
@@ -124,13 +125,14 @@ export function LayoutSettings({
               onEditLayout(layout.id)
             }}
             onDuplicate={(card) => {
-              const next = duplicateLayout(layouts, layout.id, randomId())
+              const newId = randomId()
+              const duplicate = (current: Layouts) => duplicateLayout(current, layout.id, newId)
               const page = card.closest('main')
               flushSync(() => {
-                setLayouts(next)
+                changeLayouts(duplicate)
               })
               // With no room left, the button that had the focus is disabled.
-              if (!canAddLayout(next)) page?.querySelector<HTMLElement>('h2')?.focus()
+              if (!canAddLayout(duplicate(layouts))) page?.querySelector<HTMLElement>('h2')?.focus()
             }}
             onAskDelete={() => {
               setDeleting(layout.id)
@@ -141,7 +143,7 @@ export function LayoutSettings({
               changeAndFocus(
                 () => {
                   setDeleting(undefined)
-                  setLayouts(deleteLayout(layouts, layout.id))
+                  changeLayouts((current) => deleteLayout(current, layout.id))
                 },
                 () => page?.querySelector('h2'),
               )

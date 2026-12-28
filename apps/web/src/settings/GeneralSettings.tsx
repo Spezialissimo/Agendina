@@ -1,6 +1,7 @@
 import type { UserSettings } from '@agendina/contract'
 import type { WeekRule, Weekday } from '@agendina/core'
 import { useLocale } from '../app/AppProviders.tsx'
+import type { UpdateSettings } from '../planner/useSettings.ts'
 import { Switch } from '../app/Switch.tsx'
 import { SettingRow } from './SettingRow.tsx'
 import { weekdayName } from './weekdayName.ts'
@@ -15,7 +16,7 @@ const NUMBERING: { minimalDays: WeekRule['minimalDays']; label: string }[] = [
 
 interface Props {
   settings: UserSettings
-  onChange: (settings: UserSettings) => void
+  onChange: UpdateSettings
 }
 
 /** How weeks are laid out and numbered, and what pages end with. */
@@ -23,7 +24,7 @@ export function GeneralSettings({ settings, onChange }: Props) {
   const locale = useLocale()
   const { weekRule } = settings
   const setWeekRule = (rule: Partial<WeekRule>) => {
-    onChange({ ...settings, weekRule: { ...weekRule, ...rule } })
+    onChange((current) => ({ ...current, weekRule: { ...current.weekRule, ...rule } }))
   }
   const numbering = NUMBERING.some((n) => n.minimalDays === weekRule.minimalDays)
     ? NUMBERING
@@ -77,7 +78,7 @@ export function GeneralSettings({ settings, onChange }: Props) {
           label="Show Linked from"
           checked={settings.linkedFrom}
           onChange={(linkedFrom) => {
-            onChange({ ...settings, linkedFrom })
+            onChange((current) => ({ ...current, linkedFrom }))
           }}
         />
       </SettingRow>

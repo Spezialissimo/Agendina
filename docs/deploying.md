@@ -256,6 +256,9 @@ yourself as a required reviewer under GitHub **Settings → Environments → pro
   Once migration `0003-notes-and-links` has run, don't roll back to a version from before the fix
   "start on a database that a newer release has migrated": it does not start on that database.
 
+  A version that does not know a panel in the stored layouts shows the default settings, and a change
+  of a setting made then can replace the stored layouts.
+
   The next deploy moves traffic forward again. Don't use `--to-latest` by hand after a failed
   deploy: the latest revision is then the one that failed its check.
 
