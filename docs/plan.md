@@ -330,8 +330,9 @@ PRs: 1. docs and ADRs; 2. storage and API; 3. the notes browser; 4. moving and d
 
 Done (branches `docs/notes-and-links`, `feat/notes-storage`, `feat/notes-browser`,
 `feat/notes-move-delete`, `feat/page-links`, `feat/linked-from`, `feat/pinned-note`,
-`feat/phone-notes`; ADR 0016, 0017): notes and links, PRs 1 to 8 (#89 to #95, then the phone),
-pending the user's try-out on their phone. Next: Phase 12.
+`feat/phone-notes`; ADR 0016, 0017): notes and links, PRs 1 to 8 (#89 to #96), pending the user's
+try-out on their phone. Then the review of the whole phase: `fix/start-on-newer-database`, merged
+before #90, and PR 9, `fix/notes-review`. Next: Phase 12.
 
 ### Phase 12 — Layout presets
 Today only Open planner is offered. Keep it small: a few desktop presets, built on the layout

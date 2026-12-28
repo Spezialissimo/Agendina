@@ -407,7 +407,7 @@ describe.each(testDatabases())('page links on $kind', ({ create }) => {
       expect(await backlinks(day(SATURDAY))).toEqual([])
     })
 
-    it('lists notes by title, then weeks and days, newest first', async () => {
+    it('lists each page, in an order that does not depend on the titles', async () => {
       const target = note('root')
       await write(day('2026-12-22'), [target])
       await write(note(A), [target], 'banana')
@@ -420,15 +420,15 @@ describe.each(testDatabases())('page links on $kind', ({ create }) => {
       const pages = await backlinks(target)
 
       expect(pages.map(({ kind, key, title }) => title ?? `${kind} ${key}`)).toEqual([
-        'Apple',
+        `week ${MONDAY}`,
         'banana',
         'Cherry',
-        'day 2026-12-22',
-        `week ${MONDAY}`,
-        `day ${MONDAY}`,
+        'Apple',
         'day 2025-12-31',
+        `day ${MONDAY}`,
+        'day 2026-12-22',
       ])
-      expect(pages[0]).toEqual(
+      expect(pages[3]).toEqual(
         NoteResponse.parse(await (await send('GET', `/notes/note/${C}`)).json()).note,
       )
     })

@@ -33,9 +33,9 @@ export async function removeLinks(trx: Transaction<DB>, noteIds: readonly string
 }
 
 /**
- * The pages that link to `target`, itself left out: notes by title, then weeks and days, newest
- * first. For a week, its first day is a setting (ADR 0005), so any of the seven days from its key
- * stands for it, in a link and as the key of the week page itself.
+ * The pages that link to `target`, itself left out. The client sorts them by title, which is content
+ * that the server does not look at (ADR 0016). For a week, its first day is a setting (ADR 0005), so
+ * any of the seven days from its key stands for it, in a link and as the key of the week page itself.
  */
 export async function listBacklinks(
   db: Database,
@@ -43,7 +43,7 @@ export async function listBacklinks(
   { kind, key }: PageTarget,
 ): Promise<NoteRow[]> {
   const keys = kind === 'week' ? Array.from({ length: 7 }, (_, i) => addDays(key, i)) : [key]
-  const rows = await db
+  return db
     .selectFrom('notes')
     .selectAll()
     .where('user_id', '=', userId)
@@ -57,21 +57,7 @@ export async function listBacklinks(
         .where('target_kind', '=', kind)
         .where('target_key', 'in', keys),
     )
+    .orderBy('kind', 'desc')
+    .orderBy('key')
     .execute()
-  return rows.sort(notesThenNewest)
-}
-
-// A fixed language, so that the order does not depend on the machine the server runs on.
-const byTitle = new Intl.Collator('en')
-
-function notesThenNewest(a: NoteRow, b: NoteRow): number {
-  const isNote = (row: NoteRow) => row.kind === 'note'
-  if (isNote(a) !== isNote(b)) return isNote(a) ? -1 : 1
-  const order = isNote(a) ? byTitle.compare(a.title ?? '', b.title ?? '') : compare(b.key, a.key)
-  // Same title: by key. A week and its first day have the same key: the week first.
-  return order || compare(a.key, b.key) || compare(b.kind, a.kind)
-}
-
-function compare(a: string, b: string): number {
-  return a === b ? 0 : a < b ? -1 : 1
 }

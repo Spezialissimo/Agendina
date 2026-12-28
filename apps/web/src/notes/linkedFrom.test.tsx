@@ -134,6 +134,35 @@ describe('"Linked from"', () => {
       )
     })
 
+    it('lists notes by title, then weeks and days, newest first', async () => {
+      const titles = ['banana', 'Cherry', '', 'Apple', 'banana']
+      for (const [i, title] of titles.entries()) {
+        const key = `4a2a0000-0000-4000-8000-00000000000${String(i)}`
+        await api.createNote({ key, title, parentKey: ROOT_NOTE })
+        await write('note', key, `${String(i)} ${TO_DAY}`)
+      }
+      for (const day of ['2026-10-24', '2025-12-31', '2026-10-19', '2026-10-27']) {
+        await write('day', day, TO_DAY)
+      }
+      await write('week', '2026-10-19', TO_DAY)
+      await open()
+      await text(DAY)
+
+      await waitFor(() => {
+        expect(entries(DAY)).toHaveLength(10)
+      })
+      expect(entries(DAY).map(([title, line]) => (line === 'Monday' ? title : line))).toEqual([
+        ...['2 Monday', '3 Monday', '0 Monday', '4 Monday', '1 Monday'],
+        ...[
+          'Tuesday, Oct 27',
+          'Saturday, Oct 24',
+          'Week 43',
+          'Monday, Oct 19',
+          'Wednesday, Dec 31, 2025',
+        ],
+      ])
+    })
+
     it('does not come before the text, which would push it down', async () => {
       await write('day', '2026-10-24', `to ${TO_DAY}`)
       await write('day', MONDAY, 'here')
