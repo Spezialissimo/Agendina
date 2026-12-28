@@ -1,7 +1,8 @@
 # Agendina
 
 A planner/journal web app that should feel as close as possible to a paper journal, with
-infinitely many digital pages: a week page and day pages written in markdown. Self-hostable.
+infinitely many digital pages: a week page, day pages and notes without a date, written in
+markdown and linked to each other. Self-hostable.
 The full plan and roadmap live in `docs/plan.md`; architectural decisions in `docs/adr/`;
 how we plan, size and review work with Claude Code in `docs/developer-guide.md`.
 
@@ -37,12 +38,21 @@ how we plan, size and review work with Claude Code in `docs/developer-guide.md`.
 - Handlers that run on key presses or clicks must read the current day with `useCurrentDay`
   (the router's location at call time), not from rendered props: React renders a navigation
   slightly later, so a shortcut pressed right after a click would act on the previous day.
+- A page is a day, a week or a note (`PageKind`; `NoteKind` is only day or week). Its text belongs to
+  one `PageDocument` (`src/editor/pageDocument.ts`), which saves, merges and keeps conflicts, also
+  when no editor shows the page. Save a text only through `savePageText`: it sends the list of links,
+  as the server never reads the text (ADR 0017).
+- Which notes are open where, and which panel edits a note shown twice, is decided by pure functions
+  in `packages/core/src/openNotes.ts`; `src/notes/openNotes.ts` holds the state, partly in the
+  browser's history (ADR 0016). Never decide it in a component.
+- What covers the phone's screen keeps clear of the on-screen keyboard with `src/app/visiblePart.ts`.
 - `packages/contract`: Zod schemas + inferred types for every API request/response. Each schema
   and its type share one name (`export const X = z.object(...)`, `export type X = z.infer<...>`).
 - `packages/db`: Kysely database layer (node:sqlite + Postgres), table types, migrations, and
   `testDatabases()` for running a suite on both engines (ADR 0010).
 - `packages/core`: pure domain logic used by web and server. No I/O, no DOM, no clock
-  or randomness except via parameters.
+  or randomness except via parameters. The line diff (`diff3.ts`) is our own, for speed on long
+  pages; tests hold it to the results of `node-diff3`, so it must not choose other lines.
 - `e2e/`: Playwright specs; each project (api, chromium, firefox, webkit) gets its own server
   and in-memory database, so every journey starts on a fresh instance. Wait for autosave by
   polling the API (`savedOnServer`), not for a "Saved" label that may already be showing.
