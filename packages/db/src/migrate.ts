@@ -23,7 +23,10 @@ export async function migrateToLatest(db: Kysely<DB>): Promise<void> {
     // Asked after the refusal, not before the start: a newer release may be migrating meanwhile.
     const newer = await migrationsOfNewerRelease(db)
     if (newer.length > 0) {
-      console.warn(`The database was migrated by a newer release: ${newer.join(', ')}`)
+      const refusal = error instanceof Error ? error.message : JSON.stringify(error)
+      console.warn(
+        `The database was migrated by a newer release: ${newer.join(', ')}. Started all the same after: ${refusal}`,
+      )
       return
     }
     throw error instanceof Error ? error : new Error(`Migration failed: ${JSON.stringify(error)}`)

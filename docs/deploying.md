@@ -243,7 +243,8 @@ yourself as a required reviewer under GitHub **Settings → Environments → pro
 
 ## Day to day
 
-- **Deploy**: merge to `main`, and follow it under **Actions → Deploy**.
+- **Deploy**: merge to `main`, and follow it under **Actions → Deploy**. Merge one pull request at a
+  time, each after the deploy of the one before: a newer commit replaces a deploy that is waiting.
 - **Roll back** to an earlier version of the code (the database stays as it is, see migrations
   above):
 
@@ -251,6 +252,9 @@ yourself as a required reviewer under GitHub **Settings → Environments → pro
   gcloud run revisions list --service agendina --region europe-west3
   gcloud run services update-traffic agendina --region europe-west3 --to-revisions agendina-00012-abc=100
   ```
+
+  Once migration `0003-notes-and-links` has run, don't roll back to a version from before the fix
+  "start on a database that a newer release has migrated": it does not start on that database.
 
   The next deploy moves traffic forward again. Don't use `--to-latest` by hand after a failed
   deploy: the latest revision is then the one that failed its check.

@@ -77,6 +77,10 @@ describe.each(testDatabases())('migrating a $kind database', ({ create, createUn
 
       expect(warn).toHaveBeenCalledOnce()
       expect(warn).toHaveBeenCalledWith(expect.stringContaining(`${NEWER}, ${NEXT}`))
+      // With the refusal itself: another error would be hidden otherwise.
+      expect(warn).toHaveBeenCalledWith(
+        expect.stringContaining(`previously executed migration ${NEWER} is missing`),
+      )
     })
 
     it('lets the next release run its own new migrations afterwards', async () => {
