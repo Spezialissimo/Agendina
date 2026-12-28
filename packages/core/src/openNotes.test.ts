@@ -382,6 +382,11 @@ describe('whereNoteOpens', () => {
         // Nothing else moved.
         const all = resolvedPanels(layout).map(({ id }) => id)
         const after = coversOn(layout, next.covers)
+        const view = panel?.view
+        const under = view?.type === 'pinnedNote' ? view.noteKey : undefined
+        const shownThere =
+          view?.type === 'notesBrowser' ? next.browser : (after[panelId]?.note ?? under)
+        expect(shownThere).toBe(note)
         for (const id of all.filter((id) => id !== panelId)) {
           expect(after[id]).toEqual(coversOn(layout, open.covers)[id])
         }

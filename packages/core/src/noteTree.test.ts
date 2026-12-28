@@ -1,6 +1,6 @@
 import fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
-import { CLEARLY_LESS_THAN_QUADRATIC, SLOW, growthOf } from './growth.testing.ts'
+import { SLOW } from './growth.testing.ts'
 import { ROOT_NOTE, ROOT_TITLE, buildNoteTree, type NoteTree, type TreeNote } from './noteTree.ts'
 
 const note = (key: string, parentKey: string | null = ROOT_NOTE, createdAt = '2026-12-26') =>
@@ -216,12 +216,22 @@ describe('buildNoteTree: many notes', { timeout: SLOW }, () => {
   })
 
   it('a chain of 10,000 notes is read without following each one to the top', () => {
-    expect(buildNoteTree(chain(10_000, ROOT_NOTE)).parentOf('n9999')).toBe('n9998')
+    const LENGTH = 10_000
+    const notes = chain(LENGTH, ROOT_NOTE)
+    for (const inOrder of [notes, notes.toReversed()]) {
+      let reads = 0
+      const counted = inOrder.map(({ parentKey, ...rest }) => ({
+        ...rest,
+        get parentKey() {
+          reads++
+          return parentKey
+        },
+      }))
 
-    const growth = growthOf(2500, (length) => {
-      const notes = chain(length, ROOT_NOTE)
-      return () => buildNoteTree(notes)
-    })
-    expect(growth).toBeLessThan(CLEARLY_LESS_THAN_QUADRATIC)
+      expect(buildNoteTree(counted).parentOf('n9999')).toBe('n9998')
+
+      expect(reads).toBeGreaterThan(0)
+      expect(reads).toBeLessThanOrEqual(3 * LENGTH)
+    }
   })
 })
