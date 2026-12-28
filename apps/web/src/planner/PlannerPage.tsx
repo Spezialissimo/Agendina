@@ -254,7 +254,9 @@ function Planner({
   const openDay = useOpenDay()
   const queryClient = useQueryClient()
   const authClient = useAuthClient()
-  const { settings, isError, saveFailed, update, save, flush } = useSettings()
+  const { settings, isError, saveFailed, update, save, flush } = useSettings({
+    isBeingEdited: editingLayout,
+  })
   const live = useLiveUpdates()
   const [paletteOpen, setPaletteOpen] = useState(false)
   const [calendarOpen, setCalendarOpen] = useState(false)
@@ -980,10 +982,17 @@ function Planner({
   const saveLayout = async () => {
     if (settings === undefined || draft === undefined) return undefined
     const layouts = saveEditedLayout(settings.layouts, { ...draft, screen: 'desktop' })
-    if (layouts !== settings.layouts && !(await save({ ...settings, layouts }))) return undefined
+    const isNew = !settings.layouts.custom.some(({ id }) => id === layouts.active.desktop)
+    let id = layouts.active.desktop
+    if (layouts !== settings.layouts) {
+      const saved = await save({ ...settings, layouts })
+      if (saved === undefined) return undefined
+      // Another device may have made one with the same id meanwhile: this one then got its own.
+      if (isNew) id = saved.layouts.active.desktop
+    }
     // The saved layout may have other drawers on the same edges: all start closed.
     if (draft.editing !== undefined) forgetOpenDrawers(draft.editing)
-    return layouts.active.desktop
+    return id
   }
 
   const busy = paletteOpen || settingsShown || editingLayout || dropping !== undefined

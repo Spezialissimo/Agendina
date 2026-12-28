@@ -1,7 +1,8 @@
-import { act, screen, waitFor } from '@testing-library/react'
+import { OPEN_PLANNER, saveEditedLayout, type Layouts } from '@agendina/core'
+import { act, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Api } from '../api/client.ts'
-import { holdSaves } from '../test/heldSaves.ts'
+import { holdRequests, holdSaves } from '../test/heldSaves.ts'
 import { renderApp } from '../test/render.tsx'
 import { PASSWORD, startTestServer, type TestServer } from '../test/server.ts'
 
@@ -309,5 +310,242 @@ describe('the settings sent as the page is hidden', () => {
     await wait()
 
     expect((await new Api(server.fetch).settings()).weekRule.firstDay).toBe(1)
+  })
+})
+
+describe('settings changed on another device while the planner is open', () => {
+  let server: TestServer
+  /** The other device, straight to the server. */
+  let api: Api
+  let real: TestServer['fetch']
+  let reads: number
+
+  beforeEach(async () => {
+    server = await startTestServer()
+    await server.signup()
+    api = new Api(server.fetch)
+    real = server.fetch
+    reads = 0
+    server.fetch = (input, init) => {
+      if (input === '/api/settings' && (init?.method ?? 'GET') === 'GET') reads += 1
+      return real(input, init)
+    }
+  })
+
+  afterEach(async () => {
+    vi.restoreAllMocks()
+    await server.close()
+  })
+
+  const linkedFrom = () => screen.getByRole('switch', { name: 'Show Linked from' })
+  const firstDay = () => screen.getByRole('combobox', { name: 'Week starts on' })
+  const wait = (ms = 50) => act(() => new Promise((resolve) => setTimeout(resolve, ms)))
+  const open = async (at = 'general') => {
+    const view = renderApp(server, `/day/2026-10-26/settings/${at}`)
+    await screen.findByRole('heading', { name: at === 'general' ? 'General' : 'Layout', level: 2 })
+    await wait()
+    return view
+  }
+  const focusWindow = async () => {
+    act(() => {
+      window.dispatchEvent(new Event('focus'))
+    })
+    await wait()
+  }
+  const elsewhere = async (change: (layouts: Layouts) => Layouts, firstDayThere?: 6) => {
+    const settings = await api.settings()
+    const weekRule = { ...settings.weekRule, firstDay: firstDayThere ?? settings.weekRule.firstDay }
+    await api.saveSettings({ ...settings, weekRule, layouts: change(settings.layouts) })
+  }
+  const add =
+    (name: string) =>
+    (layouts: Layouts): Layouts =>
+      saveEditedLayout(layouts, {
+        editing: undefined,
+        layout: OPEN_PLANNER,
+        screen: 'desktop',
+        name,
+      })
+  const storedNames = async () => (await api.settings()).layouts.custom.map(({ name }) => name)
+  const layoutCards = () =>
+    within(screen.getByRole('list', { name: 'Layouts' }))
+      .getAllByRole('heading', { level: 3 })
+      .map((heading) => heading.textContent)
+
+  it('keeps a layout saved there when a switch is flipped here', async () => {
+    const { user } = await open()
+    await elsewhere(add('Theirs'))
+
+    await user.click(linkedFrom())
+
+    await waitFor(async () => {
+      expect((await api.settings()).linkedFrom).toBe(false)
+    })
+    expect(await storedNames()).toEqual(['Theirs'])
+    // It is here too by now, without a reload.
+    await user.click(screen.getByRole('link', { name: 'Layout' }))
+    expect(layoutCards()).toEqual(['Open planner', 'Theirs'])
+  })
+
+  it('keeps a layout saved there when one is saved here in the editor', async () => {
+    const { user } = await open('layout')
+    await user.click(screen.getByRole('button', { name: 'New layout' }))
+    const name = await screen.findByRole('textbox', { name: 'Layout' })
+    await user.clear(name)
+    await user.type(name, 'Mine')
+    await elsewhere(add('Theirs'))
+
+    await user.click(screen.getByRole('button', { name: 'Save layout' }))
+
+    await screen.findByRole('list', { name: 'Layouts' })
+    expect((await storedNames()).sort()).toEqual(['Mine', 'Theirs'])
+    expect(layoutCards().sort()).toEqual(['Mine', 'Open planner', 'Theirs'])
+    const { layouts } = await api.settings()
+    expect(layouts.custom.find(({ id }) => id === layouts.active.desktop)?.name).toBe('Mine')
+    const card = screen.getByRole('heading', { level: 3, name: 'Mine' }).closest('li')
+    expect(card).toHaveFocus()
+  })
+
+  describe('when a save arrives and its answer is lost', () => {
+    beforeEach(() => {
+      vi.useFakeTimers({ shouldAdvanceTime: true })
+    })
+    afterEach(() => {
+      vi.useRealTimers()
+    })
+    // Given up after ten seconds, and sent again after five.
+    const sentAgain = async (saves: ReturnType<typeof holdSaves>) => {
+      for (const ms of [11_000, 6_000]) await act(() => vi.advanceTimersByTimeAsync(ms))
+      await waitFor(() => {
+        expect(saves.sent).toHaveLength(2)
+      })
+      await saves.release()
+    }
+
+    it('stores a copy once, next to what was saved there since', async () => {
+      await elsewhere(add('Mornings'))
+      const saves = holdSaves(server)
+      const { user } = await open('layout')
+      await user.click(screen.getByRole('button', { name: 'Duplicate Mornings' }))
+      await waitFor(() => {
+        expect(saves.sent).toHaveLength(1)
+      })
+      await saves.deliverWithoutAnswer()
+      await elsewhere(add('Theirs'))
+
+      await sentAgain(saves)
+
+      expect(await storedNames()).toEqual(['Mornings', 'Mornings copy', 'Theirs'])
+    })
+
+    it('stores a change taken back since', async () => {
+      const saves = holdSaves(server)
+      const { user } = await open()
+      await user.click(linkedFrom())
+      await waitFor(() => {
+        expect(saves.sent).toHaveLength(1)
+      })
+      await saves.deliverWithoutAnswer()
+      expect((await api.settings()).linkedFrom).toBe(false)
+
+      await user.click(linkedFrom())
+      await sentAgain(saves)
+
+      expect((await api.settings()).linkedFrom).toBe(true)
+      expect(linkedFrom()).toBeChecked()
+    })
+  })
+
+  it('shows them when the window gets the focus', async () => {
+    await open()
+    await elsewhere((layouts) => layouts, 6)
+
+    await focusWindow()
+
+    await waitFor(() => {
+      expect(firstDay()).toHaveDisplayValue('Saturday')
+    })
+  })
+
+  it('does not read them again while a change here is unsaved', async () => {
+    const saves = holdSaves(server)
+    const { user } = await open()
+    await user.click(linkedFrom())
+    const before = reads
+    await focusWindow()
+    expect(reads).toBe(before)
+
+    await waitFor(() => {
+      expect(saves.sent).toHaveLength(1)
+    })
+    const sending = reads
+    await focusWindow()
+    expect(reads).toBe(sending)
+    expect(linkedFrom()).not.toBeChecked()
+    await saves.release()
+  })
+
+  it('does not read them again while a layout is being edited', async () => {
+    const { user } = await open('layout')
+    await user.click(screen.getByRole('button', { name: 'New layout' }))
+    await screen.findByRole('textbox', { name: 'Layout' })
+    const before = reads
+
+    await focusWindow()
+
+    expect(reads).toBe(before)
+  })
+
+  it('does not undo a change saved while they are being read', async () => {
+    const { user } = await open()
+    const answers = holdRequests(server, /^GET \/api\/settings$/, 'answer')
+    await focusWindow()
+    expect(answers.count()).toBe(1)
+    // Only this read is slow: the next ones are answered.
+    const slow = server.fetch
+    server.fetch = real
+
+    await user.selectOptions(firstDay(), 'Sunday')
+    await waitFor(async () => {
+      expect((await api.settings()).weekRule.firstDay).toBe(7)
+    })
+    await wait()
+    server.fetch = slow
+    await answers.release()
+    await wait()
+
+    expect(firstDay()).toHaveDisplayValue('Sunday')
+  })
+
+  it('sends a change once when the page is hidden while they are read for it', async () => {
+    const saves = holdSaves(server)
+    const { user } = await open()
+    const answers = holdRequests(server, /^GET \/api\/settings$/, 'answer')
+    await user.selectOptions(firstDay(), 'Sunday')
+    await waitFor(() => {
+      expect(answers.count()).toBe(1)
+    })
+    act(() => {
+      window.dispatchEvent(new Event('pagehide'))
+    })
+    expect(saves.sent).toHaveLength(1)
+
+    await answers.release()
+    await wait()
+
+    // Of two under way, the older could arrive last.
+    expect(saves.sent).toHaveLength(1)
+    for (let i = 0; i < 3; i++) await saves.release()
+    expect((await api.settings()).weekRule.firstDay).toBe(7)
+  })
+
+  it('says nothing when they cannot be read again', async () => {
+    await open()
+    server.setOffline(true)
+
+    await focusWindow()
+
+    expect(screen.queryByText('Your settings could not be loaded.')).not.toBeInTheDocument()
+    expect(firstDay()).toHaveDisplayValue('Monday')
   })
 })

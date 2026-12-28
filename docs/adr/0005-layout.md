@@ -267,6 +267,10 @@ editor refinement above says about placeholders and about controls on every page
   Cancel and Save are off meanwhile (what is under way cannot be undone); Back asks.
 - Settings are sent one request at a time (`planner/useSettings.ts`), so that an older one never
   arrives last; a change made meanwhile is sent after.
+- All settings are stored at once, so a change is first merged into what the server has by then
+  (`mergeSettings` in `core`): a planner left open for days does not undo what another device saved.
+  They are also read again when the window gets the focus. There is no revision: of two devices that
+  save within the same moment, or for a change sent as the tab closes, the last one still wins.
 - The code is in `apps/web/src/layoutEditor/`.
 - A settings request without an answer is given up after 10 seconds (`api/client.ts`) and counts
   as failed, so that it does not hold up later changes or Sign out.

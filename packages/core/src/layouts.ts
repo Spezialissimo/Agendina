@@ -156,7 +156,7 @@ export function duplicateLayout(layouts: Layouts, id: string): Layouts {
   if (original === undefined || !canAddLayout(layouts)) return layouts
   const after = layouts.custom.findIndex((c) => c.id === id) + 1
   const copy = {
-    id: nextLayoutId(layouts),
+    id: freeLayoutId(layouts.custom),
     name: copyName(layouts, original.name),
     layout: original.layout,
   }
@@ -247,13 +247,14 @@ export function adoptLegacyLayout(layouts: Layouts, layout: Layout): Layouts {
 }
 
 function addCustom(layouts: Layouts, layout: Layout, screen: Screen): Layouts {
-  const id = nextLayoutId(layouts)
+  const id = freeLayoutId(layouts.custom)
   const name = nextLayoutName(layouts)
   return selectLayout({ ...layouts, custom: [...layouts.custom, { id, name, layout }] }, screen, id)
 }
 
-function nextLayoutId(layouts: Layouts): string {
-  const ids = layouts.custom.map((c) => c.id)
+/** An id that none of `custom` has. */
+export function freeLayoutId(custom: readonly CustomLayout[]): string {
+  const ids = custom.map((c) => c.id)
   return `custom-${String(highest(ids, /^custom-(\d+)$/) + 1)}`
 }
 
