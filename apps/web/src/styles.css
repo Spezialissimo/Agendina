@@ -1151,8 +1151,8 @@ button.week-grid-row[aria-current] {
   animation: phone-page-in 180ms cubic-bezier(0.2, 0, 0, 1) 40ms both;
 }
 
-::view-transition-new(*.phone-page.first) {
-  animation-name: phone-first-page-in;
+::view-transition-new(*.phone-page.from-above) {
+  animation-name: phone-page-in-from-above;
 }
 
 @keyframes phone-page-in {
@@ -1162,7 +1162,7 @@ button.week-grid-row[aria-current] {
   }
 }
 
-@keyframes phone-first-page-in {
+@keyframes phone-page-in-from-above {
   from {
     opacity: 0;
     transform: translateY(-1.5rem);
@@ -2681,6 +2681,7 @@ button.week-grid-row[aria-current] {
   }
 
   .note-header .page-tools {
+    align-self: center;
     margin: 10px 0 4px 8px;
   }
 
@@ -5160,9 +5161,8 @@ a.button {
 }
 
 /* The page open on a phone has no edge of its own, as drawn: it is the only one. With the
-   keyboard in use it has, to say where typing goes (useKeyboardUser.ts). A note over a page has it
-   always: it parts the two. */
-:root:not([data-keyboard]) .planner[data-screen='phone'] .page[data-writing]:not(.covered > .page) {
+   keyboard in use it has, to say where typing goes (useKeyboardUser.ts). A note has it always. */
+:root:not([data-keyboard]) .planner[data-screen='phone'] .page[data-writing]:not(.note-page) {
   border-color: var(--rule);
 }
 
@@ -5172,8 +5172,16 @@ a.button {
   font-size: 16px;
 }
 
-.planner[data-screen='phone'] .covered > .page {
+.planner[data-screen='phone'] .note-page {
   padding: 6px 22px 22px;
+}
+
+.planner[data-screen='phone'] .note-page > .page-body {
+  margin-top: 6px;
+}
+
+.planner[data-screen='phone'] .note-card .editor {
+  margin-top: 0;
 }
 
 .planner[data-screen='phone'] .note-path,
@@ -5183,6 +5191,23 @@ a.button {
 
 .planner[data-screen='phone'] .note-header .note-new {
   min-height: 50px;
+}
+
+/* A phone on its side, or with its keyboard up, has no room for a page between the bars: the parts
+   scroll, and the open one is as high as it takes to read and write in it. */
+@media (max-height: 500px) {
+  .planner[data-screen='phone'] .accordion-column {
+    overflow-y: auto;
+  }
+
+  .planner[data-screen='phone'] .accordion-child {
+    flex: 1 0 380px;
+  }
+
+  /* Inside, where the scrolled part does not cut it off. */
+  .planner[data-screen='phone'] .accordion-bar:focus-visible {
+    outline-offset: -2px;
+  }
 }
 
 /* Settings on the phone: a screen for the list of categories, and one for each. */
@@ -5466,6 +5491,17 @@ a.button {
   .note-path-measured,
   .note-path button {
     min-height: 44px;
+  }
+
+  /* A short title is drawn narrower than a finger: the touch area reaches further. */
+  .note-path button {
+    position: relative;
+  }
+
+  .note-path button::after {
+    content: '';
+    position: absolute;
+    inset: 0 min(0px, (100% - 44px) / 2);
   }
 
   .template-switch button {

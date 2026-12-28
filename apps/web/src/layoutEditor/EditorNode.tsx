@@ -1,4 +1,4 @@
-import { setSplitSizes, type AccordionNode, type LayoutNode } from '@agendina/core'
+import { openChildId, setSplitSizes, type AccordionNode, type LayoutNode } from '@agendina/core'
 import { SplitView } from '../planner/LayoutView.tsx'
 import { useEditor } from './editorContext.ts'
 import { EditorPanel } from './EditorPanel.tsx'
@@ -29,11 +29,8 @@ export function holds(node: LayoutNode, panelId: string | undefined): boolean {
 function EditorAccordion({ accordion }: { accordion: AccordionNode }) {
   const { layout, selected, drag, opened, select, open } = useEditor()
   const active = drag?.panelId ?? selected
-  const openId = (
-    accordion.children.find((c) => holds(c.node, active)) ??
-    accordion.children.find((c) => c.node.id === opened[accordion.id]) ??
-    accordion.children[0]
-  )?.node.id
+  const openId =
+    accordion.children.find((c) => holds(c.node, active))?.node.id ?? openChildId(accordion, opened)
   return (
     <div className={`accordion accordion-${accordion.direction}`}>
       {accordion.children.map(({ node }) => {

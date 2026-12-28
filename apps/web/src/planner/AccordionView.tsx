@@ -1,5 +1,5 @@
 import { openChildId, type OpenChildren, type ResolvedNode, type WeekRule } from '@agendina/core'
-import type { CSSProperties, ReactNode } from 'react'
+import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { useLocale, useScreen } from '../app/AppProviders.tsx'
 import { ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon, ChevronUpIcon } from '../app/icons.tsx'
 import { usePlannerContext } from './PlannerContext.tsx'
@@ -21,6 +21,22 @@ export function AccordionView({ accordion, open, onOpen, renderChild }: Props) {
   const openId = openChildId(accordion, open)
   const phone = useScreen() === 'phone'
   const openIndex = accordion.children.findIndex((c) => c.node.id === openId)
+  // Where the open page's bar was: above or below the page that was open before.
+  const [last, setLast] = useState({ openIndex, fromAbove: false })
+  if (last.openIndex !== openIndex) {
+    setLast({ openIndex, fromAbove: openIndex < last.openIndex })
+  }
+  // Where the phone's parts scroll, for want of height, the one that opens comes into view.
+  const parts = useRef<HTMLDivElement>(null)
+  const inView = useRef(openId)
+  useLayoutEffect(() => {
+    if (inView.current === openId) return
+    inView.current = openId
+    const part = parts.current?.querySelector(':scope > .accordion-child')
+    if (!phone || parts.current === null || part == null) return
+    const { top } = parts.current.getBoundingClientRect()
+    parts.current.scrollTop += part.getBoundingClientRect().top - top
+  }, [openId, phone])
   /** Points from a bar towards the room its page would open in. */
   const chevron = (index: number) => {
     const before = index < openIndex
@@ -28,7 +44,7 @@ export function AccordionView({ accordion, open, onOpen, renderChild }: Props) {
     return before ? <ChevronRightIcon /> : <ChevronLeftIcon />
   }
   return (
-    <div className={`accordion accordion-${accordion.direction}`}>
+    <div ref={parts} className={`accordion accordion-${accordion.direction}`}>
       {accordion.children.map(({ node }, index) =>
         node.id === openId ? (
           <div
@@ -36,7 +52,7 @@ export function AccordionView({ accordion, open, onOpen, renderChild }: Props) {
             className="accordion-child"
             style={
               phone
-                ? pageMotion(accordion.id, node.id, index)
+                ? pageMotion(accordion.id, node.id, last.fromAbove)
                 : { viewTransitionName: slotName(accordion.id, node.id) }
             }
             data-accordion={accordion.id}
@@ -80,12 +96,12 @@ function slotName(accordionId: string, childId: string): string {
 /**
  * On the phone, a page and its bar have names of their own, so that neither grows into the other:
  * resizing a slot runs on the main thread and stutters there. The bars fade, and the page opening
- * fades in sliding from the side its bar was on (the first page from above, the others from below).
+ * fades in sliding from the side its bar was on.
  */
-function pageMotion(accordionId: string, childId: string, index: number): CSSProperties {
+function pageMotion(accordionId: string, childId: string, fromAbove: boolean): CSSProperties {
   return {
     viewTransitionName: `${slotName(accordionId, childId)}-page`,
-    viewTransitionClass: index === 0 ? 'phone-page first' : 'phone-page',
+    viewTransitionClass: fromAbove ? 'phone-page from-above' : 'phone-page',
   }
 }
 

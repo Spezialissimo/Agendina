@@ -55,6 +55,8 @@ export interface AccordionNode {
   id: string
   /** 'column': bars one above the other; 'row': bars side by side (vertical). */
   direction: 'row' | 'column'
+  /** The id of the child open when nothing is remembered; without it the first. */
+  initial?: string
   children: { node: LayoutNode; size: number }[]
 }
 
@@ -152,6 +154,7 @@ export type ResolvedNode =
       type: 'accordion'
       id: string
       direction: 'row' | 'column'
+      initial?: string
       children: { node: ResolvedNode; size: number }[]
     }
 
@@ -169,12 +172,14 @@ export interface ResolvedLayout {
 
 export const MIN_PANE_SIZE = 0.15
 
-/** The phone's layout: the day and the week folded into an accordion, one open at a time. */
+/** The phone's layout: the notes, the day and the week in an accordion, one open at a time. */
 export const PHONE_JOURNAL: Layout = layoutOf({
   type: 'accordion',
   id: 'phone-pages',
   direction: 'column',
+  initial: 'day',
   children: [
+    { size: 0.5, node: { type: 'panel', id: 'notes', panel: { type: 'notesBrowser' } } },
     {
       size: 0.5,
       node: { type: 'panel', id: 'day', panel: { type: 'note', kind: 'day', offset: 0 } },

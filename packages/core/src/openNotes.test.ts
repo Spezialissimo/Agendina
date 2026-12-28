@@ -4,6 +4,7 @@ import { drawerWithPage, revealPage } from './accordions.ts'
 import { ISO_WEEK } from './calendar.ts'
 import {
   DRAWER_EDGES,
+  PHONE_JOURNAL,
   layoutOf,
   resolveLayout,
   selectedNote,
@@ -12,6 +13,7 @@ import {
 } from './layout.ts'
 import { anyLayoutWithDrawers, pinnedKey } from './layoutArbitrary.testing.ts'
 import {
+  changedPanels,
   coversOn,
   openNoteAt,
   pageId,
@@ -330,6 +332,29 @@ describe('whereNoteOpens', () => {
     })
   })
 
+  describe('over the page that it is opened from, as on the phone', () => {
+    const phone = resolveLayout(PHONE_JOURNAL, '2026-12-26', ISO_WEEK)
+    const at = (from: string | undefined, open = nothing) =>
+      whereNoteOpens(phone, open, ALL_CLOSED, 'plan', from, { overItsPage: true })
+
+    it('covers that page rather than take the browser', () => {
+      expect(at('day')).toEqual({ panelId: 'day', action: 'cover' })
+      expect(at('week')).toEqual({ panelId: 'week', action: 'cover' })
+    })
+
+    it('takes the browser from there, and from nowhere', () => {
+      expect(at('notes')).toEqual({ panelId: 'notes', action: 'browse' })
+      expect(at(undefined)).toEqual({ panelId: 'notes', action: 'browse' })
+    })
+
+    it('goes to a closed part that has the note', () => {
+      const there = (panelId: string) => ({ panelId, action: 'focus' })
+
+      expect(at('day', { browser: 'plan', covers: {} })).toEqual(there('notes'))
+      expect(at('week', { browser: 'root', covers: { day: cover('plan') } })).toEqual(there('day'))
+    })
+  })
+
   it('follows its rules in order in any layout, and the note is then on screen', () => {
     fc.assert(
       fc.property(anyState, anyNote, fc.nat(), ({ layout, open, on }, note, pick) => {
@@ -393,6 +418,20 @@ describe('whereNoteOpens', () => {
         if (action === 'focus') expect(next).toEqual(open)
       }),
     )
+  })
+})
+
+describe('changedPanels', () => {
+  const phone = resolveLayout(PHONE_JOURNAL, '2026-12-26', ISO_WEEK)
+  const before: OpenNotes = { browser: 'root', covers: { day: cover('plan') } }
+
+  it('names the panels that show another note, or a note no more', () => {
+    expect(changedPanels(phone, before, before)).toEqual([])
+    expect(changedPanels(phone, before, { ...before, browser: 'plan' })).toEqual(['notes'])
+    expect(changedPanels(phone, before, { ...before, covers: {} })).toEqual(['day'])
+    expect(
+      changedPanels(phone, before, { browser: 'root', covers: { day: cover('home') } }),
+    ).toEqual(['day'])
   })
 })
 

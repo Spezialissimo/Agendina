@@ -557,3 +557,180 @@ test('writes at the end of a long page that is linked to, above the keyboard', a
   expect(last?.y).toBeGreaterThan((heading?.y ?? 0) + (heading?.height ?? 0))
   expect((last?.y ?? 0) + (last?.height ?? 0)).toBeLessThanOrEqual(height - 300)
 })
+
+/** A note of this run's own, "Garden …", with "Beans …" in it and a day that links to it. */
+async function plantGarden(page: Page, date: string) {
+  const headers = { origin: new URL(page.url()).origin }
+  const [garden, beans] = [crypto.randomUUID(), crypto.randomUUID()]
+  const run = garden.slice(0, 6)
+  const [title, inside] = [`Garden ${run}`, `Beans ${run}`]
+  const post = async (data: object) => {
+    expect((await page.request.post('/api/notes/note', { headers, data })).ok()).toBe(true)
+  }
+  await post({ key: garden, title, parentKey: 'root' })
+  await post({ key: beans, title: inside, parentKey: garden })
+  const url = `/api/notes/day/${date}`
+  // Written already when the test is run again on the same server.
+  const found = await page.request.get(url)
+  const baseRevision = found.ok() ? NoteResponse.parse(await found.json()).note.revision : 0
+  const data = { baseRevision, content: `See [the garden](/note/${garden})\n\nThen` }
+  expect((await page.request.put(url, { headers, data })).ok()).toBe(true)
+  return { garden, beans, title, inside }
+}
+
+const partBar = (page: Page, name: string | RegExp) =>
+  page.locator('.accordion-bar').filter({ hasText: name })
+
+const isWriting = (page: Page) =>
+  page.evaluate<boolean>("document.activeElement?.closest('.cm-editor, textarea') != null")
+
+test('has the notes in a part of their own, and each part keeps what is open in it', async ({
+  page,
+}) => {
+  const date = '2027-06-08'
+  const { title, inside } = await plantGarden(page, date)
+  await page.goto(`/day/${date}`)
+  const shows = (name: string) =>
+    expect(page.getByRole('region', { name, exact: true })).toBeVisible()
+  const day = dayPage(page, date)
+  await expect(day).toBeVisible()
+
+  await partBar(page, /^Notes$/).tap()
+  await page.getByRole('button', { name: title }).tap()
+  await shows(title)
+  expect(await isWriting(page)).toBe(false)
+  for (const target of [
+    partBar(page, 'Tuesday'),
+    partBar(page, /^Week/),
+    page.getByRole('button', { name: 'More for this note' }),
+    page.getByRole('button', { name: 'New note here' }),
+    page.getByRole('button', { name: /^Aa/ }),
+    page.getByRole('navigation', { name: 'Where this note is' }).getByRole('button'),
+  ]) {
+    const box = await target.boundingBox()
+    expect(box?.height).toBeGreaterThanOrEqual(44)
+  }
+  expect(await offendersWiderThanScreen(page)).toEqual([])
+
+  await partBar(page, 'Tuesday').tap()
+  await page.getByRole('link', { name: 'the garden' }).tap()
+  // Open in the closed part above: there it is.
+  await shows(title)
+  await expect(partBar(page, 'Tuesday')).toBeVisible()
+  await page.getByRole('button', { name: inside }).tap()
+  await shows(inside)
+  await partBar(page, 'Tuesday').tap()
+  await page.getByRole('link', { name: 'the garden' }).tap()
+  const edge = page.getByRole('button', { name: 'Back to Tuesday, Jun 8', exact: true })
+  await expect(edge).toBeVisible()
+  await shows(title)
+
+  await page.reload()
+  await expect(edge).toBeVisible()
+  await shows(title)
+  await partBar(page, /^Notes$/).tap()
+  await shows(inside)
+
+  // Back shows what it undoes: the note over the day, then the one inside the garden.
+  await page.goBack()
+  await expect(day).toBeVisible()
+  await page.goBack()
+  await shows(title)
+  await expect(partBar(page, 'Tuesday')).toBeVisible()
+  expect(await isWriting(page)).toBe(false)
+})
+
+test('goes on with a note when the phone is turned, with nothing lost', async ({ page }) => {
+  const date = '2027-06-15'
+  const { garden, title } = await plantGarden(page, date)
+  await page.goto(`/note/${garden}`)
+  const note = page.getByRole('region', { name: title, exact: true })
+  await expect(note).toBeVisible()
+  await expect(partBar(page, /^Week/)).toBeVisible()
+  const editor = note.getByRole('textbox', { name: title, exact: true })
+  await editor.tap()
+  await page.keyboard.type('Plant them')
+
+  const size = page.viewportSize() ?? { width: 0, height: 0 }
+  await page.setViewportSize({ width: 667, height: 375 })
+  await expect(editor).toHaveText('Plant them')
+  await expect(editor).toBeFocused()
+  await page.keyboard.type(' in May')
+  await savedOnServer(page, `note/${garden}`, 'Plant them in May')
+  expect(await offendersWiderThanScreen(page)).toEqual([])
+
+  // Enough of the page to read, and the bars are there to scroll to.
+  const box = await note.boundingBox()
+  expect(Math.min(375, (box?.y ?? 375) + (box?.height ?? 0)) - (box?.y ?? 0)).toBeGreaterThan(200)
+  await partBar(page, /^Week/).tap()
+  const week = page.locator('[data-page-kind="week"]')
+  await expect(week).toBeVisible()
+  expect((await week.boundingBox())?.y).toBeLessThan(130)
+  await partBar(page, /^Notes$/).tap()
+  await expect(editor).toHaveText('Plant them in May')
+
+  await page.setViewportSize({ width: 1200, height: 800 })
+  await expect(editor).toHaveText('Plant them in May')
+  await page.setViewportSize(size)
+  await expect(editor).toHaveText('Plant them in May')
+  await expect(partBar(page, /^Week/)).toBeInViewport({ ratio: 1 })
+})
+
+test('gives the levels above a note room for a finger, also with a short title', async ({
+  page,
+}) => {
+  const headers = { origin: new URL(page.url()).origin }
+  const { garden } = await plantGarden(page, '2027-06-29')
+  const [short, leaf] = [crypto.randomUUID(), crypto.randomUUID()]
+  for (const data of [
+    { key: short, title: 'It', parentKey: garden },
+    { key: leaf, title: 'Leaf', parentKey: short },
+  ])
+    expect((await page.request.post('/api/notes/note', { headers, data })).ok()).toBe(true)
+  await page.goto(`/note/${leaf}`)
+  const level = page
+    .getByRole('navigation', { name: 'Where this note is' })
+    .getByRole('button', { name: 'It', exact: true })
+  const box = await level.boundingBox()
+  if (box === null) throw new Error('no level')
+  expect(box.width).toBeLessThan(44)
+  expect(box.height).toBeGreaterThanOrEqual(44)
+
+  // Beside the title, as far as a target of 44px reaches. A tap finds a button that is near it too.
+  await page.mouse.click(box.x + box.width / 2 + 20, box.y + box.height / 2)
+
+  await expect(page.getByRole('region', { name: 'It', exact: true })).toBeVisible()
+})
+
+test('makes, moves and deletes a note', async ({ page }) => {
+  const { garden, title, inside } = await plantGarden(page, '2027-06-22')
+  await page.goto(`/note/${garden}`)
+  const field = page.getByRole('textbox', { name: 'Title', exact: true })
+  await expect(field).toHaveValue(title)
+  const more = page.getByRole('button', { name: 'More for this note' })
+
+  await page.getByRole('button', { name: 'New note here' }).tap()
+  // The one tap that is for writing.
+  await expect(field).toBeFocused()
+  await page.keyboard.type('Peas')
+  await expect(page.getByRole('region', { name: 'Peas', exact: true })).toBeVisible()
+
+  await more.tap()
+  await page.getByRole('menuitem', { name: 'Move to…' }).tap()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByRole('treeitem', { name: inside }).tap()
+  await dialog.getByRole('button', { name: `Move to ${inside}` }).tap()
+  await expect(dialog).toBeHidden()
+  await expect(
+    page.getByRole('navigation', { name: 'Where this note is' }).getByRole('button').last(),
+  ).toHaveText(inside)
+
+  await more.tap()
+  await page.getByRole('menuitem', { name: 'Delete…' }).tap()
+  await page
+    .getByRole('dialog')
+    .or(page.getByRole('alertdialog'))
+    .getByRole('button', { name: /^Delete/ })
+    .tap()
+  await expect(page.getByRole('region', { name: inside, exact: true })).toBeVisible()
+})

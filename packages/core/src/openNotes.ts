@@ -150,7 +150,8 @@ export interface Opening {
  * Where `note` opens: where it is already, on screen or not; or else in the notes browser; or else
  * over a pinned note, that in panel `from`, which it was opened from, or the first; or else over the
  * page in panel `from`. Without such a page, over the selected one, or any other on screen.
- * Undefined only for a layout without a page.
+ * Undefined only for a layout without a page. With `overItsPage`, as on the phone, a note that is
+ * opened from a page lies over that, also with a notes browser.
  */
 export function whereNoteOpens(
   layout: ResolvedLayout,
@@ -158,6 +159,7 @@ export function whereNoteOpens(
   on: OnScreen,
   note: string,
   from: string | undefined,
+  { overItsPage = false }: { overItsPage?: boolean } = {},
 ): Opening | undefined {
   const all = resolvedPanels(layout)
   for (const shown of [shownNotes(layout, open, on), notesIn(all, open)]) {
@@ -166,6 +168,9 @@ export function whereNoteOpens(
   }
   const pinned = all.find(({ view }) => isPinned(view, note))
   if (pinned !== undefined) return { panelId: pinned.id, action: 'uncover' }
+  const pages = (panels: ResolvedPanel[]) => panels.filter(({ view }) => view.type === 'note')
+  const source = pages(all).find(({ id }) => id === from)
+  if (overItsPage && source !== undefined) return { panelId: source.id, action: 'cover' }
   const browser = all.find(({ view }) => view.type === 'notesBrowser')
   if (browser !== undefined) return { panelId: browser.id, action: 'browse' }
 
@@ -173,16 +178,10 @@ export function whereNoteOpens(
   const over = pins.find(({ id }) => id === from) ?? pins[0]
   if (over !== undefined) return { panelId: over.id, action: 'cover' }
 
-  const pages = (panels: ResolvedPanel[]) => panels.filter(({ view }) => view.type === 'note')
   const visible = pages(panelsOnScreen(layout, on))
   const selected = (kind: NoteView['kind']) =>
     visible.find(({ view }) => view.type === 'note' && view.selected && view.kind === kind)
-  const page =
-    pages(all).find(({ id }) => id === from) ??
-    selected('day') ??
-    selected('week') ??
-    visible[0] ??
-    pages(all)[0]
+  const page = source ?? selected('day') ?? selected('week') ?? visible[0] ?? pages(all)[0]
   return page && { panelId: page.id, action: 'cover' }
 }
 
@@ -200,6 +199,15 @@ export function openNoteAt(
   const over = view && pageUnder(view)
   if (over === undefined) return open
   return { ...open, covers: { ...open.covers, [panelId]: { note, over } } }
+}
+
+/** The panels of `layout`, on screen or not, that show something else with `after` than `before`. */
+export function changedPanels(layout: ResolvedLayout, before: OpenNotes, after: OpenNotes) {
+  const noteAt = ({ id, view }: ResolvedPanel, { browser, covers }: OpenNotes) =>
+    view.type === 'notesBrowser' ? browser : covers[id]?.note
+  return resolvedPanels(layout)
+    .filter((panel) => noteAt(panel, before) !== noteAt(panel, after))
+    .map(({ id }) => id)
 }
 
 /** `open` without the note that lies over the page in panel `panelId`. */

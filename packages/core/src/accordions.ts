@@ -11,15 +11,15 @@ import {
 /** Accordion id → id of its open child. Ids that no longer exist are ignored. */
 export type OpenChildren = Readonly<Record<string, string>>
 
-/** The id of the open child: the stored one if it still is a child, else the first. */
+/** The id of the open child: the stored one if it still is a child, else the initial, else the first. */
 export function openChildId(
-  accordion: { id: string; children: { node: { id: string } }[] },
+  { id, initial, children }: { id: string; initial?: string; children: { node: { id: string } }[] },
   open: OpenChildren,
 ): string {
-  const stored = open[accordion.id]
-  if (stored !== undefined && accordion.children.some((child) => child.node.id === stored))
-    return stored
-  return accordion.children[0]?.node.id ?? ''
+  const found = [open[id], initial].find((wanted) =>
+    children.some(({ node }) => node.id === wanted),
+  )
+  return found ?? children[0]?.node.id ?? ''
 }
 
 /** A page of a layout: the day or week it is, or the panel that shows it. */
