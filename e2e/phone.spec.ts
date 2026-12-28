@@ -549,6 +549,11 @@ test('writes at the end of a long page that is linked to, above the keyboard', a
   await put(date, lines, [], 2)
   await expect(day).toContainText('line 1')
   await page.setViewportSize({ width, height: height - 300 })
+  // The page scrolls to its cursor in a window this low. A tap in that same moment, which only a
+  // test can make, would scroll it once more.
+  await page.evaluate(
+    'new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))',
+  )
   await day.getByText('line 40', { exact: true }).tap()
   await page.keyboard.type(' too')
   const last = await day.getByText(/^line 40/).boundingBox()
@@ -676,6 +681,57 @@ test('goes on with a note when the phone is turned, with nothing lost', async ({
   await expect(partBar(page, /^Week/)).toBeInViewport({ ratio: 1 })
 })
 
+test('shows the open part on its side, whether turned or loaded so', async ({ page }) => {
+  const size = page.viewportSize() ?? { width: 0, height: 0 }
+  const side = { width: 667, height: 375 }
+  const parts = page.locator('.accordion-column')
+  const week = page.locator('[data-page-kind="week"]')
+  /** How far the open part starts below the top of where the parts scroll. */
+  const below = async (part: Locator) =>
+    Math.round(((await part.boundingBox())?.y ?? 0) - ((await parts.boundingBox())?.y ?? 0))
+  await page.goto('/day/2027-07-06')
+  await partBar(page, /^Week/).tap()
+  await expect(week).toBeVisible()
+  const key = String(await week.getAttribute('data-page-key'))
+  const path = `/api/notes/week/${key}`
+  const content = Array.from({ length: 40 }, (_, i) => `line ${String(i + 1)}`).join('\n')
+  const headers = { origin: new URL(page.url()).origin }
+  // Written already when the test is run again on the same server.
+  const found = await page.request.get(path)
+  const baseRevision = found.ok() ? NoteResponse.parse(await found.json()).note.revision : 0
+  const data = { content, baseRevision }
+  expect((await page.request.put(path, { headers, data })).ok()).toBe(true)
+
+  await page.setViewportSize(side)
+  await expect.poll(() => below(week)).toBe(0)
+
+  // Only then: where one scrolls from there is one's own.
+  await page.evaluate("document.querySelector('.accordion-column').scrollTop = 0")
+  expect(await below(week)).toBeGreaterThan(0)
+  await page.setViewportSize({ width: 667, height: 350 })
+  await page.evaluate(
+    'new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))',
+  )
+  expect(await below(week)).toBeGreaterThan(0)
+
+  await page.reload()
+  await expect(week).toBeVisible()
+  await expect.poll(() => below(week)).toBe(0)
+
+  // With the cursor in it, the line being written shows.
+  await page.setViewportSize(size)
+  await week.getByText('line 9', { exact: true }).tap()
+  await page.keyboard.press('End')
+  await page.keyboard.type('!')
+  const written = week.getByText('line 9!', { exact: true })
+  await savedOnServer(page, `week/${key}`, /line 9!/)
+  await page.setViewportSize(side)
+  await expect(written).toBeInViewport({ ratio: 1 })
+  // The text scrolls for it, not the page's header out of view.
+  expect(await below(week)).toBe(0)
+  expect(await isWriting(page)).toBe(true)
+})
+
 test('gives the levels above a note room for a finger, also with a short title', async ({
   page,
 }) => {
@@ -789,6 +845,11 @@ test('asks where a new note goes at the bottom, and goes on in the text afterwar
     await page.setViewportSize(size)
     await expectAtBottom(page, dialog)
   }
+  // The window that grows again counts as the keyboard closing, which takes the cursor out of the
+  // text (softKeyboard.ts). That comes first, not just after the focus is back.
+  await page.evaluate(
+    'new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))',
+  )
 
   await page.keyboard.press('Escape')
   await expect(dialog).toBeHidden()
@@ -886,7 +947,15 @@ test('has the list that "[[" opens in sight at the end of a note over a day', as
   await page.keyboard.type(' [[we')
   const list = page.getByRole('listbox', { name: 'Link to' })
   await expect(list).toBeVisible()
-  await page.evaluate("document.querySelector('.accordion-column').scrollTo(0, 0)")
+  // Up, out of where they show but not out of the window or of its page.
+  await page.evaluate(`{
+    const top = (element) => element.getBoundingClientRect().top
+    const parts = document.querySelector('.accordion-column')
+    const body = document.querySelector('.note-page .page-body')
+    parts.scrollTo(0, parts.scrollHeight)
+    const line = [...body.querySelectorAll('.cm-line')].at(-1)
+    body.scrollTop += top(line) - top(body) - 8
+  }`)
   await expect(text.getByText(/^line 40/)).not.toBeInViewport()
   await expect(list).toBeHidden()
 })

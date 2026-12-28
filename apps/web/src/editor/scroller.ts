@@ -25,6 +25,24 @@ export const clearOfEdge = EditorView.scrollMargins.of((view) => {
 })
 
 /**
+ * Shows the cursor of `view`, whose page may reach below the edge of `outer`, which scrolls too.
+ * The text scrolls first, so that the header of the page goes out of view only if it must.
+ */
+export function showCursorIn(view: EditorView, outer: HTMLElement): void {
+  const { head } = view.state.selection.main
+  const at = view.coordsAtPos(head)
+  const scroller = scrollerAround(view)
+  if (at !== null && scroller !== undefined) {
+    const bottom = Math.min(
+      scroller.getBoundingClientRect().bottom,
+      outer.getBoundingClientRect().bottom,
+    )
+    scroller.scrollTop += Math.max(0, at.bottom + roomBelow(scroller) - bottom)
+  }
+  view.dispatch({ effects: EditorView.scrollIntoView(head, { y: 'nearest', yMargin: 0 }) })
+}
+
+/**
  * Makes `change`, which another device made, with the line at the top of what shows left where it
  * is. CodeMirror sees to that in a scroller of its own, but in one around it only with the focus.
  */

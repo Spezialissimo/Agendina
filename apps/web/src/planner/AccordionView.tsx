@@ -1,7 +1,16 @@
 import { openChildId, type OpenChildren, type ResolvedNode, type WeekRule } from '@agendina/core'
-import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from 'react'
 import { useLocale, useScreen } from '../app/AppProviders.tsx'
 import { ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon, ChevronUpIcon } from '../app/icons.tsx'
+import { focusedEditor } from '../editor/focusedEditor.ts'
+import { showCursorIn } from '../editor/scroller.ts'
 import { usePlannerContext } from './PlannerContext.tsx'
 import { nodeTitle, pageLabel, pageSubtitle, pageTitle, viewTitle } from './weeks.ts'
 
@@ -26,17 +35,25 @@ export function AccordionView({ accordion, open, onOpen, renderChild }: Props) {
   if (last.openIndex !== openIndex) {
     setLast({ openIndex, fromAbove: openIndex < last.openIndex })
   }
-  // Where the phone's parts scroll, for want of height, the one that opens comes into view.
+  // Where the phone's parts scroll, for want of height, the open one comes into view: when it
+  // opens, and when they start to. After that, where the user scrolls is left alone.
   const parts = useRef<HTMLDivElement>(null)
-  const inView = useRef(openId)
   useLayoutEffect(() => {
-    if (inView.current === openId) return
-    inView.current = openId
-    const part = parts.current?.querySelector(':scope > .accordion-child')
-    if (!phone || parts.current === null || part == null) return
-    const { top } = parts.current.getBoundingClientRect()
-    parts.current.scrollTop += part.getBoundingClientRect().top - top
+    if (phone) showOpenPart(parts.current)
   }, [openId, phone])
+  useEffect(() => {
+    if (!phone || typeof window.matchMedia !== 'function') return
+    const low = window.matchMedia(PARTS_SCROLL)
+    const turned = () => {
+      if (!low.matches) return
+      showOpenPart(parts.current)
+      showCursor(parts.current)
+    }
+    low.addEventListener('change', turned)
+    return () => {
+      low.removeEventListener('change', turned)
+    }
+  }, [phone])
   /** Points from a bar towards the room its page would open in. */
   const chevron = (index: number) => {
     const before = index < openIndex
@@ -83,6 +100,23 @@ export function AccordionView({ accordion, open, onOpen, renderChild }: Props) {
       )}
     </div>
   )
+}
+
+/** Where the parts of the phone scroll, as in styles.css. */
+const PARTS_SCROLL = '(max-height: 500px)'
+
+function showOpenPart(parts: HTMLElement | null): void {
+  const part = parts?.querySelector(':scope > .accordion-child')
+  if (parts === null || part == null) return
+  parts.scrollTop += part.getBoundingClientRect().top - parts.getBoundingClientRect().top
+}
+
+/** The line being written, if that is in `parts`. */
+function showCursor(parts: HTMLElement | null): void {
+  const editor = focusedEditor()
+  if (parts !== null && editor?.hasFocus === true && parts.contains(editor.dom)) {
+    showCursorIn(editor, parts)
+  }
 }
 
 /**
