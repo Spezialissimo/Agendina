@@ -1,3 +1,4 @@
+import { NoteResponse } from '@agendina/contract'
 import { activeLayout, type Layout, type LayoutNode, type Layouts } from '@agendina/core'
 import { expect, test, type Page } from '@playwright/test'
 import { enterAs } from './helpers.ts'
@@ -295,9 +296,15 @@ test('a note is pinned by keyboard, over everything, and shows after a reload', 
   const headers = { origin: new URL(page.url()).origin }
   const make = async (title: string) => {
     const data = { key: crypto.randomUUID(), title, parentKey: 'root' }
-    expect((await page.request.post('/api/notes/note', { headers, data })).ok()).toBe(true)
+    const res = await page.request.post('/api/notes/note', { headers, data })
+    expect(res.ok()).toBe(true)
+    return Date.parse(NoteResponse.parse(await res.json()).note.updatedAt)
   }
-  for (let n = 1; n <= 40; n++) await make(`Note ${String(n)}`)
+  let madeAt = 0
+  for (let n = 1; n < 40; n++) madeAt = await make(`Note ${String(n)}`)
+  // Notes made in the same millisecond are in the order of their random keys.
+  await expect.poll(() => Date.now()).toBeGreaterThan(madeAt)
+  await make('Note 40')
   await page.reload()
   await page.getByRole('button', { name: 'Edit Mine', exact: true }).click()
 
