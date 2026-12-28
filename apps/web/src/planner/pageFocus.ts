@@ -227,9 +227,9 @@ export interface PageFocusApi {
    * Opens the accordion children around the page `day` opens, on `side` (by default the side the
    * user was writing on, or else the day page), and asks for focus in it unless `moveFocus` is
    * false. With `keepOpenPage`, a selected page that is already open wins over the side: no
-   * other accordion child opens, on the phone also from Notes. Call it right before navigating. Without a `side`, a note that the
-   * user is in is left alone: it keeps its place on screen and the cursor. One over a page that goes
-   * with the day counts as that page.
+   * other accordion child opens, on the phone also from Notes. Call it right before navigating.
+   * Without a `side`, a note that the user is in is left alone: it keeps its place on screen and
+   * the cursor. One over a page that goes with the day counts as that page.
    */
   focusAfterNavigation: (
     day: DayKey,

@@ -45,7 +45,8 @@ how we plan, size and review work with Claude Code in `docs/developer-guide.md`.
 - Which notes are open where, and which panel edits a note shown twice, is decided by pure functions
   in `packages/core/src/openNotes.ts`; `src/notes/openNotes.ts` holds the state, partly in the
   browser's history (ADR 0016). Never decide it in a component.
-- What covers the phone's screen keeps clear of the on-screen keyboard with `src/app/visiblePart.ts`.
+- On the phone, the note dialogs and the `[[` list keep clear of the on-screen keyboard with
+  `src/app/visiblePart.ts`.
 - `packages/contract`: Zod schemas + inferred types for every API request/response. Each schema
   and its type share one name (`export const X = z.object(...)`, `export type X = z.infer<...>`).
 - `packages/db`: Kysely database layer (node:sqlite + Postgres), table types, migrations, and

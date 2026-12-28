@@ -5227,8 +5227,9 @@ a.button {
   background: none;
 }
 
-/* The page open on a phone has no edge of its own, as drawn: it is the only one. With the
-   keyboard in use it has, to say where typing goes (useKeyboardUser.ts). A note has it always. */
+/* The day or week open on a phone keeps the light edge, as it is the only page: chosen before the
+   notes were drawn, whose screens give it a dark one. With the keyboard in use it has the dark one,
+   to say where typing goes (useKeyboardUser.ts). A note has it always. */
 :root:not([data-keyboard]) .planner[data-screen='phone'] .page[data-writing]:not(.note-page) {
   border-color: var(--rule);
 }
@@ -5261,8 +5262,9 @@ a.button {
   min-height: 50px;
 }
 
-/* A phone on its side, or with its keyboard up, has no room for a page between the bars: the parts
-   scroll, and the open one is as high as it takes to read and write in it. */
+/* A phone on its side has no room for a page between the bars: the parts scroll, and the open one
+   is as high as it takes to read and write in it. The on-screen keyboard mostly does not count: iOS
+   and Android leave the window as high as it was. */
 @media (max-height: 500px) {
   .planner[data-screen='phone'] .accordion-column {
     overflow-y: auto;

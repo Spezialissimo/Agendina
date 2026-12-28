@@ -882,7 +882,8 @@ function Planner({
           break
         case 'notes.open': {
           const panelId = pageFocus.writingPage()?.panel
-          // On the phone they have a part of their own.
+          // On the phone, in the part for notes, unless "Notes" is open already, over a day too: it
+          // stays there.
           const from = phone || panelId === undefined ? undefined : { panelId }
           openPage({ kind: 'note', key: ROOT_NOTE }, from)
           break

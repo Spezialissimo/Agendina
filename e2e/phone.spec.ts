@@ -674,6 +674,7 @@ test('goes on with a note when the phone is turned, with nothing lost', async ({
   await partBar(page, /^Notes$/).tap()
   await expect(editor).toHaveText('Plant them in May')
 
+  // Still the phone's view, however wide: which one it is was settled when the app loaded.
   await page.setViewportSize({ width: 1200, height: 800 })
   await expect(editor).toHaveText('Plant them in May')
   await page.setViewportSize(size)
