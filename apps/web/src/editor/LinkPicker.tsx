@@ -5,6 +5,7 @@ import { createPortal } from 'react-dom'
 import { useScreen } from '../app/AppProviders.tsx'
 import { DateIcon, NoteIcon, PlusIcon } from '../app/icons.tsx'
 import { placeList } from '../app/placePopup.ts'
+import { onVisibleChange, visiblePart } from '../app/visiblePart.ts'
 import { CreateNoteDialog } from '../notes/CreateNoteDialog.tsx'
 import { titleOf } from '../notes/titleOf.ts'
 import { pageSubtitle } from '../planner/weeks.ts'
@@ -22,20 +23,10 @@ import {
 
 /** How far the list stays from the edges of what is visible. */
 const MARGIN = { phone: 14, desktop: 6 }
+/** How little of the list is enough for it to stay clear of the line: on the phone, two rows. */
+const LEAST = { phone: 110, desktop: 200 }
 /** Between the letters and the list, beside what every list keeps from its button. */
 const LINE_GAP = 6
-
-/** What of the window shows, with the on-screen keyboard over the rest. */
-function visiblePart(margin: number) {
-  const seen = window.visualViewport
-  const [left, top] = [seen?.offsetLeft ?? 0, seen?.offsetTop ?? 0]
-  return {
-    left: left + margin,
-    top: top + margin,
-    right: left + (seen?.width ?? window.innerWidth) - margin,
-    bottom: top + (seen?.height ?? window.innerHeight) - margin,
-  }
-}
 
 /** The list that "[[" opens, and the question where a new note goes. */
 export function LinkPicker({
@@ -127,9 +118,15 @@ function LinkList({
         size: { width, height },
         button: { left, right, top: cursor.top - LINE_GAP, bottom: cursor.bottom + LINE_GAP },
         bounds,
+        least: phone ? LEAST.phone : LEAST.desktop,
       })
-      const page = view.dom.closest('.page-body, [data-panel]')?.getBoundingClientRect()
-      const isInView = page === undefined || (cursor.bottom > page.top && cursor.top < page.bottom)
+      // On a low phone the accordion scrolls too, and the line can be off the screen.
+      const around = ['.page-body, [data-panel]', '.accordion-column'].flatMap(
+        (selector) => view.dom.closest(selector)?.getBoundingClientRect() ?? [],
+      )
+      const isInView = [bounds, ...around].every(
+        ({ top, bottom }) => cursor.bottom > top && cursor.top < bottom,
+      )
       element.style.left = `${String(at.left)}px`
       element.style.top = `${String(at.top)}px`
       if (at.height < height) element.style.height = `${String(at.height)}px`
@@ -141,16 +138,13 @@ function LinkList({
     const again = (event: Event) => {
       if (event.target !== list.current) place.current()
     }
-    const seen = window.visualViewport
     window.addEventListener('scroll', again, true)
-    window.addEventListener('resize', again)
-    seen?.addEventListener('resize', again)
-    seen?.addEventListener('scroll', again)
+    const stop = onVisibleChange(() => {
+      place.current()
+    })
     return () => {
       window.removeEventListener('scroll', again, true)
-      window.removeEventListener('resize', again)
-      seen?.removeEventListener('resize', again)
-      seen?.removeEventListener('scroll', again)
+      stop()
     }
   }, [])
   useLayoutEffect(() => {

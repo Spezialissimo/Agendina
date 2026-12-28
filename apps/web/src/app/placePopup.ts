@@ -37,7 +37,7 @@ const within = (value: number, min: number, max: number) => Math.max(min, Math.m
 
 /** Between a button and its list. */
 const LIST_GAP = 6
-/** With less room than this on both sides of its button, a list may cover it. */
+/** What `least` is, unless given. */
 const LEAST_LIST = 200
 
 /**
@@ -49,19 +49,22 @@ export function placeList({
   button,
   align = 'left',
   bounds,
+  least = LEAST_LIST,
 }: {
   size: { width: number; height: number }
   button: Box
   /** The side of the button that the list is in line with. */
   align?: 'left' | 'right'
   bounds: Box
+  /** With less room than this on both sides of its button, the list may cover it. */
+  least?: number
 }) {
   const from = align === 'left' ? button.left : button.right - size.width
   const left = within(from, bounds.left, bounds.right - size.width)
   const below = bounds.bottom - button.bottom - LIST_GAP
   const above = button.top - LIST_GAP - bounds.top
   const room = Math.max(below, above)
-  if (room < Math.min(size.height, LEAST_LIST)) {
+  if (room < Math.min(size.height, least)) {
     const height = Math.min(size.height, bounds.bottom - bounds.top)
     return {
       left,

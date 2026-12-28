@@ -108,6 +108,16 @@ describe('placing the list of a button', () => {
     expect(place(button)).toEqual(expected)
   })
 
+  it('is cut rather than cover its button where little room was asked to be enough', () => {
+    const low = box(8, 8, 500, 280)
+    const button = box(20, 130, 140, 36)
+
+    const at = placeList({ size: list, button, bounds: low, least: 110 })
+
+    expect(at).toEqual({ left: 20, top: 172, height: 116 })
+    expect(placeList({ size: list, button, bounds: low, least: 120 }).height).toBe(280)
+  })
+
   it('covers its button in a window too low for both', () => {
     const low = box(8, 8, 500, 280)
 

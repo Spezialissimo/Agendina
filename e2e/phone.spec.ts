@@ -716,21 +716,177 @@ test('makes, moves and deletes a note', async ({ page }) => {
   await expect(page.getByRole('region', { name: 'Peas', exact: true })).toBeVisible()
 
   await more.tap()
-  await page.getByRole('menuitem', { name: 'Move to…' }).tap()
+  const move = page.getByRole('menuitem', { name: 'Move to…' })
+  expect((await move.boundingBox())?.height).toBeGreaterThanOrEqual(44)
+  await move.tap()
   const dialog = page.getByRole('dialog')
+  await expectAtBottom(page, dialog)
   await dialog.getByRole('treeitem', { name: inside }).tap()
   await dialog.getByRole('button', { name: `Move to ${inside}` }).tap()
   await expect(dialog).toBeHidden()
+  expect(await isWriting(page)).toBe(false)
   await expect(
     page.getByRole('navigation', { name: 'Where this note is' }).getByRole('button').last(),
   ).toHaveText(inside)
 
   await more.tap()
   await page.getByRole('menuitem', { name: 'Delete…' }).tap()
-  await page
-    .getByRole('dialog')
-    .or(page.getByRole('alertdialog'))
-    .getByRole('button', { name: /^Delete/ })
-    .tap()
+  const question = page.getByRole('alertdialog')
+  await expectAtBottom(page, question)
+  await question.getByRole('button', { name: /^Delete/ }).tap()
   await expect(page.getByRole('region', { name: inside, exact: true })).toBeVisible()
+  expect(await isWriting(page)).toBe(false)
+})
+
+/** A dialog rests 12px above the lower edge of the screen, with its buttons in it. */
+async function expectAtBottom(page: Page, dialog: Locator) {
+  await expect(dialog).toBeVisible()
+  const height = page.viewportSize()?.height ?? 0
+  const box = await dialog.boundingBox()
+  expect(box?.y).toBeGreaterThanOrEqual(0)
+  expect(Math.round((box?.y ?? 0) + (box?.height ?? 0))).toBe(height - 12)
+  for (const button of await dialog.locator('.button').all()) {
+    const { y = 0, height: high = 0 } = (await button.boundingBox()) ?? {}
+    expect(high).toBeGreaterThanOrEqual(44)
+    expect(y).toBeGreaterThanOrEqual(box?.y ?? 0)
+    expect(y + high).toBeLessThanOrEqual(height - 12)
+  }
+}
+
+test('asks where a new note goes at the bottom, and goes on in the text afterwards', async ({
+  page,
+}) => {
+  const date = '2027-06-29'
+  const { garden, title, inside } = await plantGarden(page, date)
+  await page.goto(`/day/${date}`)
+  await page.getByRole('link', { name: 'the garden' }).tap()
+  const text = page.getByRole('textbox', { name: title, exact: true })
+  await text.tap()
+  await expect(text).toBeFocused()
+  await page.keyboard.type('With [[seed box')
+  const ask = page.getByRole('option', { name: /^Create “seed box”…/ })
+  const dialog = page.getByRole('dialog', { name: 'Where should “seed box” go?' })
+
+  // Beside it a tap does nothing: what was chosen stays.
+  await ask.tap()
+  await expectAtBottom(page, dialog)
+  const arrow = dialog.getByRole('button', { name: `Open ${title}` })
+  const { width: wide, height: high } = (await arrow.boundingBox()) ?? {}
+  expect([wide, high]).toEqual([44, 44])
+  await arrow.tap()
+  await dialog.getByRole('treeitem', { name: inside }).tap()
+  await page.touchscreen.tap(60, 20)
+  await expect(dialog.getByRole('button', { name: `Create in ${inside}` })).toBeVisible()
+  expect(await isWriting(page)).toBe(false)
+
+  // Turned, and as low as with a keyboard.
+  const { width, height } = page.viewportSize() ?? { width: 0, height: 0 }
+  for (const size of [
+    { width: 667, height: 375 },
+    { width, height: height - 300 },
+    { width, height },
+  ]) {
+    await page.setViewportSize(size)
+    await expectAtBottom(page, dialog)
+  }
+
+  await page.keyboard.press('Escape')
+  await expect(dialog).toBeHidden()
+  await expect(text).toBeFocused()
+  await expect(text).toContainText('With [[seed box')
+
+  // Typing goes on where it was.
+  for (let i = 0; i < '[[seed box'.length; i++) await page.keyboard.press('Backspace')
+  await page.keyboard.type('[[seed box')
+  await ask.tap()
+  await dialog.getByRole('button', { name: `Open ${title}` }).tap()
+  await dialog.getByRole('treeitem', { name: inside }).tap()
+  await dialog.getByRole('button', { name: `Create in ${inside}` }).tap()
+  await expect(dialog).toBeHidden()
+  await expect(text).toBeFocused()
+  await page.keyboard.type(' too')
+  await savedOnServer(page, `note/${garden}`, /^With \[seed box\]\(\/note\/[\w-]+\) too$/)
+})
+
+test('closes the question where a note goes with Back, with what was typed kept', async ({
+  page,
+}) => {
+  const date = '2027-07-06'
+  const { garden, title } = await plantGarden(page, date)
+  await page.goto(`/day/${date}`)
+  await page.getByRole('link', { name: 'the garden' }).tap()
+  const text = page.getByRole('textbox', { name: title, exact: true })
+  await text.tap()
+  await page.keyboard.type('A [[shed')
+  await page.getByRole('option', { name: /^Create “shed”…/ }).tap()
+  await expect(page.getByRole('dialog')).toBeVisible()
+
+  await page.goBack()
+
+  await expect(page.getByRole('dialog')).toBeHidden()
+  await expect(dayPage(page, date)).toBeVisible()
+  expect(await isWriting(page)).toBe(false)
+  await savedOnServer(page, `note/${garden}`, 'A [[shed')
+})
+
+test('keeps a dialog above the home indicator', async ({ page, browserName }) => {
+  test.skip(browserName !== 'chromium', 'Only Chromium can pretend to have one.')
+  const { garden } = await plantGarden(page, '2027-07-13')
+  await page.goto(`/note/${garden}`)
+  const session = await page.context().newCDPSession(page)
+  await session.send('Emulation.setSafeAreaInsetsOverride', {
+    insets: { bottom: 34, bottomMax: 34 },
+  })
+  await page.getByRole('button', { name: 'More for this note' }).tap()
+  await page.getByRole('menuitem', { name: 'Move to…' }).tap()
+
+  const box = await page.getByRole('dialog').boundingBox()
+  const height = page.viewportSize()?.height ?? 0
+  expect(Math.round((box?.y ?? 0) + (box?.height ?? 0))).toBe(height - 34)
+})
+
+test('has the list that "[[" opens in sight at the end of a note over a day', async ({ page }) => {
+  const date = '2027-07-20'
+  const { garden, title } = await plantGarden(page, date)
+  const lines = Array.from({ length: 40 }, (_, i) => `line ${String(i + 1)}`).join('\n')
+  const headers = { origin: new URL(page.url()).origin }
+  const data = { baseRevision: 1, content: lines, links: [] }
+  expect((await page.request.put(`/api/notes/note/${garden}`, { headers, data })).ok()).toBe(true)
+  await page.goto(`/day/${date}`)
+  await page.getByRole('link', { name: 'the garden' }).tap()
+  const text = page.getByRole('textbox', { name: title, exact: true })
+  await text.getByText('line 40', { exact: true }).tap()
+  const { width, height } = page.viewportSize() ?? { width: 0, height: 0 }
+
+  for (const size of [
+    { width, height },
+    { width, height: height - 300 },
+    { width: 667, height: 375 },
+  ]) {
+    await page.setViewportSize(size)
+    await page.keyboard.type(' [[we')
+    const list = page.getByRole('listbox', { name: 'Link to' })
+    await expect(list).toBeVisible()
+    const box = await list.boundingBox()
+    const line = await text.getByText(/^line 40/).boundingBox()
+    const [top, bottom] = [box?.y ?? 0, (box?.y ?? 0) + (box?.height ?? 0)]
+    const [over, under] = [line?.y ?? 0, (line?.y ?? 0) + (line?.height ?? 0)]
+    expect(top).toBeGreaterThanOrEqual(0)
+    expect(bottom).toBeLessThanOrEqual(size.height)
+    // Beside the line, which shows too.
+    expect(over).toBeGreaterThanOrEqual(0)
+    expect(under).toBeLessThanOrEqual(size.height)
+    expect(bottom <= over + 4 || top >= under - 4).toBe(true)
+    expect(box?.height).toBeGreaterThanOrEqual(100)
+    await page.keyboard.press('Escape')
+    for (let i = 0; i < ' [[we'.length; i++) await page.keyboard.press('Backspace')
+  }
+
+  // On its side the parts scroll: it goes with the line, and shows without it nowhere.
+  await page.keyboard.type(' [[we')
+  const list = page.getByRole('listbox', { name: 'Link to' })
+  await expect(list).toBeVisible()
+  await page.evaluate("document.querySelector('.accordion-column').scrollTo(0, 0)")
+  await expect(text.getByText(/^line 40/)).not.toBeInViewport()
+  await expect(list).toBeHidden()
 })

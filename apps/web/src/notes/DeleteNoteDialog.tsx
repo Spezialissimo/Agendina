@@ -2,7 +2,8 @@ import type { NoteTree } from '@agendina/core'
 import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { useApi } from '../app/AppProviders.tsx'
+import { useApi, useScreen } from '../app/AppProviders.tsx'
+import { useHiddenParts } from '../app/visiblePart.ts'
 import { useSession } from '../auth/session.ts'
 import { useUnresolvedPages } from '../editor/unresolved.ts'
 import { conflictsIn, deleteNote, dropDeleted, type Desk } from './deleteNote.ts'
@@ -78,6 +79,8 @@ export function DeleteNoteDialog({
 
   const id = useId()
   const backdrop = useRef<HTMLDivElement>(null)
+  const screen = useScreen()
+  const hiddenParts = useHiddenParts()
   const keepButton = useRef<HTMLButtonElement>(null)
   const keep = () => {
     if (doing !== 'deleting') onClose()
@@ -122,7 +125,13 @@ export function DeleteNoteDialog({
   const busy = doing !== 'asking'
   return createPortal(
     // Keeps the note in use, to go back to.
-    <div ref={backdrop} className="confirm-backdrop" data-keeps-page-side="">
+    <div
+      ref={backdrop}
+      className="confirm-backdrop"
+      data-screen={screen}
+      style={hiddenParts}
+      data-keeps-page-side=""
+    >
       <div
         className="popup confirm delete-note"
         role="alertdialog"

@@ -3134,8 +3134,13 @@ button.week-grid-row[aria-current] {
     -webkit-tap-highlight-color: transparent;
   }
 
-  .link-list > [role='option'] {
+  .link-list > [role='option'],
+  .menu button {
     min-height: 52px;
+  }
+
+  .menu button {
+    font-size: 16px;
   }
 }
 
@@ -3349,6 +3354,56 @@ button.week-grid-row[aria-current] {
   }
 }
 
+/* On the phone, at the bottom of what shows: over the on-screen keyboard while it is up, else over
+   the home indicator. */
+:is(.note-dialog-backdrop, .confirm-backdrop)[data-screen='phone'] {
+  grid-template-rows: minmax(0, 1fr);
+  align-items: end;
+  overflow: hidden;
+  padding: calc(var(--hidden-above) + max(12px, env(safe-area-inset-top)))
+    max(8px, env(safe-area-inset-right))
+    max(var(--hidden-below) + 12px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
+}
+
+/* Where even two rows of the tree have no room, all but the buttons scrolls. */
+[data-screen='phone'] > :is(.note-dialog, .delete-note) {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  max-height: 100%;
+  padding-bottom: 0;
+}
+
+[data-screen='phone'] > .note-dialog > .tree-picker:has(.tree-row + .tree-row) {
+  min-height: 104px;
+}
+
+[data-screen='phone'] > * > :is(.note-dialog-actions, .delete-note-actions) {
+  position: sticky;
+  bottom: 0;
+  background: var(--page);
+}
+
+[data-screen='phone'] > * > .note-dialog-actions {
+  padding-bottom: 18px;
+}
+
+[data-screen='phone'] > * > .delete-note-actions {
+  margin-top: -12px;
+  padding-block: 12px 1.5rem;
+}
+
+/* Over the buttons. */
+[data-screen='phone'] > .note-dialog > .note-dialog-error {
+  position: sticky;
+  bottom: 82px;
+  background: var(--page);
+}
+
+[data-screen='phone'] > :is(.note-dialog, .delete-note) .button {
+  min-height: 48px;
+  font-size: 16px;
+}
+
 @media (pointer: coarse) {
   .tree-row {
     min-height: 44px;
@@ -3362,6 +3417,10 @@ button.week-grid-row[aria-current] {
   .tree-no-toggle {
     width: 38px;
   }
+}
+
+[data-screen='phone'] > .note-dialog .tree-row {
+  min-height: 52px;
 }
 
 /* The page's text scales together: the editor, the title and the subtitle all use this factor. */
