@@ -150,13 +150,16 @@ export function copyName(layouts: Layouts, name: string): string {
   }
 }
 
-/** Adds a copy of layout `id` after it, without showing it. A preset's copy comes first. */
-export function duplicateLayout(layouts: Layouts, id: string): Layouts {
+/**
+ * Adds a copy of layout `id` after it, without showing it. A preset's copy comes first. `newId` is
+ * the copy's: one never used before, as for `saveEditedLayout`.
+ */
+export function duplicateLayout(layouts: Layouts, id: string, newId: string): Layouts {
   const original = allLayouts(layouts).find((l) => l.id === id)
   if (original === undefined || !canAddLayout(layouts)) return layouts
   const after = layouts.custom.findIndex((c) => c.id === id) + 1
   const copy = {
-    id: freeLayoutId(layouts.custom),
+    id: newId,
     name: copyName(layouts, original.name),
     layout: original.layout,
   }
@@ -168,27 +171,39 @@ export function duplicateLayout(layouts: Layouts, id: string): Layouts {
  * custom layout is changed in place; a preset ("Duplicate and edit") or a layout made from
  * scratch (`editing: undefined`) becomes a new custom layout. A blank name keeps the name the
  * layout has, or would get: a preset's copy is named after it.
+ *
+ * `newId` is the id of the layout it makes, if any. It must never have been used, also not for a
+ * layout deleted since: another device may still have that one (`mergeSettings`). Saving the same
+ * edit again takes the same one, and changes the layout already made.
  */
 export function saveEditedLayout(
   layouts: Layouts,
   {
     editing,
+    newId,
     layout,
     screen,
     name = '',
-  }: { editing: string | undefined; layout: Layout; screen: Screen; name?: string },
+  }: {
+    editing: string | undefined
+    newId: string
+    layout: Layout
+    screen: Screen
+    name?: string
+  },
 ): Layouts {
-  const original = layouts.custom.find((c) => c.id === editing)
+  const find = (id: string | undefined) => layouts.custom.find((c) => c.id === id)
+  const original = find(editing) ?? find(newId)
   if (original === undefined && !canAddLayout(layouts)) return layouts
   const saved =
     original === undefined
-      ? addCustom(layouts, layout, screen)
+      ? addCustom(layouts, newId, layout, screen)
       : selectLayout(
           updateCustom(layouts, original.id, (c) => ({ ...c, layout })),
           screen,
           original.id,
         )
-  const preset = PRESETS.find((p) => p.id === editing)
+  const preset = original === undefined ? PRESETS.find((p) => p.id === editing) : undefined
   const fallback = preset === undefined ? '' : copyName(layouts, preset.name)
   return renameLayout(saved, saved.active[screen], name.trim() === '' ? fallback : name)
 }
@@ -236,8 +251,15 @@ export function adoptLegacyLayout(layouts: Layouts, layout: Layout): Layouts {
   const active = activeLayout(layouts, 'desktop')
   const all = layoutsFor(layouts, 'desktop')
   const match = [active, ...all].find((l) => sameLayout(l.layout, layout, false))
-  if (match === undefined)
-    return canAddLayout(layouts) ? addCustom(layouts, layout, 'desktop') : layouts
+  if (match === undefined) {
+    if (!canAddLayout(layouts)) return layouts
+    // Numbered, not random: each device that reads the same settings has to give it the same id.
+    const number = highest(
+      layouts.custom.map((c) => c.id),
+      /^custom-(\d+)$/,
+    )
+    return addCustom(layouts, `custom-${String(number + 1)}`, layout, 'desktop')
+  }
   if (sameLayout(match.layout, layout, true)) return layouts
   if (!match.preset) return updateCustom(layouts, match.id, (c) => ({ ...c, layout }))
   return {
@@ -246,16 +268,9 @@ export function adoptLegacyLayout(layouts: Layouts, layout: Layout): Layouts {
   }
 }
 
-function addCustom(layouts: Layouts, layout: Layout, screen: Screen): Layouts {
-  const id = freeLayoutId(layouts.custom)
+function addCustom(layouts: Layouts, id: string, layout: Layout, screen: Screen): Layouts {
   const name = nextLayoutName(layouts)
   return selectLayout({ ...layouts, custom: [...layouts.custom, { id, name, layout }] }, screen, id)
-}
-
-/** An id that none of `custom` has. */
-export function freeLayoutId(custom: readonly CustomLayout[]): string {
-  const ids = custom.map((c) => c.id)
-  return `custom-${String(highest(ids, /^custom-(\d+)$/) + 1)}`
 }
 
 /** The highest number `pattern` finds in `values`, or 0. */

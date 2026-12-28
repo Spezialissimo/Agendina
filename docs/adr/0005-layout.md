@@ -82,7 +82,9 @@ active layout per type of screen (desktop, phone), so every desktop shows the sa
   layout, its buttons edit or delete it. The name is edited in the layout editor, with the
   arrangement. The editor's "Reset to Open planner" is gone: choosing Open planner does that.
 - New layouts start from the one on show and are named "Custom layout N", one past the highest
-  number in a name; ids are `custom-N` the same way. Deleting a layout (after a confirmation)
+  number in a name; ids were `custom-N` the same way, and are random since 2026-12: an id is never
+  used again, so that a layout made on one device is not taken for one deleted there that another
+  device still has (`mergeSettings`). Deleting a layout (after a confirmation)
   shows the default preset on the screens that showed it. A user keeps at most 100 custom
   layouts (`MAX_CUSTOM_LAYOUTS`); at the limit, Settings offers no new layout or duplicate.
 - A template edit whose page the active layout no longer shows is closed whenever the active

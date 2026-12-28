@@ -25,8 +25,18 @@ const START: MergeableSettings = {
 }
 const withLayouts = (layouts: Layouts, settings = START) => ({ ...settings, layouts })
 /** `layouts` with a new layout called `name`, shown on the desktop. */
-const add = (layouts: Layouts, name: string) =>
-  saveEditedLayout(layouts, { editing: undefined, layout: OPEN_PLANNER, screen: 'desktop', name })
+const add = (
+  layouts: Layouts,
+  name: string,
+  newId = `custom-${String(layouts.custom.length + 1)}`,
+) =>
+  saveEditedLayout(layouts, {
+    editing: undefined,
+    newId,
+    layout: OPEN_PLANNER,
+    screen: 'desktop',
+    name,
+  })
 const named = ({ layouts }: MergeableSettings) =>
   layouts.custom.map(({ id, name }) => `${id} ${name}`)
 const merge = (base: MergeableSettings, mine: MergeableSettings, theirs: MergeableSettings) =>
@@ -66,15 +76,15 @@ describe('settings changed on two devices', () => {
     expect(merge(START, mine, theirs)).toEqual(mine)
   })
 
-  it('keeps both layouts when each device made one, which got the same id', () => {
-    const mine = withLayouts(add(DEFAULT_LAYOUTS, 'Mine'))
-    const theirs = withLayouts(add(DEFAULT_LAYOUTS, 'Theirs'))
+  it('keeps both layouts when each device made one', () => {
+    const mine = withLayouts(add(DEFAULT_LAYOUTS, 'Mine', 'a'))
+    const theirs = withLayouts(add(DEFAULT_LAYOUTS, 'Theirs', 'b'))
 
     const merged = merge(START, mine, theirs)
 
-    expect(named(merged).sort()).toEqual(['custom-1 Theirs', 'custom-2 Mine'])
+    expect(named(merged).sort()).toEqual(['a Mine', 'b Theirs'])
     // The one made here is still the one on show.
-    expect(merged.layouts.active.desktop).toBe('custom-2')
+    expect(merged.layouts.active.desktop).toBe('a')
   })
 
   describe('with two layouts', () => {
@@ -83,7 +93,7 @@ describe('settings changed on two devices', () => {
       withLayouts(layouts(of.layouts), of)
 
     it('puts a copy after the layout it was made of', () => {
-      const mine = change((of) => duplicateLayout(of, 'custom-1'))
+      const mine = change((of) => duplicateLayout(of, 'custom-1', 'custom-3'))
       const theirs = change((of) => renameLayout(of, 'custom-2', 'Other'))
 
       expect(named(merge(two, mine, theirs))).toEqual([
@@ -155,35 +165,46 @@ describe('settings changed on two devices', () => {
     name: fc.constantFrom('A', 'B', 'C'),
   })
   const steps = fc.array(step, { maxLength: 6 })
-  const after = (start: MergeableSettings, list: { op: string; pick: number; name: string }[]) =>
-    list.reduce<MergeableSettings>((settings, { op, pick, name }) => {
+  /** `start` after the steps of `device`, which gives each layout it makes an id of its own. */
+  const after = (
+    start: MergeableSettings,
+    list: { op: string; pick: number; name: string }[],
+    device: string,
+    made = new Set<string>(),
+  ) =>
+    list.reduce<MergeableSettings>((settings, { op, pick, name }, i) => {
       const { layouts } = settings
       const id = layouts.custom[pick % Math.max(1, layouts.custom.length)]?.id ?? OPEN_PLANNER_ID
       if (op === 'switch') return { ...settings, linkedFrom: !settings.linkedFrom }
       if (op === 'week') {
         return { ...settings, weekRule: { ...ISO_WEEK, firstDay: pick % 2 === 0 ? 1 : 7 } }
       }
-      const changed = {
-        add: () => add(layouts, name),
-        copy: () => duplicateLayout(layouts, id),
+      const newId = `${device}-${String(i)}`
+      const changes: Record<string, () => Layouts> = {
+        add: () => add(layouts, name, newId),
+        copy: () => duplicateLayout(layouts, id, newId),
         delete: () => deleteLayout(layouts, id),
         rename: () => renameLayout(layouts, id, name),
         select: () => selectLayout(layouts, 'desktop', id),
         edit: () =>
           saveEditedLayout(layouts, {
             editing: id,
+            newId,
             layout: setWeekStrip(OPEN_PLANNER, pick % 2 === 0),
             screen: 'desktop',
           }),
-      }[op]
-      return withLayouts(changed?.() ?? layouts, settings)
+      }
+      const changed = changes[op]?.()
+      const isNew = (one: { id: string }) => !layouts.custom.some((c) => c.id === one.id)
+      for (const layout of changed?.custom.filter(isNew) ?? []) made.add(layout.id)
+      return withLayouts(changed ?? layouts, settings)
     }, start)
 
   it('is what the one device has when the other changed nothing', () => {
     fc.assert(
       fc.property(steps, steps, (before, since) => {
-        const base = after(START, before)
-        const changed = after(base, since)
+        const base = after(START, before, 'before')
+        const changed = after(base, since, 'since')
         expect(merge(base, changed, base)).toEqual(changed)
         expect(merge(base, base, changed)).toEqual(changed)
         expect(merge(base, changed, changed)).toEqual(changed)
@@ -194,8 +215,10 @@ describe('settings changed on two devices', () => {
   it('loses no layout made or changed on either device, and shows one that is there', () => {
     fc.assert(
       fc.property(steps, steps, steps, (before, here, elsewhere) => {
-        const base = after(START, before)
-        const [mine, theirs] = [after(base, here), after(base, elsewhere)]
+        const base = after(START, before, 'before')
+        const madeThere = new Set<string>()
+        const mine = after(base, here, 'here')
+        const theirs = after(base, elsewhere, 'there', madeThere)
         const { custom, active } = merge(base, mine, theirs).layouts
 
         const text = (value: unknown) => JSON.stringify(value)
@@ -205,9 +228,8 @@ describe('settings changed on two devices', () => {
         expect([...ids, ...PRESETS.map(({ id }) => id)]).toContain(active.desktop)
         const whole = custom.map(({ name, layout }) => text({ name, layout }))
         for (const { id, name, layout } of theirs.layouts.custom) {
-          const changedHereToo = mine.layouts.custom.some(
-            (c) => c.id === id && base.layouts.custom.some((b) => b.id === id) && !old.has(text(c)),
-          )
+          const changedHereToo =
+            !madeThere.has(id) && mine.layouts.custom.some((c) => c.id === id && !old.has(text(c)))
           if (old.has(text({ id, name, layout })) || changedHereToo) continue
           expect(whole).toContain(text({ name, layout }))
         }

@@ -13,6 +13,7 @@ import {
 import { useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { CheckIcon, PlusIcon } from '../app/icons.tsx'
+import { randomId } from '../app/randomId.ts'
 import { LayoutPreview } from './LayoutPreview.tsx'
 
 interface Props {
@@ -123,7 +124,7 @@ export function LayoutSettings({
               onEditLayout(layout.id)
             }}
             onDuplicate={(card) => {
-              const next = duplicateLayout(layouts, layout.id)
+              const next = duplicateLayout(layouts, layout.id, randomId())
               const page = card.closest('main')
               flushSync(() => {
                 setLayouts(next)

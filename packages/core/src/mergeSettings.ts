@@ -1,5 +1,5 @@
 import type { WeekRule } from './calendar.ts'
-import { OPEN_PLANNER_ID, PRESETS, freeLayoutId, type Layouts } from './layouts.ts'
+import { OPEN_PLANNER_ID, PRESETS, type Layouts } from './layouts.ts'
 
 /** What of the settings is merged: all of them. */
 export interface MergeableSettings {
@@ -12,7 +12,8 @@ export interface MergeableSettings {
 /**
  * The settings changed here (`mine`) and, since, on another device (`theirs`): each part, down to
  * one layout, as it was changed; where both changed it, as here. A layout made or changed on either
- * device stays, also when the other deleted it.
+ * device stays, also when the other deleted it. An id stands for one layout for good: a new layout
+ * with the id of a deleted one would be taken for that one, changed.
  *
  * `known` is what `mine` was made from, and after it what was sent from here without an answer: a
  * part of `theirs` that is like one of these was not changed elsewhere.
@@ -36,8 +37,7 @@ export function mergeSettings(
   }
 }
 
-function mergeLayouts(known: readonly Layouts[], own: Layouts, theirs: Layouts): Layouts {
-  const mine = withFreeIds(known, own, theirs)
+function mergeLayouts(known: readonly Layouts[], mine: Layouts, theirs: Layouts): Layouts {
   const byId = ({ custom }: Layouts) => Object.fromEntries(custom.map((c) => [c.id, c]))
   const merged = mergeParts(known.map(byId), byId(mine), byId(theirs))
 
@@ -69,24 +69,6 @@ function mergeLayouts(known: readonly Layouts[], own: Layouts, theirs: Layouts):
     ),
     active: { desktop: shown('desktop'), phone: shown('phone') },
   }
-}
-
-/** `mine`, with a new id for each layout made here whose id one made elsewhere has too. */
-function withFreeIds(known: readonly Layouts[], mine: Layouts, theirs: Layouts): Layouts {
-  let result = mine
-  for (const made of mine.custom) {
-    if (known.some(({ custom }) => custom.some(({ id }) => id === made.id))) continue
-    const other = theirs.custom.find(({ id }) => id === made.id)
-    if (other === undefined || isSame(other, made)) continue
-    const id = freeLayoutId([...theirs.custom, ...result.custom])
-    const renamed = (shown: string) => (shown === made.id ? id : shown)
-    result = {
-      ...result,
-      custom: result.custom.map((c) => (c === made ? { ...made, id } : c)),
-      active: { desktop: renamed(result.active.desktop), phone: renamed(result.active.phone) },
-    }
-  }
-  return result
 }
 
 /** Each part of `mine` and `theirs`; one that is missing was deleted, or is not known there. */

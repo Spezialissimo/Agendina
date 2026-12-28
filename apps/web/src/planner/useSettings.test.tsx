@@ -1,4 +1,4 @@
-import { OPEN_PLANNER, saveEditedLayout, type Layouts } from '@agendina/core'
+import { OPEN_PLANNER, deleteLayout, saveEditedLayout, type Layouts } from '@agendina/core'
 import { act, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Api } from '../api/client.ts'
@@ -362,6 +362,7 @@ describe('settings changed on another device while the planner is open', () => {
     (layouts: Layouts): Layouts =>
       saveEditedLayout(layouts, {
         editing: undefined,
+        newId: `id of ${name}`,
         layout: OPEN_PLANNER,
         screen: 'desktop',
         name,
@@ -406,6 +407,25 @@ describe('settings changed on another device while the planner is open', () => {
     expect(card).toHaveFocus()
   })
 
+  it('keeps a layout made there in place of a deleted one, which is resized here', async () => {
+    await elsewhere(add('Old'))
+    const { user } = renderApp(server, '/day/2026-10-26')
+    const [separator] = await screen.findAllByRole('separator', { name: 'Resize pages' })
+    await elsewhere((layouts) =>
+      add('Theirs')(deleteLayout(layouts, layouts.custom[0]?.id ?? 'none')),
+    )
+
+    act(() => {
+      separator?.focus()
+    })
+    await user.keyboard('{ArrowRight}{ArrowDown}')
+
+    // Changed here, so it is back.
+    await waitFor(async () => {
+      expect((await storedNames()).sort()).toEqual(['Old', 'Theirs'])
+    })
+  })
+
   describe('when a save arrives and its answer is lost', () => {
     beforeEach(() => {
       vi.useFakeTimers({ shouldAdvanceTime: true })
@@ -436,6 +456,37 @@ describe('settings changed on another device while the planner is open', () => {
       await sentAgain(saves)
 
       expect(await storedNames()).toEqual(['Mornings', 'Mornings copy', 'Theirs'])
+    })
+
+    it.each([
+      ['edited since', ' two', ['Mine two']],
+      ['left as it is, with one made there before', '', ['Mine', 'Theirs']],
+    ])('stores a new layout once when it is saved again, %s', async (_how, typed, names) => {
+      const saves = holdSaves(server)
+      const { user } = await open('layout')
+      await user.click(screen.getByRole('button', { name: 'New layout' }))
+      const name = await screen.findByRole('textbox', { name: 'Layout' })
+      await user.clear(name)
+      await user.type(name, 'Mine')
+      if (typed === '') await elsewhere(add('Theirs'))
+      await user.click(screen.getByRole('button', { name: 'Save layout' }))
+      await waitFor(() => {
+        expect(saves.sent).toHaveLength(1)
+      })
+      await saves.deliverWithoutAnswer()
+      await act(() => vi.advanceTimersByTimeAsync(11_000))
+      if (typed !== '') await user.type(name, typed)
+
+      await user.click(screen.getByRole('button', { name: 'Save layout' }))
+      await waitFor(() => {
+        expect(saves.sent).toHaveLength(2)
+      })
+      await saves.release()
+
+      await screen.findByRole('list', { name: 'Layouts' })
+      expect((await storedNames()).sort()).toEqual(names)
+      const mine = names[0] ?? ''
+      expect(screen.getByRole('heading', { level: 3, name: mine }).closest('li')).toHaveFocus()
     })
 
     it('stores a change taken back since', async () => {
