@@ -94,7 +94,13 @@ import { DeletedNotice } from './DeletedNotice.tsx'
 import { OpenLinkContext, openLinkOn } from './openLink.ts'
 import { TopBar } from './TopBar.tsx'
 import { MonthPopupContext, PlannerContext } from './PlannerContext.tsx'
-import { PageFocus, PageFocusContext, focusTarget, type PageFocusApi } from './pageFocus.ts'
+import {
+  PageFocus,
+  PageFocusContext,
+  focusTarget,
+  type InTitle,
+  type PageFocusApi,
+} from './pageFocus.ts'
 import { useCurrentDay } from './useCurrentDay.ts'
 import { useLiveUpdates } from './useLiveUpdates.ts'
 import { useDeletedNotice } from './useDeletedNotice.ts'
@@ -653,12 +659,17 @@ function Planner({
         ([, { note, editable }]) => note === noteKey && editable,
       )?.[0]
       const goesOn = elsewhere !== undefined && pageFocus.mayMoveFocus()
+      let inTitle: InTitle = false
       const [sliding, ...others] = [
         ...closing,
         ...edges.filter((edge) => !openEdgesNow().includes(edge)),
       ]
       slide(
         () => {
+          // As late as this: what is typed before the slide starts still goes there.
+          if (focused instanceof HTMLTextAreaElement && focused.matches('[data-page-title]')) {
+            inTitle = [focused.selectionStart, focused.selectionEnd]
+          }
           setOpenEdges(edges)
         },
         {
@@ -667,7 +678,6 @@ function Planner({
           // Not before: until then it is only read there.
           after: () => {
             if (!goesOn || noteKey === undefined) return
-            const inTitle = focused?.matches('[data-page-title]') === true
             pageFocus.request({ kind: 'note', key: noteKey, panel: elsewhere, inTitle }, day)
           },
         },

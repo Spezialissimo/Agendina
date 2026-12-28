@@ -494,6 +494,68 @@ describe('a pinned note', () => {
     })
   })
 
+  describe.each<[string, Layout, string, (user: View['user']) => Promise<void>]>([
+    [
+      'over a pinned note',
+      beside(pin(PLAN), day),
+      'pin',
+      (user) => user.click(screen.getByRole('button', { name: PLAN_EDGE })),
+    ],
+    [
+      'in the browser',
+      beside(browser, day),
+      'browser',
+      async (user) => user.click(await link('day', 'Home')),
+    ],
+  ])('a note that was made %s, and left', (_, layout, where, leave) => {
+    /** Makes "Fresh" there, goes to another note and then to the day. Returns the key of "Fresh". */
+    const makeAndLeave = async (user: View['user']) => {
+      await user.click(await within(panel(where)).findByRole('button', { name: 'New note here' }))
+      await waitFor(() => {
+        expect(titleIn(where)).toHaveFocus()
+      })
+      await user.keyboard('Fresh')
+      const key = await waitFor(async () => {
+        const made = (await api.noteTree()).find(({ title }) => title === 'Fresh')
+        if (made === undefined) throw new Error('not saved yet')
+        return made.key
+      })
+      await leave(user)
+      await waitFor(() => {
+        expect(inPanel(where).queryByRole('textbox', { name: 'Fresh' })).toBeNull()
+      })
+      await user.click(await text(DAY))
+      expect(await text(DAY)).toHaveFocus()
+      return key
+    }
+
+    it('leaves the cursor in the day when Back returns to it', async () => {
+      const view = await open(layout, { at: PLAN })
+      await editorIn(where, 'Plan')
+      await makeAndLeave(view.user)
+
+      await back(view)
+
+      await editorIn(where, 'Fresh')
+      expect(await text(DAY)).toHaveFocus()
+      await view.user.keyboard('zz')
+      expect(titleIn(where)).toHaveValue('Fresh')
+    })
+
+    it('has the cursor in its text when a link opens it', async () => {
+      const { user } = await open(layout, { at: PLAN })
+      await editorIn(where, 'Plan')
+      const key = await makeAndLeave(user)
+      const editor = await text(DAY)
+      replaceText(editor, `[Fresh](/note/${key})\n\nplain`)
+      placeCursor(editor, editorText(editor).length)
+
+      await user.click(await link('day', 'Fresh'))
+
+      await cursorIn(where, 'Fresh')
+    })
+  })
+
   it('is alone again when a note over it was not made, also once another day is open', async () => {
     const { user } = await open(beside(pin(PLAN), day))
     await editorIn('pin', 'Plan')
@@ -631,9 +693,29 @@ describe('a pinned note', () => {
         expect(titleIn('browser')).toHaveFocus()
       })
       expect(titleIn('browser')).toHaveValue('Pxylan')
+      expect(selectionOfTitle('browser')).toEqual([3, 3])
+      await user.keyboard('z')
+      expect(titleIn('browser')).toHaveValue('Pxyzlan')
       await waitFor(async () => {
-        expect((await api.getNote('note', PLAN))?.title).toBe('Pxylan')
+        expect((await api.getNote('note', PLAN))?.title).toBe('Pxyzlan')
       })
+    })
+
+    it('keeps what is selected in the title, both ways', async () => {
+      const { user } = await open(LAYOUT, { at: PLAN })
+      await editorIn('browser', 'Plan')
+      await user.click(titleIn('browser'))
+      act(() => {
+        titleIn('browser').setSelectionRange(1, 3)
+      })
+
+      for (const id of ['pin', 'browser']) {
+        await user.keyboard(DRAWERS)
+        await waitFor(() => {
+          expect(titleIn(id)).toHaveFocus()
+        })
+        expect(selectionOfTitle(id)).toEqual([1, 3])
+      }
     })
     const selectionOfTitle = (id: string) => {
       const { selectionStart, selectionEnd } = titleIn(id)

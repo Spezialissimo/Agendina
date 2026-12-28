@@ -223,6 +223,7 @@ function NoteContent({
   const page = { kind: 'note', key: noteKey } as const
   const document = useNoteDocument('note', noteKey)
   const focusRequest = useFocusRequest(page, panelId)
+  const isForTitle = focusRequest !== undefined && (focusRequest.inTitle ?? false) !== false
   // Where the save status goes, in the header.
   const [statusSlot, setStatusSlot] = useState<HTMLElement | null>(null)
 
@@ -256,7 +257,7 @@ function NoteContent({
             title={title.title}
             state={titleLoaded ? 'loaded' : document.isError ? 'failed' : 'loading'}
             autoFocus={startsInTitle}
-            focusRequest={focusRequest?.inTitle === true ? focusRequest : undefined}
+            focusRequest={isForTitle ? focusRequest : undefined}
             onChange={title.edit}
             onEnter={() => {
               section.current?.querySelector<HTMLElement>('[data-editor] .cm-content')?.focus()
@@ -282,7 +283,7 @@ function NoteContent({
         status={STATUSES.find((each) => each === document.status || each === title.status)}
         label={label}
         placeholder="Write something…"
-        focusRequest={focusRequest?.inTitle === true ? undefined : focusRequest}
+        focusRequest={isForTitle ? undefined : focusRequest}
         writing={writing}
         statusSlot={statusSlot}
       >
@@ -325,8 +326,12 @@ function TitleField({
   }, [focusFirst])
   useLayoutEffect(() => {
     if (focusRequest?.pending() !== true) return
+    const { inTitle } = focusRequest
+    const end = field.current?.value.length ?? 0
     field.current?.focus({ preventScroll: true })
-    field.current?.setSelectionRange(field.current.value.length, field.current.value.length)
+    field.current?.setSelectionRange(
+      ...(typeof inTitle === 'object' ? inTitle : ([end, end] as const)),
+    )
     focusRequest.done()
   }, [focusRequest])
   useLayoutEffect(() => {

@@ -10,13 +10,16 @@ import {
 } from '@agendina/core'
 import { createContext, useContext, useLayoutEffect, useSyncExternalStore } from 'react'
 
+/** Whether the cursor goes in a title: at its end, or with this selection. */
+export type InTitle = boolean | readonly [start: number, end: number]
+
 /** The page whose editor should get keyboard focus once it is ready. */
 export interface FocusRequest extends PageRef {
   id: number
   /** The panel it is for, where that matters: a note can be in two, and is written in in one. */
   panel?: string | undefined
   /** The cursor goes in the title of the note, not in its text. */
-  inTitle?: boolean | undefined
+  inTitle?: InTitle | undefined
   /** The day navigated to; the request lapses when another day is opened. */
   day: DayKey
 }
@@ -146,7 +149,7 @@ export class PageFocus {
   }
 
   request(
-    { kind, key, panel, inTitle }: PageRef & { panel?: string; inTitle?: boolean },
+    { kind, key, panel, inTitle }: PageRef & { panel?: string; inTitle?: InTitle | undefined },
     day: DayKey,
   ): void {
     this.set({ id: this.nextId++, kind, key, panel, inTitle, day })
@@ -253,7 +256,7 @@ export function useWritingPage(page: ShownPage): boolean {
 export interface EditorFocusRequest {
   id: number
   /** The cursor goes in the title, not in the text. */
-  inTitle?: boolean | undefined
+  inTitle?: InTitle | undefined
   /** False once cancelled, which can happen before the editor has rendered without it. */
   pending: () => boolean
   done: () => void

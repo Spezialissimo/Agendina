@@ -970,6 +970,11 @@ test.describe('notes: a pinned one', () => {
     await expect(title).toBeFocused()
     await page.keyboard.type('B')
     await expect(title).toHaveValue('ABGarden')
+    await page.keyboard.press('ControlOrMeta+\\')
+    const again = inPanel('browser').getByRole('textbox', { name: 'Title', exact: true })
+    await expect(again).toBeFocused()
+    await page.keyboard.type('C')
+    await expect(again).toHaveValue('ABCGarden')
   })
 
   test('has notes over it, and can be deleted and replaced', async ({ page }, testInfo) => {
@@ -997,6 +1002,13 @@ test.describe('notes: a pinned one', () => {
     await expect(edge).toBeVisible()
     await edge.click()
     await expect(inPanel('pin').getByRole('button', { name: /^Peas/ })).toBeVisible()
+    // Back to it from the day: the cursor stays there.
+    await dayPage(page, '2027-04-06').click()
+    await page.goBack()
+    await expect(title).toHaveValue('Peas')
+    await expect(dayPage(page, '2027-04-06')).toBeFocused()
+    await edge.click()
+    await expect(text('pin', 'Garden')).toBeFocused()
 
     await inPanel('pin').getByRole('button', { name: 'More for this note' }).click()
     await page.getByRole('menuitem', { name: 'Delete…' }).click()
