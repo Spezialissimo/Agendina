@@ -2694,6 +2694,36 @@ button.week-grid-row[aria-current] {
   }
 }
 
+/* A very narrow one, where they do not fit beside each other: the tools have a row of their own above
+   the title, as in the header of a day. */
+@container note-page (max-width: 233.98px) {
+  .note-header {
+    grid-template:
+      'place more' minmax(36px, auto)
+      'tools tools' auto
+      'title title' auto
+      'new new' auto / minmax(0, 1fr) auto;
+  }
+
+  .note-header[data-top] {
+    grid-template:
+      'tools' auto
+      'title' auto
+      'new' auto / minmax(0, 1fr);
+  }
+
+  .note-header .note-new,
+  .note-header[data-top] .note-new {
+    justify-self: start;
+  }
+
+  .note-header .page-tools,
+  .note-header[data-top] .page-tools {
+    min-height: 0;
+    margin: 0;
+  }
+}
+
 .note-notice {
   margin: 12px 0 0;
 }

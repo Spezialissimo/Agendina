@@ -28,9 +28,10 @@ const note = (n: number, title: string, parentKey: string, content = ''): Note =
   updatedAt: new Date(Date.UTC(2026, 9, 26, 9) + n).toISOString(),
 })
 
-/** Answers reads from `notes`, as browser mode has no server. */
+/** Answers reads from `notes`, as browser mode has no server; what is saved does not arrive. */
 const apiOf = (notes: Note[]) =>
-  new Api((url) => {
+  new Api((url, init) => {
+    if (init?.method === 'PUT') return Promise.reject(new TypeError('Failed to fetch'))
     if (url.endsWith('/tree')) {
       const tree = notes.map(({ key, title, parentKey, revision, updatedAt }) => ({
         key,
@@ -114,6 +115,14 @@ const find = (selector: string) => {
   return element
 }
 const box = (selector: string) => find(selector).getBoundingClientRect()
+/** What is drawn of an element: of a status its text, which can be wider than its box. */
+const edges = (selector: string) => {
+  const range = document.createRange()
+  range.selectNodeContents(find(selector))
+  const drawn = selector === '.save-status' ? range : find(selector)
+  const { left, right, top, bottom } = drawn.getBoundingClientRect()
+  return { left, right, top, bottom }
+}
 const card = (name: RegExp) => page.getByRole('button', { name }).element() as HTMLElement
 const part = (of: HTMLElement, selector: string) => {
   const element = of.querySelector<HTMLElement>(selector)
@@ -229,6 +238,35 @@ describe('the header', () => {
     expect(box('.note-new').left).toBe(box('.note-title').left)
     expect(fitsAcross()).toBe(true)
   })
+
+  it.each([240, 260, 300, 318, 340, 420, 478])(
+    'has nothing over anything else at %ipx, also with the longest status',
+    async (width) => {
+      await show([...notes, note(3, 'Long', id(1), 'Text')], id(2), width)
+      const fits = () => {
+        const parts = ['.save-status', '.page-text-size', '.note-new', '.note-more', '.note-path']
+        const boxes = [...parts, '.note-title'].map((each) => ({ each, ...edges(each) }))
+        const panel = edges('.note-page')
+        for (const [i, a] of boxes.entries()) {
+          expect(a.left >= panel.left && a.right <= panel.right, `${a.each} sticks out`).toBe(true)
+          for (const b of boxes.slice(i + 1)) {
+            const apart =
+              a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top
+            expect(apart, `${a.each} over ${b.each}`).toBe(true)
+          }
+        }
+      }
+      await userEvent.click(find('[data-editor] .cm-content'))
+      await expect.poll(() => find('.save-status').textContent).toBe('Saved')
+      fits()
+
+      await userEvent.keyboard('x')
+      await expect
+        .poll(() => find('.save-status').textContent, { timeout: 5000 })
+        .toBe('Offline, will retry')
+      fits()
+    },
+  )
 
   it('breaks a title of 200 characters without a space into lines', async () => {
     const title = 'm'.repeat(200)
