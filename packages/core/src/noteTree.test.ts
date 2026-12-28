@@ -1,7 +1,14 @@
 import fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
 import { SLOW } from './growth.testing.ts'
-import { ROOT_NOTE, ROOT_TITLE, buildNoteTree, type NoteTree, type TreeNote } from './noteTree.ts'
+import {
+  ROOT_NOTE,
+  ROOT_TITLE,
+  buildNoteTree,
+  noteSetId,
+  type NoteTree,
+  type TreeNote,
+} from './noteTree.ts'
 
 const note = (key: string, parentKey: string | null = ROOT_NOTE, createdAt = '2026-12-26') =>
   ({ key, title: `Title of ${key}`, parentKey, createdAt }) satisfies TreeNote
@@ -233,5 +240,46 @@ describe('buildNoteTree: many notes', { timeout: SLOW }, () => {
       expect(reads).toBeGreaterThan(0)
       expect(reads).toBeLessThanOrEqual(3 * LENGTH)
     }
+  })
+})
+
+describe('the id of a set of notes', () => {
+  const sets = fc.uniqueArray(fc.uuid(), { maxLength: 20 })
+
+  it('is the same in whatever order the notes are', () => {
+    fc.assert(
+      fc.property(
+        sets.chain((set) =>
+          fc.tuple(fc.constant(set), fc.shuffledSubarray(set, { minLength: set.length })),
+        ),
+        ([set, mixed]) => {
+          expect(noteSetId(mixed)).toBe(noteSetId(set))
+        },
+      ),
+    )
+  })
+
+  it('is another one for any other notes, also as many', () => {
+    fc.assert(
+      fc.property(sets, sets, fc.uuid(), (a, b, other) => {
+        fc.pre([...a].sort().join() !== [...b].sort().join() && !a.includes(other))
+        expect(noteSetId(a)).not.toBe(noteSetId(b))
+        if (a.length > 0) expect(noteSetId([...a.slice(1), other])).not.toBe(noteSetId(a))
+      }),
+    )
+  })
+
+  it('stays what it is: a client and a server of two releases compare it', () => {
+    const [a, b] = ['3f2b8c1e-5d4a-4b6f-9a7c-0e1d2c3b4a59', '7a6b5c4d-3e2f-4a1b-8c9d-0f1e2d3c4b5a']
+    expect([[], [a], [a, b]].map(noteSetId)).toEqual([
+      '0bdcb81aee8d83',
+      '049fcadd421b02',
+      '0e0c9c6c64c986',
+    ])
+  })
+
+  it('is short, and quick for thousands of notes', () => {
+    const many = Array.from({ length: 20_000 }, (_, i) => `note-${String(i)}`)
+    expect(noteSetId(many)).toMatch(/^[0-9a-f]{14}$/)
   })
 })

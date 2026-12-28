@@ -181,11 +181,16 @@ export class Api {
 
   /**
    * Deletes a note and everything inside it: `count` notes, as the user agreed to. Rejects with
-   * `count_changed` when it is another number by now. `signal` gives the request up; one that the
-   * server has begun is not taken back.
+   * `count_changed` when it is another number by now, or, with their `noteSetId` as `notes`, when
+   * they are others. `signal` gives the request up; one that the server has begun is not taken back.
    */
-  async deleteNotes(key: string, count: number, signal?: AbortSignal): Promise<void> {
-    const path = `/api/notes/note/${key}?count=${String(count)}`
+  async deleteNotes(
+    key: string,
+    count: number,
+    { notes, signal }: { notes?: string; signal?: AbortSignal } = {},
+  ): Promise<void> {
+    const which = notes === undefined ? '' : `&notes=${encodeURIComponent(notes)}`
+    const path = `/api/notes/note/${key}?count=${String(count)}${which}`
     await this.send('DELETE', path, undefined, [], false, signal)
   }
 

@@ -76,6 +76,26 @@ export function buildNoteTree(notes: readonly TreeNote[]): NoteTree {
   }
 }
 
+/**
+ * Tells which notes `keys` are, in whatever order, short enough for an address. A client and a server
+ * of two releases compare it: it must never change. Not for secrets, but where `crypto.subtle` is
+ * missing (plain http) it works too. It is cyrb53, 53 bits: two sets that differ by chance have the
+ * same id once in 10^16 times.
+ */
+export function noteSetId(keys: readonly string[]): string {
+  let [high, low] = [0xdeadbeef, 0x41c6ce57]
+  for (const char of [...keys].sort().join('\n')) {
+    const code = char.charCodeAt(0)
+    high = Math.imul(high ^ code, 2654435761)
+    low = Math.imul(low ^ code, 1597334677)
+  }
+  const mixed = (a: number, b: number) =>
+    Math.imul(a ^ (a >>> 16), 2246822507) ^ Math.imul(b ^ (b >>> 13), 3266489909)
+  const first = mixed(high, low)
+  const second = mixed(low, first)
+  return (2 ** 32 * (second & 0x1fffff) + (first >>> 0)).toString(16).padStart(14, '0')
+}
+
 /** The parent each note shows in; `root` has none. Follows each note's parent only once. */
 function shownParents(byKey: ReadonlyMap<string, TreeNote>): Map<string, string> {
   const storedParent = (key: string) => {
