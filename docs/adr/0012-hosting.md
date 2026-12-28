@@ -29,7 +29,9 @@ not free), Render's free tier (sleeps ~1 minute to wake).
 
 - **Migrations must keep the previous release working** (expand, then contract a release
   later): the new revision migrates the shared database while the old one still serves, and a
-  rollback brings back old code on the migrated database.
+  rollback brings back old code on the migrated database. A release therefore starts on a
+  database with later migrations than its own (it logs their names and runs nothing), but not on
+  one where a migration is missing in between.
 - The first request after an idle period waits for both Cloud Run and Neon to start (a second or
   two).
 - Journal content is stored, unencrypted, at Neon. End-to-end encryption (ADR 0006) remains the

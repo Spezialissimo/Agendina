@@ -7,6 +7,8 @@ interface TestDatabase {
   kind: 'sqlite' | 'postgres'
   /** A fresh, migrated, empty database. */
   create: () => Promise<DatabaseHandle>
+  /** A new database without any table, as a first start finds it. */
+  createUnmigrated: () => Promise<DatabaseHandle>
 }
 
 /**
@@ -23,10 +25,18 @@ export function testDatabases(): TestDatabase[] {
   const sqlite: TestDatabase = {
     kind: 'sqlite',
     create: () => migrated(createDatabase('sqlite::memory:')),
+    createUnmigrated: () => Promise.resolve(createDatabase('sqlite::memory:')),
   }
   return postgresUrl === undefined
     ? [sqlite]
-    : [sqlite, { kind: 'postgres', create: () => freshPostgres(postgresUrl) }]
+    : [
+        sqlite,
+        {
+          kind: 'postgres',
+          create: async () => migrated(await freshPostgres(postgresUrl)),
+          createUnmigrated: () => freshPostgres(postgresUrl),
+        },
+      ]
 }
 
 async function migrated(handle: DatabaseHandle): Promise<DatabaseHandle> {
@@ -41,7 +51,7 @@ async function freshPostgres(adminUrl: string): Promise<DatabaseHandle> {
 
   const url = new URL(adminUrl)
   url.pathname = `/${name}`
-  const handle = await migrated(createDatabase(url.toString()))
+  const handle = createDatabase(url.toString())
   return {
     ...handle,
     close: async () => {

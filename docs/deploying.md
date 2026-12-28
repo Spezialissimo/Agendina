@@ -21,7 +21,8 @@ merge to main ─► CI ─► build image (tag = commit) ─► smoke test ─�
   a broken release never reaches you.
 - **Database migrations run when the new version starts**, while the old one is still serving.
   So a migration must keep the old version working: add tables and columns; rename or drop them
-  only a release later.
+  only a release later. The old version also still starts on the migrated database, and says in
+  its log which migrations it does not know.
 
 ## One-time setup
 
