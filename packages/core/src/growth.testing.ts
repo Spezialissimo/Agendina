@@ -6,11 +6,15 @@ export const CLEARLY_LESS_THAN_QUADRATIC = 10
 
 /** No new measurement starts after this many milliseconds: Vitest cannot interrupt the work. */
 const ENOUGH_TIME = 3000
+/** Quick work is measured for at least so long: a machine is busy for longer than a few such runs. */
+const SHORT_TIME = 300
+const FEWEST_RUNS = 5
 
 /**
  * How many times longer the work takes for `4 * size` than for `size`. This compares two times taken
- * side by side, best of up to five each, so it depends much less on how fast or how busy the machine
- * is than a time does. Slow work is measured fewer times, but at least once.
+ * side by side, the best of several each, so it depends much less on how fast or how busy the machine
+ * is than a time does. It is the time that this thread was at work, without waiting for its turn.
+ * Slow work is measured fewer times, but at least once. Where the work can be counted, do that.
  * `prepare` makes the input, which is not measured, and returns the work.
  */
 export function growthOf(size: number, prepare: (size: number) => () => unknown): number {
@@ -18,8 +22,10 @@ export function growthOf(size: number, prepare: (size: number) => () => unknown)
   const large = prepare(4 * size)
   let [bestSmall, bestLarge] = [Infinity, Infinity]
   const start = performance.now()
-  for (let run = 0; run < 5; run++) {
-    if (run > 0 && performance.now() - start > ENOUGH_TIME) break
+  for (let run = 0; ; run++) {
+    const passed = performance.now() - start
+    if (run > 0 && passed > ENOUGH_TIME) break
+    if (run >= FEWEST_RUNS && passed > SHORT_TIME) break
     bestSmall = Math.min(bestSmall, timeOf(small))
     bestLarge = Math.min(bestLarge, timeOf(large))
   }
@@ -27,7 +33,8 @@ export function growthOf(size: number, prepare: (size: number) => () => unknown)
 }
 
 function timeOf(work: () => unknown): number {
-  const start = performance.now()
+  const start = process.threadCpuUsage()
   work()
-  return performance.now() - start
+  const { user, system } = process.threadCpuUsage(start)
+  return user + system
 }

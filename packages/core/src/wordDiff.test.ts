@@ -200,7 +200,7 @@ describe('differingRanges', () => {
       const [mine, theirs] = [text('mine'), text('theirs')]
       return () => differingRanges(mine, theirs)
     })
-    // Every pair of words is compared, many at once: it grows a little faster than the texts.
-    expect(growth).toBeLessThan(2 * CLEARLY_LESS_THAN_QUADRATIC)
+    // Every pair of words is compared, many at once: it grows a little faster than the texts, by 5.
+    expect(growth).toBeLessThan(CLEARLY_LESS_THAN_QUADRATIC)
   })
 })

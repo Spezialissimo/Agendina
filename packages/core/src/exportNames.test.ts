@@ -1,7 +1,7 @@
 import fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
 import { noteFiles } from './exportNames.ts'
-import { CLEARLY_LESS_THAN_QUADRATIC, SLOW, growthOf } from './growth.testing.ts'
+import { CLEARLY_LESS_THAN_QUADRATIC, SLOW } from './growth.testing.ts'
 import { ROOT_NOTE, buildNoteTree, type TreeNote } from './noteTree.ts'
 
 const bytes = (text: string) => new TextEncoder().encode(text).length
@@ -217,12 +217,31 @@ describe('noteFiles: a deep tree', { timeout: SLOW }, () => {
     expectSound(paths)
   })
 
-  /** How the time to name notes with these titles, all in one folder, grows with their number. */
-  const growthFor = (size: number, titles: (count: number) => string[]) =>
-    growthOf(size, (count) => {
+  /**
+   * How the work to name notes with these titles, all in one folder, grows with their number: how
+   * often a name is looked up among those taken.
+   */
+  const growthFor = (size: number, titles: (count: number) => string[]) => {
+    const [few = 0, many = 0] = [size, 4 * size].map((count) => {
       const tree = buildNoteTree(titles(count).map((title, i) => note(String(i), title)))
-      return () => noteFiles(tree)
+      // Not a spy of Vitest, which would keep every call.
+      const original = Object.getOwnPropertyDescriptor(Set.prototype, 'has')
+      const has = original?.value as (this: Set<unknown>, name: unknown) => boolean
+      let lookUps = 0
+      Set.prototype.has = function (name) {
+        lookUps++
+        return has.call(this, name)
+      }
+      try {
+        noteFiles(tree)
+      } finally {
+        Set.prototype.has = has
+      }
+      return lookUps
     })
+    expect(few).toBeGreaterThanOrEqual(size)
+    return many / few
+  }
 
   it('names many notes with the same title quickly', () => {
     const untitled = (count: number) => Array.from({ length: count }, () => '')
