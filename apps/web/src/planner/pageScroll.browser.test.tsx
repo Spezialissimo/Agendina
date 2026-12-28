@@ -40,6 +40,8 @@ let revision: number
 let isLinked: boolean
 let hasNotesInside: boolean
 let queryClient: QueryClient
+/** What the page is in: a drawer, or the planner on a phone. */
+let around: { outer?: string; inner?: string; screen: 'desktop' | 'phone' }
 
 const linking = (kind: Kind) =>
   noteOf('note', LINKING, `see [this](/${kind}/${keyOf(kind)})`, 'Kitchen')
@@ -79,19 +81,25 @@ function Page({ kind }: { kind: Kind }) {
     <PageFocusContext value={focus}>
       <PlannerContext value={{ weekRule: { firstDay: 1, minimalDays: 4 } }}>
         <LinkedFromContext value={true}>
-          <div data-frame="" style={{ display: 'flex', width: 600, height: 600 }}>
-            {kind === 'note' ? (
-              <NoteView
-                panelId="page"
-                noteKey={HOME}
-                startsInTitle={false}
-                onOpen={nothing}
-                onNewNote={nothing}
-                onGone={nothing}
-              />
-            ) : (
-              <NotePage panelId="page" view={view} />
-            )}
+          <div className={around.outer} data-screen={around.screen}>
+            <div
+              className={around.inner}
+              data-frame=""
+              style={{ display: 'flex', width: 600, height: 600 }}
+            >
+              {kind === 'note' ? (
+                <NoteView
+                  panelId="page"
+                  noteKey={HOME}
+                  startsInTitle={false}
+                  onOpen={nothing}
+                  onNewNote={nothing}
+                  onGone={nothing}
+                />
+              ) : (
+                <NotePage panelId="page" view={view} />
+              )}
+            </div>
           </div>
         </LinkedFromContext>
       </PlannerContext>
@@ -121,7 +129,7 @@ async function show(kind: Kind) {
       api={apiOf(kind)}
       now={() => new Date('2026-10-26T10:00:00')}
       locale="en-US"
-      screen="desktop"
+      screen={around.screen}
       currentPath={() => router.state.location.pathname}
       currentState={() => router.state.location.state as unknown}
     >
@@ -155,6 +163,10 @@ const cursorShows = () => {
   const edge = box('.page')
   return at !== null && at.top >= header.bottom && at.bottom <= edge.bottom
 }
+const crosses = (element: Element, y: number) => {
+  const { top, bottom } = element.getBoundingClientRect()
+  return top <= y && bottom >= y
+}
 /** The line at the top of what shows of the text. */
 const lineAtTop = () => {
   const { bottom } = box('.page > header')
@@ -175,6 +187,7 @@ beforeEach(async () => {
   revision = 1
   isLinked = false
   hasNotesInside = false
+  around = { screen: 'desktop' }
 })
 
 const KINDS: Kind[] = ['day', 'week', 'note']
@@ -299,6 +312,63 @@ describe.each(KINDS)('a long %s', (kind) => {
     await frames(5)
 
     expect(lineAtTop()).toBe(line)
+  })
+
+  it('runs to the lower edge, and ends with room under its last line', async () => {
+    await show(kind)
+    // The page's border.
+    expect(box('.page').bottom - box('.page-body').bottom).toBe(1)
+    const roomUnder = (selector: string) => box('.page').bottom - box(selector).bottom
+    find('.page-body').scrollTop = 1000
+    await frames(5)
+    expect(
+      all('[data-editor] .cm-line').some((line) => crosses(line, box('.page').bottom - 5)),
+    ).toBe(true)
+
+    // As one types there, and as one scrolls there.
+    await toEnd()
+    expect(roomUnder('.cm-line:last-child')).toBeCloseTo(27, 0)
+    await userEvent.keyboard('{Enter}one{Enter}two')
+    await frames(5)
+    expect(roomUnder('.cm-line:last-child')).toBeCloseTo(27, 0)
+
+    await whatFollowsIs({ linked: true })
+    await userEvent.keyboard('!')
+    await frames(5)
+    expect(roomUnder('.cm-line:last-child')).toBeGreaterThanOrEqual(27)
+    find('.page-body').scrollTop = 100_000
+    await frames()
+    expect(roomUnder('.linked-from')).toBeCloseTo(27, 0)
+  })
+
+  it('shows what is scrolled into view clear of the lower edge', async () => {
+    isLinked = true
+    await show(kind)
+    const scroller = find('.page-body')
+    // The first entry just below what shows.
+    scroller.scrollTop = 100_000
+    await frames()
+    scroller.scrollTop -= box('.page').bottom - box('.linked-from button').top
+    await frames()
+
+    // As browsers do that scroll no further than they must; Chromium centres it for the focus.
+    find('.linked-from button').scrollIntoView({ block: 'nearest' })
+    await frames()
+
+    expect(box('.page').bottom - box('.linked-from button').bottom).toBeGreaterThanOrEqual(26)
+  })
+
+  it('shows the list that "/" opens on its last line', async () => {
+    isLinked = true
+    await show(kind)
+    await toEnd()
+    await userEvent.keyboard('{Enter}/')
+    await expect.poll(() => all('.cm-tooltip-autocomplete').length).toBe(1)
+    await frames(5)
+
+    const list = box('.cm-tooltip-autocomplete')
+    expect(list.top).toBeGreaterThanOrEqual(0)
+    expect(list.bottom).toBeLessThanOrEqual(window.innerHeight)
   })
 
   it('draws only the lines near those that show', async () => {
@@ -475,4 +545,35 @@ describe.each(KINDS)('a press in the empty space of a short %s', (kind) => {
     await press(right - 24, belowAll())
     expect(editor().hasFocus).toBe(true)
   })
+})
+
+describe('the lower edge of a page', () => {
+  it.each<[string, typeof around, number, Kind, number]>([
+    [
+      'a day in a drawer',
+      { outer: 'drawer-frame', inner: 'drawer-pages', screen: 'desktop' },
+      800,
+      'day',
+      20,
+    ],
+    ['a note in a narrow window', { outer: 'planner', screen: 'desktop' }, 400, 'note', 20],
+    ['a day on a phone', { outer: 'planner', screen: 'phone' }, 393, 'day', 20],
+    ['a note on a phone', { outer: 'planner', screen: 'phone' }, 393, 'note', 22],
+  ])(
+    'is where the text of %s goes, with its room at the end',
+    async (_, where, width, kind, room) => {
+      around = where
+      await page.viewport(width, 700)
+      await show(kind)
+      const edge =
+        box('.page').bottom - Number.parseFloat(getComputedStyle(find('.page')).borderBottomWidth)
+      expect(box('.page-body').bottom).toBeCloseTo(edge, 0)
+
+      await toEnd()
+      await userEvent.keyboard('{Enter}more')
+      await frames(5)
+
+      expect(edge - box('.cm-line:last-child').bottom).toBeCloseTo(room, 0)
+    },
+  )
 })

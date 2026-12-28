@@ -1,5 +1,6 @@
 import type { ChangeSet } from '@codemirror/state'
-import type { EditorView } from '@codemirror/view'
+import { completionStatus } from '@codemirror/autocomplete'
+import { EditorView } from '@codemirror/view'
 
 /** The element that scrolls the text, if that is one around the editor, not the editor's own. */
 export function scrollerAround(view: EditorView): HTMLElement | undefined {
@@ -10,6 +11,18 @@ export function scrollerAround(view: EditorView): HTMLElement | undefined {
   }
   return undefined
 }
+
+/** The room that `scroller` leaves under what it scrolls. */
+export const roomBelow = (scroller: HTMLElement): number =>
+  Number.parseFloat(getComputedStyle(scroller).paddingBottom) || 0
+
+/** The line being typed keeps clear of the edge of the scroller around, as the last one does. */
+export const clearOfEdge = EditorView.scrollMargins.of((view) => {
+  // CodeMirror would hide the open list of a line within the margin, the last one of a long page.
+  if (completionStatus(view.state) === 'active') return null
+  const scroller = scrollerAround(view)
+  return scroller === undefined ? null : { bottom: roomBelow(scroller) }
+})
 
 /**
  * Makes `change`, which another device made, with the line at the top of what shows left where it

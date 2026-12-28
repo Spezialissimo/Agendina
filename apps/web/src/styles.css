@@ -2183,21 +2183,25 @@ button.week-grid-row[aria-current] {
   border: 1px solid var(--rule);
   border-radius: var(--radius);
   --page-pad-x: 32px;
+  --page-pad-end: 26px;
   padding: 26px var(--page-pad-x);
   overflow: auto;
 }
 
 /* All that is under the header, and scrolls under it: the text and what follows. It is as wide as
-   the page, for the scrollbar and for what reaches out beside the text. The page itself scrolls
-   only where it is too low for both. */
+   the page, for the scrollbar and for what reaches out beside the text, and runs to its lower edge:
+   the room under the last line scrolls with it. The page itself scrolls only where it is too low
+   for both. */
 .page-body {
   display: flex;
   flex: 1;
   flex-direction: column;
   min-height: 12rem;
-  margin: 14px calc(-1 * var(--page-pad-x)) 0;
-  padding: 0 var(--page-pad-x);
+  margin: 14px calc(-1 * var(--page-pad-x)) calc(-1 * var(--page-pad-end));
+  padding: 0 var(--page-pad-x) var(--page-pad-end);
   overflow: auto;
+  /* The editor keeps the cursor clear of it by itself (scroller.ts). */
+  scroll-padding-bottom: var(--page-pad-end);
 }
 
 /* As high as its text, of which only the lines that show are drawn, or as there is room for. */
@@ -2328,6 +2332,7 @@ button.week-grid-row[aria-current] {
 /* A drawer's pages are closer set. */
 .drawer-frame .drawer-pages .page {
   --page-pad-x: 24px;
+  --page-pad-end: 20px;
   padding: 20px var(--page-pad-x);
 }
 
@@ -2360,6 +2365,7 @@ button.week-grid-row[aria-current] {
 @media (max-width: 419.98px) {
   .planner[data-screen='desktop'] .page {
     --page-pad-x: 16px;
+    --page-pad-end: 20px;
     padding: 20px var(--page-pad-x);
   }
 }
@@ -4568,7 +4574,8 @@ a.button {
 #root .page:has(.conflict) > .page-body,
 .page:has(.conflict) > .page-body {
   flex: 1 0 auto;
-  margin-top: 0;
+  margin-block: 0;
+  padding-bottom: 0;
   overflow: visible;
 }
 
@@ -5051,6 +5058,7 @@ a.button {
 
 .planner[data-screen='phone'] .page {
   --page-pad-x: 22px;
+  --page-pad-end: 20px;
   padding: 20px var(--page-pad-x);
 }
 
@@ -5232,6 +5240,7 @@ a.button {
 }
 
 .planner[data-screen='phone'] .note-page {
+  --page-pad-end: 22px;
   padding: 6px 22px 22px;
 }
 

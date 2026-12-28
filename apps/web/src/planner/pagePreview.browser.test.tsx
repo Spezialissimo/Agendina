@@ -120,6 +120,27 @@ describe('a page in the layout editor, in a real browser', () => {
   })
 })
 
+describe('a preview of a long page', () => {
+  it('shows its text down to the lower edge', async () => {
+    await show({ type: 'note', kind: 'day', key: '2026-12-23', selected: false })
+    await expect.poll(() => document.querySelectorAll('.cm-line').length).toBeGreaterThan(10)
+
+    const { bottom } = find('.page').getBoundingClientRect()
+    const shows = [...document.querySelectorAll('.cm-line')].filter((line) => {
+      const { top, bottom: end } = line.getBoundingClientRect()
+      return top < bottom - 2 && end >= bottom - 2
+    })
+    expect(shows).toHaveLength(1)
+    // Nothing between the page and the line cuts it off.
+    for (let at = shows[0]?.parentElement; at && !at.matches('.page'); at = at.parentElement) {
+      const { overflowY } = getComputedStyle(at)
+      if (overflowY !== 'visible') {
+        expect(at.getBoundingClientRect().bottom).toBeGreaterThanOrEqual(bottom - 2)
+      }
+    }
+  })
+})
+
 describe('a preview in a narrow frame', () => {
   const day: PanelView = { type: 'note', kind: 'day', key: '2026-12-23', selected: true }
   const week: PanelView = { type: 'note', kind: 'week', key: '2026-12-21', selected: true }
