@@ -6,9 +6,12 @@ export const CLEARLY_LESS_THAN_QUADRATIC = 10
 
 /** No new measurement starts after this many milliseconds: Vitest cannot interrupt the work. */
 const ENOUGH_TIME = 3000
-/** Quick work is measured for at least so long: a machine is busy for longer than a few such runs. */
-const SHORT_TIME = 300
-const FEWEST_RUNS = 5
+const MOST_RUNS = 3
+/**
+ * Each measurement is of at least so many microseconds, which quick work is repeated for. On Linux
+ * the clock may move in steps of up to 10 ms: work that takes less than one would seem to take none.
+ */
+const LONG_ENOUGH = 200_000
 
 /**
  * How many times longer the work takes for `4 * size` than for `size`. This compares two times taken
@@ -22,19 +25,20 @@ export function growthOf(size: number, prepare: (size: number) => () => unknown)
   const large = prepare(4 * size)
   let [bestSmall, bestLarge] = [Infinity, Infinity]
   const start = performance.now()
-  for (let run = 0; ; run++) {
-    const passed = performance.now() - start
-    if (run > 0 && passed > ENOUGH_TIME) break
-    if (run >= FEWEST_RUNS && passed > SHORT_TIME) break
+  for (let run = 0; run < MOST_RUNS; run++) {
+    if (run > 0 && performance.now() - start > ENOUGH_TIME) break
     bestSmall = Math.min(bestSmall, timeOf(small))
     bestLarge = Math.min(bestLarge, timeOf(large))
   }
   return bestLarge / bestSmall
 }
 
+/** How long `work` takes once, in microseconds: never 0. */
 function timeOf(work: () => unknown): number {
   const start = process.threadCpuUsage()
-  work()
-  const { user, system } = process.threadCpuUsage(start)
-  return user + system
+  for (let times = 1; ; times++) {
+    work()
+    const { user, system } = process.threadCpuUsage(start)
+    if (user + system >= LONG_ENOUGH) return (user + system) / times
+  }
 }
