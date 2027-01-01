@@ -161,6 +161,38 @@ describe('a settings request that is never answered', () => {
     await saves.release()
   })
 
+  it('does not arrive any more once the editor said that the layout was not saved', async () => {
+    const { user, saves, sent } = await openGeneral()
+    await user.click(screen.getByRole('link', { name: 'Layout' }))
+    await user.click(screen.getByRole('button', { name: 'New layout' }))
+    await user.click(await screen.findByRole('button', { name: 'Save layout' }))
+    await sent(1)
+    await later(11)
+    expect(screen.getByRole('alert')).toBeInTheDocument()
+
+    await saves.release()
+
+    expect((await api.settings()).layouts.custom).toEqual([])
+  })
+
+  it('is given up too when it was sent as the page was hidden', async () => {
+    const { user, saves, sent } = await openGeneral()
+    await user.selectOptions(firstDay(), 'Sunday')
+    act(() => {
+      window.dispatchEvent(new Event('pagehide'))
+    })
+    await sent(1)
+    await user.selectOptions(firstDay(), 'Saturday')
+
+    await later(11)
+
+    await sent(2)
+    await saves.release()
+    await waitFor(async () => {
+      expect(await storedFirstDay()).toBe(6)
+    })
+  })
+
   it('lets a later change be sent, which is the one stored', async () => {
     const { user, saves, sent } = await openGeneral()
     await user.selectOptions(firstDay(), 'Sunday')
