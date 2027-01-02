@@ -117,6 +117,36 @@ describe('the list of links in a real browser', () => {
     await expect.poll(() => list()?.style.visibility).toBe('hidden')
   })
 
+  it('stays above the on-screen keyboard, which covers the window but leaves its height', async () => {
+    await page.viewport(393, 852)
+    const real = window.visualViewport
+    const keyboard = Object.assign(new EventTarget(), {
+      ...{ offsetLeft: 0, offsetTop: 0, scale: 1, width: 393, height: 852 },
+    })
+    Object.defineProperty(window, 'visualViewport', { configurable: true, value: keyboard })
+    try {
+      const lines = Array.from({ length: 40 }, (_, i) => `line ${String(i)}`).join('\n')
+      await render(<Harness initial={lines} screen="phone" />)
+      await userEvent.click(page.getByText('line 14', { exact: true }))
+      await userEvent.keyboard(`{End} ${BRACKETS}we`)
+      await expect.poll(list).not.toBeNull()
+      const whole = box(list()).height
+
+      // Its top edge comes right under the line.
+      const line = [...document.querySelectorAll('.cm-line')].find((each) =>
+        each.textContent.includes('[['),
+      )
+      keyboard.height = Math.round(box(line).bottom) + 20
+      keyboard.dispatchEvent(new Event('resize'))
+
+      expect(box(list()).bottom).toBeLessThanOrEqual(box(line).top + 4)
+      expect(box(list()).top).toBeGreaterThanOrEqual(0)
+      expect(box(list()).height).toBe(whole)
+    } finally {
+      Object.defineProperty(window, 'visualViewport', { configurable: true, value: real })
+    }
+  })
+
   it('takes no keys while an input method is composing', async () => {
     await render(<Harness />)
     await userEvent.click(text())

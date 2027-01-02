@@ -43,7 +43,12 @@ function treeSchema<Node>(panel: z.ZodType): z.ZodType<Node> {
     z.discriminatedUnion('type', [
       z.object({ type: z.literal('panel'), id: z.string().min(1), panel }),
       z.object({ type: z.literal('split'), ...groupFields() }),
-      z.object({ type: z.literal('accordion'), ...groupFields() }),
+      z.object({
+        type: z.literal('accordion'),
+        ...groupFields(),
+        // One that is not a child is ignored (`openChildId`), rather than reset all settings.
+        initial: z.string().optional(),
+      }),
     ]),
   ) as unknown as z.ZodType<Node>
   const groupFields = () => ({

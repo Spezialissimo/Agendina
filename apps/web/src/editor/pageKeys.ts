@@ -1,7 +1,7 @@
 import { cursorPageDown, cursorPageUp, selectPageDown, selectPageUp } from '@codemirror/commands'
 import { EditorSelection } from '@codemirror/state'
 import { EditorView, type Command, type KeyBinding } from '@codemirror/view'
-import { scrollerAround } from './scroller.ts'
+import { roomBelow, scrollerAround } from './scroller.ts'
 
 /** What is left of the page before, as CodeMirror has it. */
 const OVERLAP = 5
@@ -12,7 +12,8 @@ function pageBy(usual: Command, forward: boolean, extend: boolean): Command {
     const scroller = scrollerAround(view)
     if (scroller === undefined) return usual(view)
     const { state } = view
-    const height = Math.max(view.defaultLineHeight, scroller.clientHeight - OVERLAP)
+    const shown = scroller.clientHeight - roomBelow(scroller)
+    const height = Math.max(view.defaultLineHeight, shown - OVERLAP)
     const selection = EditorSelection.create(
       state.selection.ranges.map((range) => {
         if (!extend && !range.empty) return EditorSelection.cursor(forward ? range.to : range.from)
@@ -27,7 +28,7 @@ function pageBy(usual: Command, forward: boolean, extend: boolean): Command {
     // The cursor stays at its height on the screen, and the text moves.
     const at = view.coordsAtPos(state.selection.main.head)
     const { top } = scroller.getBoundingClientRect()
-    const isInView = at !== null && at.top > top && at.bottom < top + scroller.clientHeight
+    const isInView = at !== null && at.top > top && at.bottom < top + shown
     view.dispatch({
       selection,
       userEvent: 'select',

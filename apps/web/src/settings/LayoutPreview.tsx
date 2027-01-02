@@ -1,5 +1,6 @@
 import {
   DRAWER_EDGES,
+  openChildId,
   panelContent,
   type Layout,
   type LayoutNode,
@@ -50,11 +51,12 @@ function PreviewNode({ node }: { node: LayoutNode }) {
     )
   }
   if (node.type === 'accordion') {
-    // As it first shows: the first child open, a bar for each other one.
+    // As it first shows: one child open, a bar for each other one.
+    const openId = openChildId(node, {})
     return (
       <div className="layout-preview-accordion" data-direction={node.direction}>
-        {node.children.map(({ node: child }, index) =>
-          index === 0 ? (
+        {node.children.map(({ node: child }) =>
+          child.id === openId ? (
             <div key={child.id} className="layout-preview-cell">
               <PreviewNode node={child} />
             </div>

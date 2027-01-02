@@ -2,7 +2,8 @@ import fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
 import { ISO_WEEK, US_WEEK, isDayKey } from './calendar.ts'
 import * as frame from './layout.ts'
-import { layoutProblems } from './layoutEdit.ts'
+import { openChildId } from './accordions.ts'
+import { layoutProblems, panelsOf } from './layoutEdit.ts'
 import {
   MIN_PANE_SIZE,
   OPEN_PLANNER as OPEN_PLANNER_LAYOUT,
@@ -270,12 +271,27 @@ describe('PHONE_JOURNAL', () => {
     )
   })
 
-  it('has the week strip on and an accordion of the day and the week, with no drawers', () => {
+  it('has the week strip on and an accordion of the notes, the day and the week, with no drawers', () => {
     expect(PHONE_JOURNAL.weekStrip).toBe(true)
     expect(PHONE_JOURNAL.drawers).toEqual({})
-    expect(PHONE_JOURNAL.main).toEqual(
-      accordion('phone-pages', [note('day', 'day', 0), 0.5], [note('week', 'week', 0), 0.5]),
-    )
+    const { main } = PHONE_JOURNAL
+    expect(main).toMatchObject({ type: 'accordion', id: 'phone-pages', direction: 'column' })
+    expect(panelsOf(PHONE_JOURNAL).map(({ id, panel }) => [id, panel])).toEqual([
+      ['notes', { type: 'notesBrowser' }],
+      ['day', { type: 'note', kind: 'day', offset: 0 }],
+      ['week', { type: 'note', kind: 'week', offset: 0 }],
+    ])
+  })
+
+  it('has the day open at first, and the part that this device remembers after that', () => {
+    const { main } = frame.resolveLayout(PHONE_JOURNAL, '2026-10-28', ISO_WEEK)
+    if (main.type !== 'accordion') throw new Error('not an accordion')
+
+    expect(openChildId(main, {})).toBe('day')
+    // As remembered by the release before the notes.
+    expect(openChildId(main, { 'phone-pages': 'week' })).toBe('week')
+    expect(openChildId(main, { 'phone-pages': 'day' })).toBe('day')
+    expect(openChildId(main, { 'phone-pages': 'something else' })).toBe('day')
   })
 })
 

@@ -57,6 +57,18 @@ describe('openChildId', () => {
   it('opens the first child when the stored one is gone', () => {
     expect(openChildId(accordion, { acc: 'removed' })).toBe('first')
   })
+
+  it('opens the initial child when none is stored, or that is gone', () => {
+    const withInitial = { ...accordion, initial: 'second' }
+
+    expect(openChildId(withInitial, {})).toBe('second')
+    expect(openChildId(withInitial, { acc: 'removed' })).toBe('second')
+    expect(openChildId(withInitial, { acc: 'first' })).toBe('first')
+  })
+
+  it('opens the first child when the initial one is gone', () => {
+    expect(openChildId({ ...accordion, initial: 'removed' }, {})).toBe('first')
+  })
 })
 
 describe('revealPage', () => {

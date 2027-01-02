@@ -15,8 +15,10 @@ import {
   createContext,
   useContext,
   useEffect,
+  useEffectEvent,
   useLayoutEffect,
   useMemo,
+  useRef,
   useSyncExternalStore,
 } from 'react'
 import { NavigationType, useLocation, useNavigate, useNavigationType } from 'react-router'
@@ -199,11 +201,14 @@ let takingBack: string | undefined
  * entry holds what the browser of the layout in use showed there, and what lay over its pages: one
  * that comes without is filled, unless there is neither. In place of a note for which `isGone` the
  * browser opens the nearest one above; one that lies over a page takes itself off (`dropCover`).
+ * `onReturned` hears of a step from one entry of a day to another, with what was and is open.
  */
 export function useOpenNotesHistory(
   layout: LayoutInUse | undefined,
   isGone: (key: string) => boolean,
+  onReturned: (before: OpenNotes, after: OpenNotes) => void,
 ): void {
+  const returned = useEffectEvent(onReturned)
   const layoutId = layout?.id
   const hasBrowser = layout?.hasBrowser === true
   const location = useLocation()
@@ -215,7 +220,13 @@ export function useOpenNotesHistory(
       layoutInUse = undefined
     }
   }, [layout])
+  const lastEntry = useRef<{ pathname: string; covers: Covers }>(undefined)
   useLayoutEffect(() => {
+    const last = lastEntry.current
+    lastEntry.current = {
+      pathname: location.pathname,
+      covers: notesInEntry(location.state)?.covers ?? {},
+    }
     if (arrivedBy !== NavigationType.Pop) return
     const found = notesInEntry(location.state)
     const left = takingBack
@@ -230,12 +241,16 @@ export function useOpenNotesHistory(
     // turned out to be gone meanwhile.
     const note = left !== undefined ? readBrowser(found.layout) : found.browser
     const browser = isGone(note) ? nearestAbove(note, (key) => !isGone(key)) : note
+    const before = readBrowser(found.layout)
     writeBrowser(found.layout, browser)
     // The step can end on the note it was to leave, when another entry was added meanwhile.
     const covers =
       left !== undefined && isGone(left)
         ? Object.fromEntries(Object.entries(found.covers).filter(([, { note }]) => note !== left))
         : found.covers
+    if (last?.pathname === location.pathname) {
+      returned({ browser: before, covers: last.covers }, { browser, covers })
+    }
     const isAsFound = Object.keys(covers).length === Object.keys(found.covers).length
     if (browser === found.browser && isAsFound) return
     const state = entryWith(location.state, found.layout, { browser, covers })

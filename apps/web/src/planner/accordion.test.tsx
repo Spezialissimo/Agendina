@@ -183,6 +183,19 @@ describe('accordions', () => {
     expect(card?.querySelector('.layout-preview-page')?.textContent).toBe('Day')
   })
 
+  it('opens the initial page at first, also in the layout miniature', async () => {
+    await api.saveSettings(settingsWithLayout({ ...DAY_THEN_WEEK, initial: 'week' }))
+    const { user } = await open()
+
+    expect(screen.getByRole('textbox', { name: WEEK })).toBeInTheDocument()
+    expect(bar(MONDAY)).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Settings' }))
+    await user.click(screen.getByRole('link', { name: 'Layout' }))
+    const card = screen.getByText('Applied').closest('li')
+    expect(card?.querySelector('.layout-preview-bar')?.textContent).toBe('Day')
+    expect(card?.querySelector('.layout-preview-page')?.textContent).toBe('Week')
+  })
+
   it('opens the selected day a shortcut goes to', async () => {
     await api.saveSettings(settingsWithLayout(WEEK_THEN_DAY))
     const { user } = await open()

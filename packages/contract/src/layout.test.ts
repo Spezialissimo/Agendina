@@ -212,6 +212,15 @@ describe('LayoutSchema', () => {
     expect(LayoutSchema.parse(layoutOf(layout))).toEqual(layoutOf(layout))
   })
 
+  it('keeps which part of an accordion is open at first, also one that is gone', () => {
+    const parts = accordion('acc', [note('d', 'day', 0), 1], [note('w', 'week', 0), 1])
+
+    for (const initial of ['w', 'gone']) {
+      const layout = layoutOf({ ...parts, initial } as LayoutNode)
+      expect(LayoutSchema.parse(layout)).toEqual(layout)
+    }
+  })
+
   it('rejects duplicate ids across an accordion', () => {
     const layout = row(
       'r',

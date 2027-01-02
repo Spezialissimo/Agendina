@@ -119,10 +119,15 @@ export class PageFocus {
     return [...this.shown].find((page) => isSamePage(page, this.lastWritten))
   }
 
-  /** The page being written in: `lastWrittenPage`, else the selected day, else the week. */
+  /**
+   * The page being written in: `lastWrittenPage`, else the selected day, else the week, else the
+   * only page there is, as Notes on the phone.
+   */
   writingPage(): ShownPage | undefined {
-    const selected = [...this.shown].filter((p) => p.selected)
-    return this.lastWrittenPage() ?? selected.find((p) => p.kind === 'day') ?? selected[0]
+    const shown = [...this.shown]
+    const selected = shown.filter((p) => p.selected)
+    const only = shown.length === 1 ? shown[0] : undefined
+    return this.lastWrittenPage() ?? selected.find((p) => p.kind === 'day') ?? selected[0] ?? only
   }
 
   /** The panel of the note that the user is in, or was before using what keeps the side. */
@@ -222,9 +227,9 @@ export interface PageFocusApi {
    * Opens the accordion children around the page `day` opens, on `side` (by default the side the
    * user was writing on, or else the day page), and asks for focus in it unless `moveFocus` is
    * false. With `keepOpenPage`, a selected page that is already open wins over the side: no
-   * other accordion child opens. Call it right before navigating. Without a `side`, a note that the
-   * user is in is left alone: it keeps its place on screen and the cursor. One over a page that goes
-   * with the day counts as that page.
+   * other accordion child opens, on the phone also from Notes. Call it right before navigating.
+   * Without a `side`, a note that the user is in is left alone: it keeps its place on screen and
+   * the cursor. One over a page that goes with the day counts as that page.
    */
   focusAfterNavigation: (
     day: DayKey,

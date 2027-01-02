@@ -27,7 +27,7 @@ import { nestListItems } from './lists.ts'
 import { byWhatShows } from './pageKeys.ts'
 import { changeThroughout, pageHistory } from './pageHistory.ts'
 import { pageText } from './pageText.ts'
-import { keepPlace } from './scroller.ts'
+import { clearOfEdge, keepPlace } from './scroller.ts'
 import { slashSource } from './slashMenu.ts'
 import { moveToCell } from './tables.ts'
 import { separateChanges } from './textChange.ts'
@@ -204,6 +204,7 @@ export function PageEditor({
           ]),
           rememberFocus,
           pageText,
+          clearOfEdge,
           hint(placeholder),
           autocompletion({ override: [slashSource(() => latestWeekRule.current)], icons: false }),
           menuTheme,

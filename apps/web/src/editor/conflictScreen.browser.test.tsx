@@ -12,10 +12,13 @@ async function screen(
   base: string,
   mine: string,
   theirs: string,
-  { width = 600, height = 700, onResolve = vi.fn(), device = 'desktop' } = {},
+  { width = 600, height = 700, onResolve = vi.fn(), device = 'desktop', inBody = false } = {},
 ) {
   const result = merge3(base, mine, theirs)
   if (result.status !== 'conflict') throw new Error('no clash')
+  const resolver = (
+    <ConflictResolver chunks={result.chunks} onResolve={onResolve} onDiscard={vi.fn()} />
+  )
   await render(
     <div
       id="root"
@@ -25,7 +28,7 @@ async function screen(
     >
       <section className="page">
         <button type="button">before</button>
-        <ConflictResolver chunks={result.chunks} onResolve={onResolve} onDiscard={vi.fn()} />
+        {inBody ? <div className="page-body">{resolver}</div> : resolver}
       </section>
     </div>,
   )
@@ -447,6 +450,34 @@ describe('the conflict screen, drawn', () => {
       await touch(false)
       await page.viewport(414, 896)
     }
+  })
+
+  it.each(['desktop', 'phone'])('has the bar on the lower edge of a %s page', async (device) => {
+    const long = (last: string) =>
+      lines(...Array.from({ length: 60 }, (_, i) => `line ${String(i)}`), last, 'end')
+    await screen(long('old'), long('mine'), long('theirs'), { device, inBody: true })
+    const scroller = all('.page')[0] as HTMLElement
+    const underBar = () =>
+      scroller.getBoundingClientRect().bottom -
+      (all('.conflict-actions')[0] as HTMLElement).getBoundingClientRect().bottom
+    const border = Number.parseFloat(getComputedStyle(scroller).borderBottomWidth)
+
+    expect(underBar()).toBeCloseTo(border, 0)
+    scroller.scrollTop = scroller.scrollHeight
+    expect(scroller.scrollTop).toBeGreaterThan(0)
+    expect(underBar()).toBeCloseTo(border, 0)
+    // The last thing in the page: no room is left to scroll under it.
+    expect((all('.page-body')[0] as HTMLElement).getBoundingClientRect().bottom).toBeCloseTo(
+      (all('.conflict-actions')[0] as HTMLElement).getBoundingClientRect().bottom,
+      0,
+    )
+  })
+
+  it('does not scroll a page that has room for all of it', async () => {
+    await screen('old', 'mine', 'theirs', { inBody: true })
+    const scroller = all('.page')[0] as HTMLElement
+
+    expect(scroller.scrollHeight).toBe(scroller.clientHeight)
   })
 
   it('lets the bar go after the last choice on a screen too short to share', async () => {

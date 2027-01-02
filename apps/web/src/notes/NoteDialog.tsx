@@ -1,5 +1,7 @@
 import { useId, useRef, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
+import { useScreen } from '../app/AppProviders.tsx'
+import { useHiddenParts } from '../app/visiblePart.ts'
 import { useNoteModal } from './useNoteModal.ts'
 
 /**
@@ -36,6 +38,8 @@ export function NoteDialog({
 }) {
   const id = useId()
   const backdrop = useRef<HTMLDivElement>(null)
+  const screen = useScreen()
+  const hiddenParts = useHiddenParts()
   const cancel = useRef<HTMLButtonElement>(null)
   useNoteModal(backdrop, {
     first: () =>
@@ -47,7 +51,13 @@ export function NoteDialog({
 
   return createPortal(
     // Keeps the note in use, to go back to.
-    <div ref={backdrop} className="note-dialog-backdrop" data-keeps-page-side="">
+    <div
+      ref={backdrop}
+      className="note-dialog-backdrop"
+      data-screen={screen}
+      style={hiddenParts}
+      data-keeps-page-side=""
+    >
       <div
         className="popup note-dialog"
         role="dialog"

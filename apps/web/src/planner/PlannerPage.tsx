@@ -6,6 +6,7 @@ import {
   treesOf,
   addDays,
   canAddLayout,
+  changedPanels,
   drawerWithPage,
   firstPage,
   isDayKey,
@@ -246,6 +247,7 @@ function Planner({
   templateKind: NoteKind | undefined
 }) {
   const screen = useScreen()
+  const phone = screen === 'phone'
   const locale = useLocale()
   const api = useApi()
   const navigate = useNavigate()
@@ -323,7 +325,33 @@ function Planner({
       on: (day: DayKey) => resolveLayout(layout, day, weekRule),
     }
   }, [activeId, layout, weekRule])
-  useOpenNotesHistory(layoutInUse, isGone)
+  /**
+   * Opens the accordion children around `page`, read and written at call time, and the drawer
+   * holding it, at once.
+   */
+  const reveal = useCallback(
+    (resolved: ResolvedLayout, page: PageAt) => {
+      if (active === undefined) return
+      const open = readOpenChildren(active.id)
+      const revealed = revealPage(resolved, page, open)
+      if (revealed !== open) writeOpenChildren(active.id, revealed)
+      openDrawer(drawerWithPage(resolved, page))
+    },
+    [active, openDrawer],
+  )
+  /**
+   * On the phone, Back and Forward show what they did: they open the part of the accordion in which
+   * a note opened or closed, unless one that changed is open.
+   */
+  const showReturned = (before: OpenNotes, after: OpenNotes) => {
+    if (!phone || active === undefined || layoutInUse === undefined) return
+    const resolved = layoutInUse.on(currentDay())
+    const changed = changedPanels(resolved, before, after)
+    const open = readOpenChildren(active.id)
+    if (changed.some((panel) => revealPage(resolved, { panel }, open) === open)) return
+    if (changed[0] !== undefined) reveal(resolved, { panel: changed[0] })
+  }
+  useOpenNotesHistory(layoutInUse, isGone, showReturned)
   useEffect(() => {
     session.whenEnded(forgetOpenNotes)
   }, [session])
@@ -407,20 +435,6 @@ function Planner({
     const request = pageFocus.get()
     if (request !== undefined && request.day !== currentDay()) pageFocus.cancel(request.id)
   }, [pageFocus, focus, currentDay])
-  /**
-   * Opens the accordion children around `page`, read and written at call time, and the drawer
-   * holding it, at once.
-   */
-  const reveal = useCallback(
-    (resolved: ResolvedLayout, page: PageAt) => {
-      if (active === undefined) return
-      const open = readOpenChildren(active.id)
-      const revealed = revealPage(resolved, page, open)
-      if (revealed !== open) writeOpenChildren(active.id, revealed)
-      openDrawer(drawerWithPage(resolved, page))
-    },
-    [active, openDrawer],
-  )
   const focusAfterNavigation = useCallback(
     (
       day: DayKey,
@@ -436,7 +450,8 @@ function Planner({
       const note = side === undefined ? pageFocus.noteInUse() : undefined
       const panel = resolvedPanels(resolved).find(({ id }) => id === note?.dataset.panel)
       const stays =
-        panel?.view.type === 'notesBrowser' ||
+        // On the phone it hides the day, which only the week arrows leave closed.
+        (panel?.view.type === 'notesBrowser' && (keepOpenPage || !phone)) ||
         panel?.view.type === 'pinnedNote' ||
         open.covers[panel?.id ?? ''] !== undefined
       if (note !== undefined && stays) {
@@ -452,20 +467,18 @@ function Planner({
       const last = pageFocus.side === 'note' ? under : pageFocus.side
       const preferred = side ?? last ?? 'day'
       const parts = keepOpenPage && active !== undefined ? readOpenChildren(active.id) : undefined
-      const target =
-        (parts === undefined
-          ? undefined
-          : focusTarget(
-              resolved,
-              preferred,
-              (page) => revealPage(resolved, page, parts) === parts,
-            )) ?? focusTarget(resolved, preferred)
+      const kept =
+        parts &&
+        focusTarget(resolved, preferred, (page) => revealPage(resolved, page, parts) === parts)
+      // The open part of the phone is Notes, which stays.
+      if (phone && parts !== undefined && kept === undefined) return
+      const target = kept ?? focusTarget(resolved, preferred)
       if (target === undefined) return
       // Opened even by touch, which leaves the cursor where it is.
       reveal(resolved, target)
       if (moveFocus && pageFocus.mayMoveFocus()) pageFocus.request(pageOn(target, open), day)
     },
-    [pageFocus, layout, weekRule, active, reveal, openIn],
+    [pageFocus, layout, weekRule, active, reveal, openIn, phone],
   )
   /**
    * Puts the cursor in the page on that side of the one with the focus, else of the one last
@@ -512,7 +525,9 @@ function Planner({
       const resolved = resolveLayout(active.layout, day, weekRule)
       const open = openIn(resolved)
       const onScreen = { openChildren: readOpenChildren(active.id), openDrawers: openEdgesNow() }
-      const opening = whereNoteOpens(resolved, open, onScreen, key, from?.panelId)
+      const opening = whereNoteOpens(resolved, open, onScreen, key, from?.panelId, {
+        overItsPage: phone,
+      })
       if (opening === undefined) return
       reveal(resolved, { panel: opening.panelId })
       if (opening.action !== 'focus') {
@@ -531,6 +546,7 @@ function Planner({
       reveal,
       openNotesAs,
       pageFocus,
+      phone,
     ],
   )
   const openLink = useCallback<OpenLink>(
@@ -866,7 +882,9 @@ function Planner({
           break
         case 'notes.open': {
           const panelId = pageFocus.writingPage()?.panel
-          const from = panelId === undefined ? undefined : { panelId }
+          // On the phone, in the part for notes, unless "Notes" is open already, over a day too: it
+          // stays there.
+          const from = phone || panelId === undefined ? undefined : { panelId }
           openPage({ kind: 'note', key: ROOT_NOTE }, from)
           break
         }
@@ -939,6 +957,7 @@ function Planner({
       moveToPage,
       openPage,
       pageFocus,
+      phone,
       active,
       canEditLayout,
       startLayoutEdit,

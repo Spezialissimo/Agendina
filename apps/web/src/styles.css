@@ -1151,8 +1151,8 @@ button.week-grid-row[aria-current] {
   animation: phone-page-in 180ms cubic-bezier(0.2, 0, 0, 1) 40ms both;
 }
 
-::view-transition-new(*.phone-page.first) {
-  animation-name: phone-first-page-in;
+::view-transition-new(*.phone-page.from-above) {
+  animation-name: phone-page-in-from-above;
 }
 
 @keyframes phone-page-in {
@@ -1162,7 +1162,7 @@ button.week-grid-row[aria-current] {
   }
 }
 
-@keyframes phone-first-page-in {
+@keyframes phone-page-in-from-above {
   from {
     opacity: 0;
     transform: translateY(-1.5rem);
@@ -2183,21 +2183,25 @@ button.week-grid-row[aria-current] {
   border: 1px solid var(--rule);
   border-radius: var(--radius);
   --page-pad-x: 32px;
+  --page-pad-end: 26px;
   padding: 26px var(--page-pad-x);
   overflow: auto;
 }
 
 /* All that is under the header, and scrolls under it: the text and what follows. It is as wide as
-   the page, for the scrollbar and for what reaches out beside the text. The page itself scrolls
-   only where it is too low for both. */
+   the page, for the scrollbar and for what reaches out beside the text, and runs to its lower edge:
+   the room under the last line scrolls with it. The page itself scrolls only where it is too low
+   for both. */
 .page-body {
   display: flex;
   flex: 1;
   flex-direction: column;
   min-height: 12rem;
-  margin: 14px calc(-1 * var(--page-pad-x)) 0;
-  padding: 0 var(--page-pad-x);
+  margin: 14px calc(-1 * var(--page-pad-x)) calc(-1 * var(--page-pad-end));
+  padding: 0 var(--page-pad-x) var(--page-pad-end);
   overflow: auto;
+  /* The editor keeps the cursor clear of it by itself (scroller.ts). */
+  scroll-padding-bottom: var(--page-pad-end);
 }
 
 /* As high as its text, of which only the lines that show are drawn, or as there is room for. */
@@ -2328,6 +2332,7 @@ button.week-grid-row[aria-current] {
 /* A drawer's pages are closer set. */
 .drawer-frame .drawer-pages .page {
   --page-pad-x: 24px;
+  --page-pad-end: 20px;
   padding: 20px var(--page-pad-x);
 }
 
@@ -2360,6 +2365,7 @@ button.week-grid-row[aria-current] {
 @media (max-width: 419.98px) {
   .planner[data-screen='desktop'] .page {
     --page-pad-x: 16px;
+    --page-pad-end: 20px;
     padding: 20px var(--page-pad-x);
   }
 }
@@ -2681,6 +2687,7 @@ button.week-grid-row[aria-current] {
   }
 
   .note-header .page-tools {
+    align-self: center;
     margin: 10px 0 4px 8px;
   }
 
@@ -3133,8 +3140,13 @@ button.week-grid-row[aria-current] {
     -webkit-tap-highlight-color: transparent;
   }
 
-  .link-list > [role='option'] {
+  .link-list > [role='option'],
+  .menu button {
     min-height: 52px;
+  }
+
+  .menu button {
+    font-size: 16px;
   }
 }
 
@@ -3348,6 +3360,56 @@ button.week-grid-row[aria-current] {
   }
 }
 
+/* On the phone, at the bottom of what shows: over the on-screen keyboard while it is up, else over
+   the home indicator. */
+:is(.note-dialog-backdrop, .confirm-backdrop)[data-screen='phone'] {
+  grid-template-rows: minmax(0, 1fr);
+  align-items: end;
+  overflow: hidden;
+  padding: calc(var(--hidden-above) + max(12px, env(safe-area-inset-top)))
+    max(8px, env(safe-area-inset-right))
+    max(var(--hidden-below) + 12px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
+}
+
+/* Where even two rows of the tree have no room, all but the buttons scrolls. */
+[data-screen='phone'] > :is(.note-dialog, .delete-note) {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  max-height: 100%;
+  padding-bottom: 0;
+}
+
+[data-screen='phone'] > .note-dialog > .tree-picker:has(.tree-row + .tree-row) {
+  min-height: 104px;
+}
+
+[data-screen='phone'] > * > :is(.note-dialog-actions, .delete-note-actions) {
+  position: sticky;
+  bottom: 0;
+  background: var(--page);
+}
+
+[data-screen='phone'] > * > .note-dialog-actions {
+  padding-bottom: 18px;
+}
+
+[data-screen='phone'] > * > .delete-note-actions {
+  margin-top: -12px;
+  padding-block: 12px 1.5rem;
+}
+
+/* Over the buttons. */
+[data-screen='phone'] > .note-dialog > .note-dialog-error {
+  position: sticky;
+  bottom: 82px;
+  background: var(--page);
+}
+
+[data-screen='phone'] > :is(.note-dialog, .delete-note) .button {
+  min-height: 48px;
+  font-size: 16px;
+}
+
 @media (pointer: coarse) {
   .tree-row {
     min-height: 44px;
@@ -3361,6 +3423,10 @@ button.week-grid-row[aria-current] {
   .tree-no-toggle {
     width: 38px;
   }
+}
+
+[data-screen='phone'] > .note-dialog .tree-row {
+  min-height: 52px;
 }
 
 /* The page's text scales together: the editor, the title and the subtitle all use this factor. */
@@ -4508,7 +4574,8 @@ a.button {
 #root .page:has(.conflict) > .page-body,
 .page:has(.conflict) > .page-body {
   flex: 1 0 auto;
-  margin-top: 0;
+  margin-block: 0;
+  padding-bottom: 0;
   overflow: visible;
 }
 
@@ -4991,6 +5058,7 @@ a.button {
 
 .planner[data-screen='phone'] .page {
   --page-pad-x: 22px;
+  --page-pad-end: 20px;
   padding: 20px var(--page-pad-x);
 }
 
@@ -5159,10 +5227,10 @@ a.button {
   background: none;
 }
 
-/* The page open on a phone has no edge of its own, as drawn: it is the only one. With the
-   keyboard in use it has, to say where typing goes (useKeyboardUser.ts). A note over a page has it
-   always: it parts the two. */
-:root:not([data-keyboard]) .planner[data-screen='phone'] .page[data-writing]:not(.covered > .page) {
+/* The day or week open on a phone keeps the light edge, as it is the only page: chosen before the
+   notes were drawn, whose screens give it a dark one. With the keyboard in use it has the dark one,
+   to say where typing goes (useKeyboardUser.ts). A note has it always. */
+:root:not([data-keyboard]) .planner[data-screen='phone'] .page[data-writing]:not(.note-page) {
   border-color: var(--rule);
 }
 
@@ -5172,8 +5240,17 @@ a.button {
   font-size: 16px;
 }
 
-.planner[data-screen='phone'] .covered > .page {
+.planner[data-screen='phone'] .note-page {
+  --page-pad-end: 22px;
   padding: 6px 22px 22px;
+}
+
+.planner[data-screen='phone'] .note-page > .page-body {
+  margin-top: 6px;
+}
+
+.planner[data-screen='phone'] .note-card .editor {
+  margin-top: 0;
 }
 
 .planner[data-screen='phone'] .note-path,
@@ -5183,6 +5260,24 @@ a.button {
 
 .planner[data-screen='phone'] .note-header .note-new {
   min-height: 50px;
+}
+
+/* A phone on its side has no room for a page between the bars: the parts scroll, and the open one
+   is as high as it takes to read and write in it. The on-screen keyboard mostly does not count: iOS
+   and Android leave the window as high as it was. */
+@media (max-height: 500px) {
+  .planner[data-screen='phone'] .accordion-column {
+    overflow-y: auto;
+  }
+
+  .planner[data-screen='phone'] .accordion-child {
+    flex: 1 0 380px;
+  }
+
+  /* Inside, where the scrolled part does not cut it off. */
+  .planner[data-screen='phone'] .accordion-bar:focus-visible {
+    outline-offset: -2px;
+  }
 }
 
 /* Settings on the phone: a screen for the list of categories, and one for each. */
@@ -5466,6 +5561,17 @@ a.button {
   .note-path-measured,
   .note-path button {
     min-height: 44px;
+  }
+
+  /* A short title is drawn narrower than a finger: the touch area reaches further. */
+  .note-path button {
+    position: relative;
+  }
+
+  .note-path button::after {
+    content: '';
+    position: absolute;
+    inset: 0 min(0px, (100% - 44px) / 2);
   }
 
   .template-switch button {
