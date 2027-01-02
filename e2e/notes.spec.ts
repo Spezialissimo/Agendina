@@ -640,6 +640,31 @@ test('notes: linked to and created with "[[", then followed', async ({ page }, t
   expect(notes.find(({ title }) => title === 'tulips')?.parentKey).toMatch(/^3f2a/)
 })
 
+test('notes: created from the "/" menu, and the writing goes on after the link', async ({
+  page,
+}, testInfo) => {
+  await enterAs(
+    page,
+    `notes-slash-${String(testInfo.retry)}-${String(testInfo.repeatEachIndex)}@example.com`,
+  )
+  await page.goto('/day/2027-04-06')
+  const day = dayPage(page, '2027-04-06')
+  await day.click()
+  await page.keyboard.type('/create-page')
+  await page.getByRole('option', { name: /^Create page/ }).click()
+  await page.keyboard.type('Packing list')
+  await expect(
+    page.getByRole('option', { name: /^Create “Packing list” ?in Notes/ }),
+  ).toHaveAttribute('aria-selected', 'true')
+  await page.keyboard.press('Enter')
+  await page.keyboard.type(' for the trip')
+  await savedOnServer(
+    page,
+    'day/2027-04-06',
+    /^\[Packing list\]\(\/note\/[0-9a-f-]{36}\) for the trip$/,
+  )
+})
+
 test.describe('notes', () => {
   // The worker would send what is to fail here.
   test.use({ serviceWorkers: 'block' })

@@ -19,7 +19,8 @@ page and day pages in markdown, side by side, and notes for what has no date. Se
 
 Pages are markdown, rendered as you write: the syntax shows only on the line you are editing.
 Type `/` at the start of a line for headings, to-dos, tables or a **week tracker** (a checkbox
-per day). Checkboxes, also in tables, are clickable; Tab moves between table cells.
+per day), or to create a page and link to it. Checkboxes, also in tables, are clickable; Tab moves
+between table cells.
 
 **Notes** are for what belongs to no day or week. Any note can hold others, in a tree that starts at
 "Notes". On the phone they are above the day and the week; on the desktop, add a "Notes browser" or

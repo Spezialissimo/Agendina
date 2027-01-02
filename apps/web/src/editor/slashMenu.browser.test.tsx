@@ -27,6 +27,8 @@ describe('slash menu in a real browser', () => {
 
     await userEvent.keyboard('/')
     await expect.poll(() => menuOptions()).toContain('Heading 1')
+    // Nothing can be linked here, as in a template.
+    expect(menuOptions()).not.toContain('Create page')
 
     await userEvent.keyboard('todo')
     await expect

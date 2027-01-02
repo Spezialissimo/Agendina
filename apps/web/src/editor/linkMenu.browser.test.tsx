@@ -67,6 +67,10 @@ function Harness({
 const text = () => page.getByRole('textbox', { name: 'Today' })
 const written = () => page.getByTestId('value').element().textContent
 const list = () => document.querySelector<HTMLElement>('.link-list')
+const slashOptions = () =>
+  [...document.querySelectorAll('.cm-tooltip-autocomplete .cm-completionLabel')].map(
+    (option) => option.textContent,
+  )
 const box = (element: Element | null | undefined) => {
   if (element == null) throw new Error('not on screen')
   return element.getBoundingClientRect()
@@ -94,6 +98,37 @@ describe('the list of links in a real browser', () => {
     await userEvent.keyboard('{Enter} and on')
     await expect.poll(written).toMatch(new RegExp(`\\[Home\\]\\(/note/${HOME}\\) and on`))
     expect(list()).toBeNull()
+  })
+
+  it.each(['create', 'page', 'create-page'])('opens from the "/" menu with /%s', async (typed) => {
+    await render(<Harness />)
+    await userEvent.click(text())
+    await userEvent.keyboard(`/${typed}`)
+    await expect.poll(slashOptions).toEqual(['Create page'])
+    // CodeMirror ignores Enter for 75 ms after the menu changes.
+    await new Promise((resolve) => setTimeout(resolve, 100))
+    await userEvent.keyboard('{Enter}')
+
+    await expect.poll(written).toBe('[[')
+    await expect.poll(() => page.getByRole('option', { name: /^Home/ }).query()).not.toBeNull()
+    expect(slashOptions()).toEqual([])
+
+    await userEvent.keyboard('Groceries')
+    await expect
+      .poll(() =>
+        [...(list()?.querySelectorAll('[role="option"]') ?? [])].map((o) => o.textContent),
+      )
+      .toEqual(['Create “Groceries”in Notes', 'Create “Groceries”…Choose where'])
+    await userEvent.keyboard('{Enter}')
+    await expect.poll(written).toBe(`[Groceries](/note/${HOME})`)
+  })
+
+  it('is not in the "/" menu where a link would not be one', async () => {
+    await render(<Harness initial={'```\n\n```'} />)
+    await userEvent.click(document.querySelectorAll('.cm-line')[1] as HTMLElement)
+    await userEvent.keyboard('/')
+    await expect.poll(slashOptions).toContain('To-do')
+    expect(slashOptions()).not.toContain('Create page')
   })
 
   it('goes over the line where there is no room under it, and with it as the page scrolls', async () => {

@@ -1,6 +1,7 @@
-import type { CompletionContext, CompletionResult } from '@codemirror/autocomplete'
+import type { Completion, CompletionContext, CompletionResult } from '@codemirror/autocomplete'
 import { EditorSelection, type TransactionSpec } from '@codemirror/state'
 import type { WeekRule } from '@agendina/core'
+import { canLinkAt, linkingHere, openMenu } from './linkMenu.ts'
 import { formatRows } from './tables.ts'
 
 export interface SlashItem {
@@ -70,6 +71,23 @@ export function slashEdit(
   }
 }
 
+/** Goes on as "[[" does, whose list makes a note once its title is typed. */
+const CREATE_PAGE: Completion = {
+  // Found by /create, /page and /create-page.
+  label: 'create-page',
+  displayLabel: 'Create page',
+  detail: '[[',
+  apply: (view, _completion, start, end) => {
+    const from = start - 1
+    view.dispatch({
+      changes: { from, to: end, insert: '[[' },
+      selection: EditorSelection.cursor(from + 2),
+      effects: openMenu.of(from),
+      userEvent: 'input.complete',
+    })
+  },
+}
+
 /**
  * The completion source: "/" at the start of a line (after indentation) opens the menu; not after
  * other text, so "and/or" or "26/10" stay plain.
@@ -78,21 +96,28 @@ export function slashSource(weekRule: () => WeekRule) {
   return (context: CompletionContext): CompletionResult | null => {
     const rule = weekRule()
     const line = context.state.doc.lineAt(context.pos)
-    const match = /^(\s*)\/(\w*)$/.exec(line.text.slice(0, context.pos - line.from))
+    const match = /^(\s*)\/([\w-]*)$/.exec(line.text.slice(0, context.pos - line.from))
     if (match === null) return null
     const from = line.from + (match[1]?.length ?? 0) + 1
+    const canCreate =
+      context.state.facet(linkingHere) !== undefined && canLinkAt(context.state, from - 1)
     return {
       from,
-      validFor: /^\w*$/,
-      options: SLASH_ITEMS.map((item, index) => ({
-        label: item.label,
-        detail: item.detail,
-        // Keeps the menu order; CodeMirror would otherwise sort equal matches alphabetically.
-        boost: SLASH_ITEMS.length - index,
-        apply: (view, _completion, start, end) => {
-          view.dispatch(slashEdit(item, rule, start - 1, end), { userEvent: 'input.complete' })
-        },
-      })),
+      validFor: /^[\w-]*$/,
+      // The two labels of "Create page" have the same letters in the same places.
+      getMatch: (_completion, matched) => matched ?? [],
+      options: [
+        ...SLASH_ITEMS.map((item, index): Completion => ({
+          label: item.label,
+          detail: item.detail,
+          // Keeps the menu order; CodeMirror would otherwise sort equal matches alphabetically.
+          boost: SLASH_ITEMS.length - index,
+          apply: (view, _completion, start, end) => {
+            view.dispatch(slashEdit(item, rule, start - 1, end), { userEvent: 'input.complete' })
+          },
+        })),
+        ...(canCreate ? [CREATE_PAGE] : []),
+      ],
     }
   }
 }
