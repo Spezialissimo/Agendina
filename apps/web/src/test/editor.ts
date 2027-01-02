@@ -1,3 +1,4 @@
+import { undo } from '@codemirror/commands'
 import { EditorView } from '@codemirror/view'
 import { act } from '@testing-library/react'
 
@@ -35,6 +36,14 @@ export function replaceText(editor: HTMLElement, text: string): void {
   })
 }
 
+/** Takes back the last change, as ⌘Z does. */
+export function undoIn(editor: HTMLElement): void {
+  const v = view(editor)
+  act(() => {
+    undo(v)
+  })
+}
+
 /** Focuses the editor with the cursor at `position`, or a selection from `position` to `head`. */
 export function placeCursor(editor: HTMLElement, position: number, head = position): void {
   const v = view(editor)
@@ -53,4 +62,14 @@ export function selectionOf(editor: HTMLElement): { anchor: number; head: number
 /** Where the cursor is (the head of the main selection). */
 export function cursorPosition(editor: HTMLElement): number {
   return view(editor).state.selection.main.head
+}
+
+/** Types `text` where the cursor is, letter by letter, as an input method also does it. */
+export function typeAtCursor(editor: HTMLElement, text: string, userEvent = 'input.type'): void {
+  const v = view(editor)
+  for (const letter of text) {
+    act(() => {
+      v.dispatch(v.state.replaceSelection(letter), { userEvent })
+    })
+  }
 }

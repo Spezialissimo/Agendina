@@ -2,6 +2,9 @@ import type { PageRef } from '@agendina/core'
 import { useCallback, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { usePlannerContext } from './PlannerContext.tsx'
+import { useOpenLink } from './openLink.ts'
+import { useLinking } from '../notes/useLinking.ts'
+import { useNoteTree } from '../notes/useNoteTree.ts'
 import { usePageFocus, type EditorFocusRequest } from './pageFocus.ts'
 import { nextTextSize, TEXT_SIZE_LABEL, useTextSize, writeTextSize } from './textSize.ts'
 import { ConflictResolver } from '../editor/ConflictResolver.tsx'
@@ -83,6 +86,9 @@ export function PageText({
   statusSlot: HTMLElement | null
 }) {
   const { weekRule } = usePlannerContext()
+  const openLink = useOpenLink()
+  const { tree } = useNoteTree()
+  const linking = useLinking({ kind, key }, document.document)
   const unresolved = useUnresolvedPages()
   // Where the cursor was when this page was last used on this device (never sent to the server).
   const [recalled] = useState(() => recallPosition(loadPositions(browserStorage), { kind, key }))
@@ -111,18 +117,27 @@ export function PageText({
       {document.isError && document.status === 'loading' && (
         <p role="alert">This page could not be loaded. It will be retried when you come back.</p>
       )}
+      {document.notMade !== undefined && (
+        <p className="note-notice" role="alert">
+          The note “{document.notMade}” could not be created.
+        </p>
+      )}
       {/* Only once loaded: text typed into an editor that is still loading would be overwritten. */}
       {document.status === 'loading' ? null : document.conflict === undefined ? (
         <PageEditor
           label={label}
           placeholder={placeholder}
           value={document.text}
+          mergedValue={document.merged}
           onChange={document.edit}
           weekRule={weekRule}
           initialSelection={placeSelection(recalled, document.text.length)}
           onSelectionChange={rememberSelection}
           focusRequest={focusRequest}
           autoFocus={refocus}
+          onOpenLink={openLink}
+          noteTree={tree}
+          linking={linking}
           onRemovedWithFocus={() => {
             lostFocus.current = true
           }}

@@ -1,8 +1,10 @@
+import { buildNoteTree } from '@agendina/core'
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown'
-import { EditorSelection, EditorState } from '@codemirror/state'
+import { EditorSelection, EditorState, StateEffect } from '@codemirror/state'
 import fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
 import { headingBlanks, listMarks, livePreview, type PreviewItem } from './livePreview.ts'
+import { noteTree } from './openLinks.ts'
 
 /** A state for `doc` with the cursor at the `‸` marker (removed), or at the very end. */
 function state(docWithCursor: string, extraCursors: number[] = []): EditorState {
@@ -106,6 +108,113 @@ describe('livePreview', () => {
 
     expect(rendered(s, items)).toBe('See the plan today\n')
     expect(marks(items, s)).toEqual(['cm-link:the plan'])
+  })
+
+  describe('of links', () => {
+    const NOTE = '3f2a0000-0000-4000-8000-000000000001'
+    const other = { key: NOTE.replace(/1$/, '2'), title: '', parentKey: 'root', createdAt: '' }
+    const withTree = (s: EditorState, notes: Parameters<typeof buildNoteTree>[0] | undefined) =>
+      s.update({
+        effects: StateEffect.appendConfig.of(
+          noteTree.of(notes === undefined ? undefined : buildNoteTree(notes)),
+        ),
+      }).state
+    const links = (s: EditorState) =>
+      livePreview(s).flatMap((item) =>
+        item.kind === 'mark' && item.className.startsWith('cm-link')
+          ? [`${item.className}: ${s.doc.sliceString(item.from, item.to)}`]
+          : [],
+      )
+
+    it('shows web addresses as links, without their angle brackets', () => {
+      const s = state('https://a.example and <https://b.example>\n‸')
+
+      expect(rendered(s, livePreview(s))).toBe('https://a.example and https://b.example\n')
+      expect(links(s)).toEqual(['cm-link: https://a.example', 'cm-link: https://b.example'])
+    })
+
+    it.each([
+      '[a](javascript:alert(1))',
+      '[a](//a.example)',
+      '[a](/note/x)',
+      '[a](other.md)',
+      '[https://a.example](javascript:alert(1))',
+      '[](/note/root)',
+      '[a][b]',
+      'www.a.example',
+    ])('leaves %s as it is written', (text) => {
+      const s = state(`${text}\n‸`)
+
+      expect(rendered(s, livePreview(s))).toBe(`${text}\n`)
+      expect(marks(livePreview(s), s)).toEqual([])
+    })
+
+    it('shows the markdown on the line being edited, on which nothing opens by a click', () => {
+      const s = state(`[Ho‸me](/note/${NOTE}) \\[x\\]\n[Home](/note/${NOTE}) \\[x\\]`)
+
+      const items = livePreview(s)
+
+      expect(rendered(s, items)).toBe(`[Home](/note/${NOTE}) \\[x\\]\nHome [x]`)
+      const [edited, drawn] = items.filter((item) => item.kind === 'mark')
+      expect(edited).toMatchObject({ className: 'cm-link' })
+      expect(edited).not.toHaveProperty('target')
+      expect(drawn).toMatchObject({
+        className: 'cm-link',
+        target: { type: 'page', page: { kind: 'note', key: NOTE } },
+      })
+    })
+
+    it('hides the backslashes of escaped characters, but none in code', () => {
+      const s = state('Plan \\[draft\\] a\\*b \\\\ `\\*`\n\n    \\*\n‸')
+
+      expect(rendered(s, livePreview(s))).toBe('Plan [draft] a*b \\ \\*\n\n    \\*\n')
+    })
+
+    it.each([
+      ['its first line', 'see [the b‸ig\nplan](/day/2026-12-26) now'],
+      ['its last line', 'see [the big\npl‸an](/day/2026-12-26) now'],
+      ['the line of its address', 'see [the big plan](\n/day/2026‸-12-26) now'],
+    ])('shows all of the markdown of one over lines while the cursor is on %s', (_, doc) => {
+      const items = livePreview(state(doc))
+      expect(items.filter(({ kind }) => kind === 'hide')).toEqual([])
+      expect(items).toMatchObject([{ kind: 'mark', className: 'cm-link' }])
+      expect(items[0]).not.toHaveProperty('target')
+    })
+
+    it('hides the markdown of one over lines while the cursor is beside it', () => {
+      const s = state('‸before\n\nsee [the big\nplan](/day/2026-12-26) now')
+      expect(livePreview(s)).toMatchObject([
+        { kind: 'mark', target: { type: 'page' } },
+        { kind: 'hide' },
+        { kind: 'hide' },
+      ])
+    })
+
+    it('keeps showing the marks of the line being edited in other formatting over lines', () => {
+      const s = state('**bold\nte‸xt** and `code\nmore`')
+      const hidden = livePreview(s).flatMap((item) =>
+        item.kind === 'hide' ? [[item.from, s.doc.sliceString(item.from, item.to)]] : [],
+      )
+      // Only those on the lines beside it.
+      expect(hidden).toEqual([
+        [0, '**'],
+        [s.doc.length - 1, '`'],
+      ])
+    })
+
+    it('tells links to a deleted note apart, once the notes are known', () => {
+      const s = state(`[Home](/note/${NOTE}) [Notes](/note/root) [day](/day/2026-12-26)\n‸`)
+      const normal = ['cm-link: Home', 'cm-link: Notes', 'cm-link: day']
+
+      expect(links(s)).toEqual(normal)
+      expect(links(withTree(s, undefined))).toEqual(normal)
+      expect(links(withTree(s, [{ ...other, key: NOTE }]))).toEqual(normal)
+      expect(links(withTree(s, [other]))).toEqual([
+        'cm-link cm-link-gone: Home',
+        'cm-link: Notes',
+        'cm-link: day',
+      ])
+    })
   })
 
   it('renders formatting inside link text', () => {

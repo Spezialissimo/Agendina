@@ -386,7 +386,7 @@ describe('the notes browser by keyboard', () => {
   })
 
   describe('"Open Notes"', () => {
-    it('is in the palette only when the layout has a browser, without a shortcut', async () => {
+    it('is in the palette also when the layout has no browser, without a shortcut', async () => {
       const first = await open(BETWEEN)
       await first.user.keyboard(PALETTE)
       expect(listed()).toContain('Open Notes')
@@ -394,7 +394,7 @@ describe('the notes browser by keyboard', () => {
 
       const { user } = await open(layoutOf(group('split', 'row', page('week'), page('day'))))
       await user.keyboard(PALETTE)
-      expect(listed()).not.toContain('Open Notes')
+      expect(listed()).toContain('Open Notes')
       expect(COMMANDS.find(({ id }) => id === 'notes.open')?.defaultBindings).toEqual([])
       expect(COMMANDS.find(({ id }) => id === 'note.new')?.defaultBindings).toEqual([])
     })

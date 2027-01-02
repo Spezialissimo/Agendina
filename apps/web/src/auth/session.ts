@@ -13,6 +13,8 @@ export interface PageSaver {
   settle(): Promise<boolean>
   /** Drops what is unsaved or undecided: the page is deleted, and nothing brings it back. */
   discard(): void
+  /** Sends it so that it outlasts the tab; not there for one that listens for that by itself. */
+  saveOnClosing?(): void
 }
 
 /** How long signing out, or deleting a note, waits for the saves. */
@@ -28,6 +30,8 @@ export class Session {
   readonly pages = new Set<PageSaver>()
   /** The pages whose conflict still needs a decision. */
   readonly unresolved = new UnresolvedPages()
+  /** What would be lost if the planner went: changes that only a Save button saves. */
+  readonly drafts = new Set<object>()
   /** What else is to be forgotten with it. */
   private readonly atEnd = new Set<() => void>()
   private state: 'open' | 'closing' | 'away' | 'closed' = 'open'
@@ -81,6 +85,15 @@ export class Session {
     this.atEnd.add(forget)
   }
 
+  /** The tab is about to close: saves what it can, and says whether something may be lost. */
+  saveOnClosing(): boolean {
+    // While another account is signed in, it is not for them to know.
+    if (this.isAway()) return false
+    const unsaved = [...this.pages].filter((page) => page.unsaved())
+    for (const page of unsaved) page.saveOnClosing?.()
+    return unsaved.length > 0
+  }
+
   /** Saves every page, and returns how many could not be saved in time. */
   saveAll(): Promise<number> {
     return this.save(() => true)
@@ -125,10 +138,21 @@ export class Accounts {
   private readonly known = new Map<string, Account>()
 
   /**
-   * Account `userId` is signed in: the same session as before, unless that was signed out, so that
-   * what is unsaved in it still has its one saver. What was read before is read again.
+   * Whether closing the tab would lose something. Not while another account is signed in: it is not
+   * for them to know.
    */
-  enter(userId: string, api: Api): Account {
+  unsaved(): boolean {
+    return [...this.known.values()].some(
+      ({ session }) => session.open && [...session.pages].some((page) => page.unsaved()),
+    )
+  }
+
+  /**
+   * Account `userId` is signed in: the same session as before, unless that was signed out, so that
+   * what is unsaved in it still has its one saver. What was read before is read again. `refused` is
+   * told when the server says that the account is no longer the one signed in.
+   */
+  enter(userId: string, api: Api, refused: () => void = () => undefined): Account {
     for (const [id, { session }] of this.known) {
       if (id !== userId) session.leave()
     }
@@ -140,6 +164,11 @@ export class Accounts {
         userId,
         () => session.open,
         () => session.hasEnded(),
+        () => {
+          // A draft stays on screen, where it can be saved once the account is signed in again in
+          // another tab. The live updates soon find out again.
+          if (session.open && session.drafts.size === 0) refused()
+        },
       )
       account = { session, api: ownApi, queryClient }
       this.known.set(userId, account)

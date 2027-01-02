@@ -395,3 +395,128 @@ test('puts the cursor in a heading tapped near its top', async ({ page }) => {
   // On the heading, the line shows its markdown.
   await expect(page.locator('.cm-line', { hasText: '## Journal' })).toBeVisible()
 })
+
+test('opens the tapped one of two links side by side', async ({ page }) => {
+  const headers = { origin: new URL(page.url()).origin }
+  const content = 'first\n\n[Friday](/day/2027-06-04)https://web.example/x'
+  const saved = await page.request.put('/api/notes/day/2027-06-01', {
+    headers,
+    data: { content, baseRevision: 0 },
+  })
+  expect(saved.ok()).toBe(true)
+  await page
+    .context()
+    .route('https://web.example/**', (route) =>
+      route.fulfill({ contentType: 'text/html', body: '<title>Web</title>' }),
+    )
+  const tap = async (name: string, end: 'first' | 'last') => {
+    const link = dayPage(page, '2027-06-01').getByRole('link', { name })
+    const box = await link.boundingBox()
+    if (box === null) throw new Error('no link')
+    await link.tap({ position: { x: end === 'first' ? 2 : box.width - 2, y: box.height / 2 } })
+  }
+
+  for (const end of ['first', 'last'] as const) {
+    await page.goto('/day/2027-06-01')
+    const opening = page.context().waitForEvent('page')
+    await tap('https://web.example/x', end)
+    const tab = await opening
+    await expect(tab).toHaveURL('https://web.example/x')
+    await tab.close()
+    await expect(page).toHaveURL(/2027-06-01$/)
+
+    await tap('Friday', end)
+    await expect(page).toHaveURL(/2027-06-04$/)
+  }
+})
+
+test('goes where a tapped link leads, without the on-screen keyboard', async ({ page }) => {
+  const headers = { origin: new URL(page.url()).origin }
+  const saved = await page.request.put('/api/notes/day/2027-05-04', {
+    headers,
+    data: { content: 'first\n\nThen [Friday](/day/2027-05-07) comes', baseRevision: 0 },
+  })
+  expect(saved.ok()).toBe(true)
+  await page.goto('/day/2027-05-04')
+
+  await dayPage(page, '2027-05-04').getByRole('link', { name: 'Friday' }).tap()
+
+  await expect(page).toHaveURL(/2027-05-07$/)
+  await expect(dayPage(page, '2027-05-07')).toBeVisible()
+  // Two frames let a focus that is on its way land first.
+  await page.evaluate(
+    'new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))',
+  )
+  expect(
+    await page.evaluate<boolean>("document.activeElement?.closest('.cm-editor') != null"),
+  ).toBe(false)
+})
+
+test('opens a note over the page it is linked from, whose edge leads back', async ({ page }) => {
+  const headers = { origin: new URL(page.url()).origin }
+  const key = crypto.randomUUID()
+  const date = '2027-05-11'
+  const made = await page.request.post('/api/notes/note', {
+    headers,
+    data: { key, title: 'Garden', parentKey: 'root' },
+  })
+  expect(made.ok()).toBe(true)
+  await page.request.put(`/api/notes/day/${date}`, {
+    headers,
+    data: { baseRevision: 0, content: `See [the garden](/note/${key})\n\nThen` },
+  })
+  await page.goto(`/day/${date}`)
+
+  await page.getByRole('link', { name: 'the garden' }).tap()
+
+  const garden = page.getByRole('region', { name: 'Garden', exact: true })
+  await expect(garden).toBeVisible()
+  await expect(garden.getByRole('textbox', { name: 'Garden', exact: true })).not.toBeFocused()
+  const edge = page.getByRole('button', { name: 'Back to Tuesday, May 11', exact: true })
+  for (const target of [
+    edge,
+    garden.getByRole('button', { name: 'More for this note' }),
+    garden.getByRole('button', { name: 'New note here' }),
+  ])
+    expect((await target.boundingBox())?.height).toBeGreaterThanOrEqual(44)
+  expect(await offendersWiderThanScreen(page)).toEqual([])
+  await edge.tap()
+  await expect(dayPage(page, date)).toContainText('Then')
+  await page.goBack()
+  await expect(garden).toBeVisible()
+})
+
+test('has the list that "[[" opens above the keyboard, with room for a finger', async ({
+  page,
+}) => {
+  const date = '2027-05-18'
+  const lines = Array.from({ length: 12 }, (_, i) => `line ${String(i)}`).join('\n')
+  await page.request.put(`/api/notes/day/${date}`, {
+    headers: { origin: new URL(page.url()).origin },
+    data: { baseRevision: 0, content: lines },
+  })
+  await page.goto(`/day/${date}`)
+  const day = dayPage(page, date)
+  await day.getByText('line 11').tap()
+  // What the on-screen keyboard leaves.
+  const { width, height } = page.viewportSize() ?? { width: 0, height: 0 }
+  await page.setViewportSize({ width, height: height - 300 })
+  await page.keyboard.press('End')
+  await page.keyboard.type(' [[we')
+
+  const list = page.getByRole('listbox', { name: 'Link to' })
+  await expect(list).toBeVisible()
+  const box = await list.boundingBox()
+  expect(box?.y).toBeGreaterThanOrEqual(0)
+  expect((box?.y ?? 0) + (box?.height ?? 0)).toBeLessThanOrEqual(height - 300)
+  expect(box?.x).toBeGreaterThanOrEqual(0)
+  expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(width)
+  const week = list.getByRole('option', { name: /^Week/ }).first()
+  expect((await week.boundingBox())?.height).toBeGreaterThanOrEqual(44)
+
+  await week.tap()
+
+  await expect(list).toBeHidden()
+  await expect(day).toBeFocused()
+  await savedOnServer(page, `day/${date}`, /line 11 \[Week \d+\]\(\/week\/[\d-]+\)$/)
+})

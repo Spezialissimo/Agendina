@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react'
+import { useSession } from '../auth/session.ts'
 import { useBlocker, useLocation, useNavigate, type Blocker } from 'react-router'
 
 const ADDRESS_SETTLES_MS = 200
@@ -83,6 +84,16 @@ export function useLeaveGuard({ atRisk, staysHere }: Options) {
       window.removeEventListener('popstate', onPopState, true)
     }
   }, [atRisk, staysHere, navigate, pathname])
+
+  const { drafts } = useSession()
+  useEffect(() => {
+    if (!atRisk) return
+    const draft = {}
+    drafts.add(draft)
+    return () => {
+      drafts.delete(draft)
+    }
+  }, [atRisk, drafts])
 
   useEffect(() => {
     if (!atRisk) return

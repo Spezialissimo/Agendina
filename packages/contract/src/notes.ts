@@ -76,6 +76,11 @@ export const SaveNoteRequest = z.object({
   templateRevision: z.number().int().positive().optional(),
   /** The pages the text links to. Without it, the stored list stays. */
   links: z.array(PageTarget).max(MAX_LINKS).optional(),
+  /**
+   * Sends only `links`, for a text that is saved: no page is made, brought back or changed. The list
+   * is ignored unless `content` and `baseRevision` are what the page has now.
+   */
+  onlyLinks: z.boolean().optional(),
   /** With `parentKey`, only for a note that is not there: what it is made or brought back with. */
   title: NoteTitle.optional(),
   parentKey: NoteId.optional(),

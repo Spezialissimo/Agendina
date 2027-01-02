@@ -40,7 +40,7 @@ export function WeekStrip({ focus }: { focus: DayKey }) {
         aria-label="Previous week"
         title="Previous week"
         onClick={(event) => {
-          step(event, addDays(currentDay(), -7), { arrow: true })
+          step(event, addDays(currentDay(), -7))
         }}
       >
         <ChevronLeftIcon />
@@ -70,7 +70,7 @@ export function WeekStrip({ focus }: { focus: DayKey }) {
                     focusAfterNavigation(day, 'day')
                     // As the link does it, but with what the entry is to hold as of now.
                     event.preventDefault()
-                    openDay(day, { replace: day === currentDay() })
+                    openDay(day, { replace: day === currentDay(), side: 'day' })
                   }
                 }}
               >
@@ -93,7 +93,7 @@ export function WeekStrip({ focus }: { focus: DayKey }) {
         aria-label="Next week"
         title="Next week"
         onClick={(event) => {
-          step(event, addDays(currentDay(), 7), { arrow: true })
+          step(event, addDays(currentDay(), 7))
         }}
       >
         <ChevronRightIcon />

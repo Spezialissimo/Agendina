@@ -24,7 +24,8 @@ export function AccountForm({ mode, onCancel }: Props) {
   const passwordField = useRef<HTMLInputElement>(null)
   const repeatField = useRef<HTMLInputElement>(null)
   const signup = useMutation({
-    gcTime: 0,
+    // As in SignInScreen.
+    gcTime: 1000,
     mutationFn: () => api.signup({ email, password }),
     onSuccess: () => enterAccount(queryClient),
   })

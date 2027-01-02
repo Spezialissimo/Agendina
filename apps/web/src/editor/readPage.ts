@@ -2,7 +2,7 @@ import { markdownLanguage } from '@codemirror/lang-markdown'
 import type { TextRange } from '@agendina/core'
 
 /** As the editor reads it, without its Windows line endings; the lines keep their numbers. */
-const parse = (text: string) => markdownLanguage.parser.parse(text.replace(/\r/g, ' '))
+export const parse = (text: string) => markdownLanguage.parser.parse(text.replace(/\r/g, ' '))
 
 const ROLES: Record<string, 'header' | 'rule' | 'row'> = {
   TableHeader: 'header',

@@ -226,10 +226,6 @@ importers:
         version: 4.10.2
 
   packages/core:
-    dependencies:
-      node-diff3:
-        specifier: ^3.2.1
-        version: 3.2.1
     devDependencies:
       date-fns:
         specifier: ^4.4.0
@@ -237,6 +233,9 @@ importers:
       fast-check:
         specifier: 'catalog:'
         version: 4.10.2
+      node-diff3:
+        specifier: ^3.2.1
+        version: 3.2.1
 
   packages/db:
     dependencies:

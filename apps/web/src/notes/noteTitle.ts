@@ -5,6 +5,7 @@ import { ApiError, type Api } from '../api/client.ts'
 import { useApi } from '../app/AppProviders.tsx'
 import { useSession, type PageSaver, type Session } from '../auth/session.ts'
 import { SAVE_DELAY_MS, retryDelay, type SaveStatus } from '../editor/autosave.ts'
+import { savePageText } from '../editor/savePageText.ts'
 import { placeToComeBack, storeNote } from './useNoteTree.ts'
 
 const MAX_TITLE_LENGTH = 200
@@ -181,7 +182,7 @@ export class NoteTitleDocument implements PageSaver {
     const { content = '', revision = 0 } = this.seen ?? {}
     const { parentKey } = placeToComeBack(this.queryClient, this.key, this.seen)
     const options = { keepalive, title, parentKey }
-    const result = await this.api.saveNote('note', this.key, content, revision, options)
+    const result = await savePageText(this.api, 'note', this.key, content, revision, options)
     return result.status === 'conflict' ? result.current : result.note
   }
 

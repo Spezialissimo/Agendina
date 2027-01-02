@@ -2329,6 +2329,64 @@ button.week-grid-row[aria-current] {
   padding-top: 10px;
 }
 
+/* A note over a page: the page's edge shows above it, and is the way back. */
+.covered {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.covered-page {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 10px;
+  height: 52px;
+  /* The note lies over the last 12px. */
+  padding: 0 22px 12px;
+  border: 0;
+  border-radius: var(--radius) var(--radius) 0 0;
+  background: var(--chip);
+  color: var(--ink);
+  font: inherit;
+  font-size: 14px;
+  text-align: start;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+/* The arrow is drawn on 16px, and the icon has more room around it. */
+.covered-page > svg {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin: -2px;
+  stroke-width: 1.9;
+}
+
+.covered-page > strong {
+  flex: none;
+  font-weight: 600;
+}
+
+.covered-page > span {
+  overflow: hidden;
+  min-width: 0;
+  color: var(--soft);
+  text-overflow: ellipsis;
+}
+
+.covered-page:focus-visible {
+  outline-offset: -2px;
+}
+
+.covered > .page {
+  min-height: 0;
+  margin-top: -12px;
+}
+
 /* The focus comes here when what had it in the page is gone, or would bring up the on-screen
    keyboard. It is not a control: no ring. */
 .page:focus-visible {
@@ -2801,6 +2859,111 @@ button.week-grid-row[aria-current] {
 
 .note-menu {
   width: 184px;
+}
+
+/* Beside a link to a deleted note, or under the top bar for an address. */
+.deleted-notice {
+  position: fixed;
+  z-index: 20;
+  top: 64px;
+  left: 50%;
+  width: max-content;
+  max-width: calc(100vw - 16px);
+  margin: 0;
+  padding: 10px 14px;
+  border-radius: 8px;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 12%);
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.deleted-notice:not([data-beside]) {
+  translate: -50%;
+}
+
+/* The pages to link to, under the line where "[[" is typed. */
+.link-list {
+  position: fixed;
+  z-index: 20;
+  top: 0;
+  left: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  width: 440px;
+  margin: 0;
+  padding: 6px;
+  list-style: none;
+  cursor: default;
+}
+
+.link-list > [role='option'] {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 40px;
+  padding: 0 12px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.link-list > [aria-selected='true'] {
+  background: var(--chip);
+}
+
+.link-list svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  color: var(--soft);
+  stroke-width: 1.3;
+}
+
+/* Its end goes first where a title and its place do not fit both. */
+.link-list-label {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  font-family: var(--font-writing);
+  font-size: 16px;
+  line-height: 22px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.link-list-label strong {
+  font-weight: 600;
+}
+
+.link-list-place {
+  flex: 0 9 auto;
+  min-width: 64px;
+  margin-left: auto;
+  overflow: hidden;
+  color: var(--soft);
+  font-size: 13px;
+  text-align: right;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.link-list > [aria-selected='true'] .link-list-place {
+  color: var(--ink);
+}
+
+.link-list-line {
+  height: 1px;
+  margin: 6px 0;
+  background: var(--rule);
+}
+
+@media (pointer: coarse) {
+  .link-list {
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .link-list > [role='option'] {
+    min-height: 52px;
+  }
 }
 
 /* A dialog about a note, with the tree. Its top stays where it is while the tree opens and
@@ -4294,8 +4457,54 @@ a.button {
 
 .editor .cm-link {
   color: var(--ink);
-  text-decoration: underline;
-  text-underline-offset: 2px;
+  text-decoration: underline 1px var(--soft);
+  text-underline-offset: 4px;
+}
+
+.editor a.cm-link:focus-visible {
+  border-radius: 3px;
+}
+
+/* To a note that was deleted. */
+.editor .cm-link-brackets {
+  color: var(--soft);
+}
+
+.editor .cm-link-gone {
+  color: var(--soft);
+  text-decoration-style: dotted;
+  text-decoration-thickness: 2px;
+}
+
+.editor :is(a.cm-link, .cm-link-arrow) {
+  cursor: pointer;
+}
+
+@media (hover: hover) {
+  .editor a.cm-link:hover {
+    text-decoration-thickness: 2px;
+    text-decoration-color: var(--ink);
+  }
+
+  .editor a.cm-link-gone:hover {
+    text-decoration-color: var(--soft);
+  }
+}
+
+.editor .cm-link-arrow {
+  display: inline-block;
+  margin-left: 3px;
+  color: var(--soft);
+}
+
+.editor .cm-link-arrow svg {
+  width: 12px;
+  height: 12px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 .editor .cm-bullet {
@@ -4771,9 +4980,29 @@ a.button {
 }
 
 /* The page open on a phone has no edge of its own, as drawn: it is the only one. With the
-   keyboard in use it has, to say where typing goes (useKeyboardUser.ts). */
-:root:not([data-keyboard]) .planner[data-screen='phone'] .page[data-writing] {
+   keyboard in use it has, to say where typing goes (useKeyboardUser.ts). A note over a page has it
+   always: it parts the two. */
+:root:not([data-keyboard]) .planner[data-screen='phone'] .page[data-writing]:not(.covered > .page) {
   border-color: var(--rule);
+}
+
+.planner[data-screen='phone'] .covered-page {
+  height: 60px;
+  padding: 0 16px 12px;
+  font-size: 16px;
+}
+
+.planner[data-screen='phone'] .covered > .page {
+  padding: 6px 22px 22px;
+}
+
+.planner[data-screen='phone'] .note-path,
+.planner[data-screen='phone'] .note-header .note-new {
+  font-size: 16px;
+}
+
+.planner[data-screen='phone'] .note-header .note-new {
+  min-height: 50px;
 }
 
 /* Settings on the phone: a screen for the list of categories, and one for each. */
@@ -5040,6 +5269,23 @@ a.button {
     min-height: 44px;
     margin: -13px -10px -13px -8px;
     font-size: 16px;
+  }
+
+  .note-header .page-text-size {
+    min-width: 44px;
+    min-height: 44px;
+    margin-right: -10px;
+    font-size: 16px;
+  }
+
+  .note-more {
+    width: 44px;
+    height: 44px;
+  }
+
+  .note-path-measured,
+  .note-path button {
+    min-height: 44px;
   }
 
   .template-switch button {

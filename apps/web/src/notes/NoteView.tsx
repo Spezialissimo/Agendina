@@ -32,6 +32,8 @@ import { isOutdated, useKnownNote, useNoteTree, useReadAgain } from './useNoteTr
 interface Props {
   panelId: string
   noteKey: string
+  /** It lies over the page of the selected day or week, and stands for that. */
+  selected?: boolean
   /** What the header starts with, above the title: where the note is. */
   place?: ReactNode
   /** Something to say about the note on show. */
@@ -53,7 +55,7 @@ const STATUSES: SaveStatus[] = ['conflict', 'offline', 'saving', 'dirty', 'loadi
  * shows another note, and everything in it is made anew: what is typed cannot get into the other.
  */
 export function NoteView(props: Props) {
-  const { panelId, noteKey, onNewNote } = props
+  const { panelId, noteKey, selected = false, onNewNote } = props
   const page = { kind: 'note', key: noteKey } as const
   const section = useRef<HTMLElement>(null)
   const { store } = usePageFocus()
@@ -86,7 +88,7 @@ export function NoteView(props: Props) {
   const writing = useWritingPage({
     ...page,
     panel: panelId,
-    selected: false,
+    selected,
     // Nothing can be made inside a note that is not made yet itself.
     newNote: draft ? undefined : newNote,
     move: canGo ? move : undefined,
@@ -183,6 +185,7 @@ export function NoteView(props: Props) {
 }
 
 function NoteContent({
+  panelId,
   noteKey,
   place,
   notice,
@@ -213,7 +216,7 @@ function NoteContent({
 }) {
   const page = { kind: 'note', key: noteKey } as const
   const document = useNoteDocument('note', noteKey)
-  const focusRequest = useFocusRequest(page)
+  const focusRequest = useFocusRequest(page, panelId)
   // Where the save status goes, in the header.
   const [statusSlot, setStatusSlot] = useState<HTMLElement | null>(null)
 

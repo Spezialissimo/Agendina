@@ -21,6 +21,7 @@ import {
   type CreateNoteRequest,
   type NoteKind,
   type PageKind,
+  type PageTarget,
   type Template,
   type UpdateNoteRequest,
   type UserSettings,
@@ -76,20 +77,30 @@ export class Api {
   /**
    * A client for what one account does. The server refuses it under any other account's session,
    * and nothing is written once `mayWrite` says no. Once it `hasEnded`, what is still answered is
-   * dropped.
+   * dropped. `refused` is told when the server does not take this account for the one signed in.
    */
-  forAccount(userId: string, mayWrite: () => boolean, hasEnded = () => false): Api {
-    return new Api((input, init = {}) => {
+  forAccount(
+    userId: string,
+    mayWrite: () => boolean,
+    hasEnded = () => false,
+    refused: () => void = () => undefined,
+  ): Api {
+    return new Api(async (input, init = {}) => {
       const method = init.method ?? 'GET'
       // Signing out is itself a POST.
       const isWrite = method !== 'GET' && !input.startsWith('/api/auth/')
-      if (isWrite && !mayWrite()) {
-        return Promise.reject(new Error('Signed out: not sent'))
-      }
+      if (isWrite && !mayWrite()) throw new Error('Signed out: not sent')
       const headers = new Headers(init.headers)
       headers.set('x-agendina-user', userId)
-      return this.fetchFn(input, { ...init, headers })
+      const response = await this.fetchFn(input, { ...init, headers })
+      if (response.status === 401) refused()
+      return response
     }, hasEnded)
+  }
+
+  /** Whether its account signed out for good: nothing is sent or read any more. */
+  get ended(): boolean {
+    return this.hasEnded()
   }
 
   authState() {
@@ -134,9 +145,16 @@ export class Api {
     return (await this.call('GET', `/api/notes/note/${key}/children`, NotesResponse)).notes
   }
 
-  /** Makes an empty note. May be sent again after a lost answer. */
-  async createNote(note: CreateNoteRequest): Promise<Note> {
-    return (await this.call('POST', '/api/notes/note', NoteResponse, note)).note
+  /**
+   * Makes an empty note. May be sent again after a lost answer. `keepalive` as in `saveNote`;
+   * `signal` gives the request up.
+   */
+  async createNote(
+    note: CreateNoteRequest,
+    { keepalive = false, signal }: { keepalive?: boolean; signal?: AbortSignal } = {},
+  ): Promise<Note> {
+    const res = await this.send('POST', '/api/notes/note', note, [], keepalive, signal)
+    return (await this.parse(res, NoteResponse)).note
   }
 
   /**
@@ -166,7 +184,8 @@ export class Api {
    * Saves on top of `baseRevision`; a conflict is a normal result, not an error. `keepalive` lets
    * the request finish even if the page is being closed. `templateRevision` records the template
    * revision the page is based on. `title` and `parentKey` are what a note that was deleted comes
-   * back with; one that is there keeps its own.
+   * back with; one that is there keeps its own. `links` are the pages the text links to; pages are
+   * saved with `savePageText`, which finds them.
    */
   async saveNote(
     kind: PageKind,
@@ -181,6 +200,8 @@ export class Api {
       templateRevision?: number | undefined
       title?: string | undefined
       parentKey?: string | undefined
+      links?: PageTarget[] | undefined
+      onlyLinks?: boolean | undefined
     } = {},
   ): Promise<SaveResult> {
     return this.saveOrConflict(

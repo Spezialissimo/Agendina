@@ -797,6 +797,32 @@ describe('the notes browser', () => {
       expect(await inside(made.key)).toEqual([])
     })
 
+    it('says so before and after a step back that takes its time', async () => {
+      const { user, router } = await openPlan()
+      const real = router.navigate.bind(router) as (...args: unknown[]) => Promise<void>
+      const steps: unknown[] = []
+      const navigate = vi.spyOn(router, 'navigate')
+      navigate.mockImplementation((...args: unknown[]) => {
+        if (typeof args[0] !== 'number') return real(...args)
+        steps.push(args[0])
+        return Promise.resolve()
+      })
+      server.setOffline(true)
+      await user.click(newNote())
+      expect(await screen.findByText(FAILED)).toBeVisible()
+      await standsOn('Plan')
+      expect(steps).toEqual([-1])
+      server.setOffline(false)
+
+      navigate.mockRestore()
+      await act(() => real(-1))
+
+      await standsOn('Plan')
+      expect(screen.getByText(FAILED)).toBeVisible()
+      await back(router)
+      await standsOn('Apps')
+    })
+
     it('makes one note when it is tried again after the answer was lost', async () => {
       const { user } = await openPlan()
       const post = holdRequests(server, /^POST /, 'answer')

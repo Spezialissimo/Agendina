@@ -1,6 +1,14 @@
 import fc from 'fast-check'
-import { describe, expect, it } from 'vitest'
+import { diffIndices } from 'node-diff3'
+import { describe, expect, it, vi } from 'vitest'
+import { diffLines } from './diff3.ts'
+import { CLEARLY_LESS_THAN_QUADRATIC, SLOW, growthOf } from './growth.testing.ts'
 import { differingRanges, type TextRange, wordsOf } from './wordDiff.ts'
+
+vi.mock('./diff3.ts', async (importOriginal) => {
+  const original = await importOriginal<typeof import('./diff3.ts')>()
+  return { ...original, diffLines: vi.fn(original.diffLines) }
+})
 
 const marked = (text: string, ranges: TextRange[]) =>
   ranges.map(({ from, to }) => text.slice(from, to))
@@ -163,5 +171,36 @@ describe('differingRanges', () => {
         expect(unmarkedWords(mine, ranges.mine).length).toBeLessThanOrEqual(wordsOf(mine).length)
       }),
     )
+  })
+
+  it('marks what it marks with the diff of node-diff3', { timeout: SLOW }, () => {
+    const ours = vi.mocked(diffLines)
+    fc.assert(
+      fc.property(fc.oneof(fc.tuple(sentence, sentence), fc.tuple(anything, anything)), (texts) => {
+        const ranges = differingRanges(...texts)
+        ours.mockClear()
+        ours.mockImplementationOnce((from, to) =>
+          diffIndices([...from], [...to]).map(({ buffer1, buffer2 }) => ({
+            from: buffer1,
+            to: buffer2,
+          })),
+        )
+
+        expect(ranges).toEqual(differingRanges(...texts))
+        expect(ours).toHaveBeenCalledOnce()
+      }),
+      { numRuns: 3000 },
+    )
+  })
+
+  it('does not take much longer than the texts are longer', { timeout: SLOW }, () => {
+    const growth = growthOf(100, (lines) => {
+      const text = (who: string) =>
+        Array.from({ length: lines }, (_, i) => `- [ ] ${who} ${String(i)} of the day`).join('\n')
+      const [mine, theirs] = [text('mine'), text('theirs')]
+      return () => differingRanges(mine, theirs)
+    })
+    // Every pair of words is compared, many at once: it grows a little faster than the texts.
+    expect(growth).toBeLessThan(2 * CLEARLY_LESS_THAN_QUADRATIC)
   })
 })

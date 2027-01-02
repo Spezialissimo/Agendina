@@ -3,6 +3,7 @@ import {
   treesOf,
   type DayKey,
   type NoteView,
+  type PagePanel,
   type PageRef,
   type ResolvedLayout,
   type ResolvedNode,
@@ -12,6 +13,8 @@ import { createContext, useContext, useLayoutEffect, useSyncExternalStore } from
 /** The page whose editor should get keyboard focus once it is ready. */
 export interface FocusRequest extends PageRef {
   id: number
+  /** The panel it is for, where that matters: a note can be in two, and is written in in one. */
+  panel?: string | undefined
   /** The day navigated to; the request lapses when another day is opened. */
   day: DayKey
 }
@@ -43,14 +46,17 @@ export function focusTarget(
   layout: ResolvedLayout,
   side: NoteKind,
   among: (view: NoteView) => boolean = () => true,
-): Pick<NoteView, 'kind' | 'key'> | undefined {
-  const selected = treesOf(layout).flatMap(selectedViews).filter(among)
-  return selected.find((v) => v.kind === side) ?? selected[0]
+): (PagePanel & { view: NoteView }) | undefined {
+  const selected = treesOf(layout)
+    .flatMap(selectedViews)
+    .filter(({ view }) => among(view))
+  return selected.find(({ view }) => view.kind === side) ?? selected[0]
 }
 
-function selectedViews(layout: ResolvedNode): NoteView[] {
+function selectedViews(layout: ResolvedNode): (PagePanel & { view: NoteView })[] {
   if (layout.type === 'panel') {
-    return layout.view.type === 'note' && layout.view.selected ? [layout.view] : []
+    const { id: panel, view } = layout
+    return view.type === 'note' && view.selected ? [{ panel, view }] : []
   }
   return layout.children.flatMap((c) => selectedViews(c.node))
 }
@@ -119,10 +125,15 @@ export class PageFocus {
     return this.side === 'note' && this.notePanel?.isConnected === true ? this.notePanel : undefined
   }
 
+  /** The panel with the focus in it, also on the edge of a page under a note. */
+  panelWithFocus(): string | undefined {
+    const focused = document.activeElement?.closest<HTMLElement>('[data-panel], [data-strip-of]')
+    return focused?.dataset.panel ?? focused?.dataset.stripOf
+  }
+
   /** The panel that a move to another page starts from: the one with the focus, if any has. */
   panelInUse(): string | undefined {
-    const focused = document.activeElement?.closest<HTMLElement>('[data-panel]')
-    return (focused ?? this.noteInUse())?.dataset.panel ?? this.lastWrittenPage()?.panel
+    return this.panelWithFocus() ?? this.noteInUse()?.dataset.panel ?? this.lastWrittenPage()?.panel
   }
 
   get = (): FocusRequest | undefined => this.current
@@ -132,8 +143,8 @@ export class PageFocus {
     return () => this.listeners.delete(listener)
   }
 
-  request({ kind, key }: PageRef, day: DayKey): void {
-    this.set({ id: this.nextId++, kind, key, day })
+  request({ kind, key, panel }: PageRef & { panel?: string }, day: DayKey): void {
+    this.set({ id: this.nextId++, kind, key, panel, day })
   }
 
   /** Ends request `id` (fulfilled), or the current one. */
@@ -204,7 +215,8 @@ export interface PageFocusApi {
    * user was writing on, or else the day page), and asks for focus in it unless `moveFocus` is
    * false. With `keepOpenPage`, a selected page that is already open wins over the side: no
    * other accordion child opens. Call it right before navigating. Without a `side`, a note that the
-   * user is in is left alone: it keeps its place on screen and the cursor.
+   * user is in is left alone: it keeps its place on screen and the cursor. One over a page that goes
+   * with the day counts as that page.
    */
   focusAfterNavigation: (
     day: DayKey,
@@ -240,12 +252,13 @@ export interface EditorFocusRequest {
   done: () => void
 }
 
-/** The pending focus request for `page`, with a function to end it once fulfilled. */
-export function useFocusRequest(page: PageRef): EditorFocusRequest | undefined {
+/** The pending focus request for `page` in panel `panel`, with a function to end it once fulfilled. */
+export function useFocusRequest(page: PageRef, panel: string): EditorFocusRequest | undefined {
   const { store } = usePageFocus()
   const request = useSyncExternalStore(store.subscribe, store.get)
   if (request === undefined || request.kind !== page.kind || request.key !== page.key)
     return undefined
+  if (request.panel !== undefined && request.panel !== panel) return undefined
   const { id } = request
   return {
     id,

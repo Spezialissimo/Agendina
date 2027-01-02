@@ -60,8 +60,9 @@ function Panel({ width }: { width: number }) {
   const here = useMemo(
     () => ({
       layoutId: 'test',
-      shown: new Map([['notes', { note: browser, editable: true }]]),
+      shown: new Map([['notes', { note: browser, role: 'browser' as const, editable: true }]]),
       currentDay,
+      onGone: () => undefined,
     }),
     [browser],
   )

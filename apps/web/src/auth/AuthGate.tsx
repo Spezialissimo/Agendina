@@ -35,6 +35,17 @@ export function AuthGate() {
     }
   }, [offline, refetch])
 
+  // Also for text whose page is gone, as when the login was lost.
+  useEffect(() => {
+    const beforeUnload = (event: BeforeUnloadEvent) => {
+      if (accounts.unsaved()) event.preventDefault()
+    }
+    window.addEventListener('beforeunload', beforeUnload)
+    return () => {
+      window.removeEventListener('beforeunload', beforeUnload)
+    }
+  }, [accounts])
+
   if (failed) {
     return (
       <AuthCard>

@@ -1,4 +1,4 @@
-import { diff3Merge, diffIndices } from 'node-diff3'
+import { diff3, diffLines } from './diff3.ts'
 
 export type MergeChunk =
   | { type: 'ok'; lines: string[] }
@@ -13,15 +13,15 @@ export type MergeResult =
  * all three versions, so the user can choose. It never combines text within a line.
  */
 export function merge3(base: string, mine: string, theirs: string): MergeResult {
-  const regions = diff3Merge(mine.split('\n'), base.split('\n'), theirs.split('\n'))
+  const regions = diff3(base.split('\n'), mine.split('\n'), theirs.split('\n'))
 
   const chunks: MergeChunk[] = []
   for (const region of regions) {
-    if (region.conflict === undefined) {
-      pushOk(chunks, region.ok ?? [])
+    if ('ok' in region) {
+      pushOk(chunks, region.ok)
     } else {
-      const { o, a, b } = region.conflict
-      for (const chunk of resolveInPlaceEdits(o, a, b)) {
+      const { base, mine, theirs } = region.conflict
+      for (const chunk of resolveInPlaceEdits(base, mine, theirs)) {
         if (chunk.type === 'ok') pushOk(chunks, chunk.lines)
         else chunks.push(chunk)
       }
@@ -43,10 +43,10 @@ export function lineEdits(before: string, after: string) {
   const from = before.split(/(?<=\n)/)
   const to = after.split(/(?<=\n)/)
   const offset = (line: number) => from.slice(0, line).join('').length
-  return diffIndices(from, to).map(({ buffer1: [start, count], buffer2 }) => ({
+  return diffLines(from, to).map(({ from: [start, count], to: added }) => ({
     from: offset(start),
     to: offset(start + count),
-    insert: to.slice(buffer2[0], buffer2[0] + buffer2[1]).join(''),
+    insert: to.slice(added[0], added[0] + added[1]).join(''),
   }))
 }
 

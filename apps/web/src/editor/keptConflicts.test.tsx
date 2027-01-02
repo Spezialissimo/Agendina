@@ -1,8 +1,9 @@
-import { screen, waitFor, within } from '@testing-library/react'
+import { act, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { Api } from '../api/client.ts'
 import { forgetUnsavedOpenChildren } from '../planner/openChildren.ts'
 import { editorText, replaceText, typeInto } from '../test/editor.ts'
+import { holdRequests } from '../test/heldSaves.ts'
 import { renderApp } from '../test/render.tsx'
 import { PASSWORD, startTestServer, type TestServer } from '../test/server.ts'
 
@@ -241,30 +242,10 @@ describe('leaving a page with an unresolved conflict', () => {
   })
 
   /** Leaves the page with a save unanswered, comes back, and writes on another line. */
-  const writeWhileUnanswered = async ({ holdLater }: { holdLater: boolean }) => {
+  const writeWhileUnanswered = async () => {
     await api.saveNote('day', '2026-10-26', BASE, 0)
-    const hold = () => {
-      let release = () => {}
-      const held = new Promise<void>((resolve) => {
-        release = resolve
-      })
-      return { held, release }
-    }
-    const [first, second] = [hold(), hold()]
-    const sent: string[] = []
-    const slow: TestServer = {
-      ...server,
-      fetch: async (input, init) => {
-        if (init?.method === 'PUT') {
-          const body = typeof init.body === 'string' ? init.body : ''
-          sent.push(body)
-          if (body.includes('c-later')) {
-            if (holdLater) await second.held
-          } else if (body.includes('B-mine')) await first.held
-        }
-        return server.fetch(input, init)
-      },
-    }
+    const slow: TestServer = { ...server }
+    const saves = holdRequests(slow, /^PUT /)
     const view = renderApp(slow, '/day/2026-10-26')
     const textbox = await screen.findByRole('textbox', { name: TODAY })
     await waitFor(() => {
@@ -277,18 +258,12 @@ describe('leaving a page with an unresolved conflict', () => {
     await comeBack(view)
     const back = await screen.findByRole('textbox', { name: TODAY })
     await waitFor(() => {
-      expect(editorText(back)).toBe(THEIRS)
+      expect(editorText(back)).toBe(MINE)
     })
     // The other device writes on the line that is about to be written on here.
     await api.saveNote('day', '2026-10-26', 'a\nB-other\nc-theirs', 2)
-    replaceText(back, 'a\nB-other\nc-later')
-    await waitFor(
-      () => {
-        expect(sent.some((body) => body.includes('c-later'))).toBe(true)
-      },
-      { timeout: 3000 },
-    )
-    return { view, first, second }
+    replaceText(back, 'a\nB-mine\nc-later')
+    return { view, saves }
   }
 
   const expectNothingLostAndAsked = async ({ user }: { user: View['user'] }) => {
@@ -307,23 +282,22 @@ describe('leaving a page with an unresolved conflict', () => {
     })
   }
 
-  it('waits for a save under way here before taking the conflict over', async () => {
-    const { view, first, second } = await writeWhileUnanswered({ holdLater: true })
+  it('waits for the save left under way before saving what was typed since', async () => {
+    const { view, saves } = await writeWhileUnanswered()
+    // Longer than typing waits to be saved.
+    await act(() => new Promise((resolve) => setTimeout(resolve, 900)))
+    expect(saves.count()).toBe(1)
 
-    first.release()
-    await new Promise((resolve) => setTimeout(resolve, 100))
-    second.release()
+    await saves.release()
 
     await expectNothingLostAndAsked(view)
   })
 
-  it('takes in an earlier save that is answered after a conflict arose here', async () => {
-    const { view, first } = await writeWhileUnanswered({ holdLater: false })
-    await view.user.click(await option(/Keep mine/))
+  it('takes in what was typed since when the save left under way ends in a conflict', async () => {
+    const { view, saves } = await writeWhileUnanswered()
 
-    first.release()
+    await saves.release()
 
-    // What was chosen was chosen about less than there is now: it is asked anew.
     await waitFor(async () => {
       expect(await option(/Keep both/)).toBeChecked()
     })

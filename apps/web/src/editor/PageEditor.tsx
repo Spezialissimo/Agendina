@@ -1,6 +1,6 @@
-import { ISO_WEEK, type WeekRule } from '@agendina/core'
+import { ISO_WEEK, type NoteTree, type WeekRule } from '@agendina/core'
 import { autocompletion } from '@codemirror/autocomplete'
-import { defaultKeymap, history, historyKeymap } from '@codemirror/commands'
+import { defaultKeymap, historyKeymap } from '@codemirror/commands'
 import {
   Annotation,
   Compartment,
@@ -9,14 +9,26 @@ import {
   type TransactionSpec,
 } from '@codemirror/state'
 import { EditorView, keymap, placeholder as hint, type KeyBinding } from '@codemirror/view'
-import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react'
 import type { EditorFocusRequest } from '../planner/pageFocus.ts'
 import { focusAfterNavigation, rememberFocus } from './focusedEditor.ts'
+import { askedWhere, linkMenu, linkMenuExtension, type Linking } from './linkMenu.ts'
+import { LinkPicker } from './LinkPicker.tsx'
+import { linkOpener, noteTree, type OpenLink } from './openLinks.ts'
 import { nestListItems } from './lists.ts'
+import { changeThroughout, pageHistory } from './pageHistory.ts'
 import { pageText } from './pageText.ts'
 import { slashSource } from './slashMenu.ts'
 import { moveToCell } from './tables.ts'
-import { minimalChange, separateChanges } from './textChange.ts'
+import { separateChanges } from './textChange.ts'
 
 interface Props {
   /** Accessible name, e.g. the page title. */
@@ -42,6 +54,12 @@ interface Props {
    * the cursor, and undo leaves it in place.
    */
   mergedValue?: string | undefined
+  /** Opens a link of the text. Without it from the start, links are drawn but lead nowhere. */
+  onOpenLink?: OpenLink | undefined
+  /** The notes there are, to tell links to deleted ones; `undefined` while that is not known. */
+  noteTree?: NoteTree | undefined
+  /** Lets "[[" open a list of pages to link to; whether it is there is fixed from the start. */
+  linking?: Linking | undefined
 }
 
 /** Applies an editor command if it applies here; false lets the key do its usual job. */
@@ -112,6 +130,9 @@ export function PageEditor({
   autoFocus = false,
   onRemovedWithFocus,
   mergedValue,
+  onOpenLink,
+  noteTree: tree,
+  linking,
 }: Props) {
   const host = useRef<HTMLDivElement>(null)
   const view = useRef<EditorView | undefined>(undefined)
@@ -126,10 +147,19 @@ export function PageEditor({
     [],
   )
   const [named] = useState(() => new Compartment())
+  const [knowing] = useState(() => new Compartment())
   const latestOnChange = useRef(onChange)
   const latestWeekRule = useRef(weekRule)
   const latestOnSelectionChange = useRef(onSelectionChange)
   const latestFocusRequest = useRef(focusRequest)
+  const latestOnOpenLink = useRef(onOpenLink)
+  const latestLinking = useRef(linking)
+  const linkListId = useId()
+  const [picker, setPicker] = useState<Pick<Parameters<typeof LinkPicker>[0], 'menu' | 'asked'>>({
+    menu: undefined,
+    asked: undefined,
+  })
+  const currentView = useCallback(() => view.current, [])
   /** Texts reported through onChange since the parent last caught up with the editor. */
   const reported = useRef(new Set<string>())
 
@@ -138,7 +168,9 @@ export function PageEditor({
     latestWeekRule.current = weekRule
     latestOnSelectionChange.current = onSelectionChange
     latestFocusRequest.current = focusRequest
-  }, [onChange, weekRule, onSelectionChange, focusRequest])
+    latestOnOpenLink.current = onOpenLink
+    latestLinking.current = linking
+  }, [onChange, weekRule, onSelectionChange, focusRequest, onOpenLink, linking])
 
   useEffect(() => {
     if (host.current === null) return
@@ -148,7 +180,7 @@ export function PageEditor({
         doc: value,
         ...(initialSelection === undefined ? {} : { selection: initialSelection }),
         extensions: [
-          history(),
+          pageHistory(),
           keymap.of([
             // Tab moves between table cells, nests list items, and elsewhere does nothing but stays
             // in the editor. Esc then Tab still leaves it (CodeMirror checks that before keymaps);
@@ -174,6 +206,8 @@ export function PageEditor({
           autocompletion({ override: [slashSource(() => latestWeekRule.current)], icons: false }),
           menuTheme,
           named.of(nameOf(label)),
+          knowing.of(noteTree.of(tree)),
+          linkOpener.of(onOpenLink && ((target, how) => latestOnOpenLink.current?.(target, how))),
           EditorView.updateListener.of((update) => {
             const fromUser = update.transactions.some(
               (t) => t.annotation(External) !== true && t.docChanged,
@@ -188,6 +222,17 @@ export function PageEditor({
               latestOnSelectionChange.current?.({ anchor, head })
             }
           }),
+          linking === undefined
+            ? []
+            : [
+                linkMenuExtension(linkListId, () => latestLinking.current ?? linking),
+                EditorView.updateListener.of(({ view: { state } }) => {
+                  const [menu, asked] = [state.field(linkMenu), state.field(askedWhere)]
+                  setPicker((before) =>
+                    before.menu === menu && before.asked === asked ? before : { menu, asked },
+                  )
+                }),
+              ],
         ],
       }),
     })
@@ -205,6 +250,22 @@ export function PageEditor({
     view.current?.dispatch({ effects: named.reconfigure(nameOf(label)) })
   }, [label, named])
 
+  useEffect(() => {
+    if (view.current?.state.facet(noteTree) === tree) return
+    view.current?.dispatch({ effects: knowing.reconfigure(noteTree.of(tree)) })
+  }, [tree, knowing])
+
+  // In every version that undo leads to: a link to a note that is not there must not come back.
+  const whenNotMade = linking?.whenNotMade
+  useEffect(
+    () =>
+      whenNotMade?.((removals) => {
+        // The page has them out already.
+        if (view.current) changeThroughout(view.current, removals, [External.of(true)])
+      }),
+    [whenNotMade],
+  )
+
   // Apply text coming from outside (merges, other devices) as a minimal change. A `value` the
   // editor itself reported is only the parent catching up, possibly with an older text while the
   // user has typed on: applying it would delete the newest keystrokes and move the cursor.
@@ -216,13 +277,13 @@ export function PageEditor({
       reported.current.clear()
       return
     }
-    if (reported.current.has(value)) return
-    reported.current.clear()
     const merged = value === mergedValue
-    const changes = merged ? separateChanges(current, value) : minimalChange(current, value)
+    if (!merged && reported.current.has(value)) return
+    reported.current.clear()
+    const changes = separateChanges(current, value)
     const annotations = [External.of(true)]
     if (merged) annotations.push(Transaction.addToHistory.of(false))
-    if (changes !== undefined) editor.dispatch({ changes, annotations })
+    editor.dispatch({ changes, annotations })
   }, [value, mergedValue])
 
   // After the editor is created (effects run in order), so a page that just loaded takes focus.
@@ -235,5 +296,12 @@ export function PageEditor({
     latestFocusRequest.current.done()
   }, [focusRequestId])
 
-  return <div ref={host} className="editor" data-editor="" />
+  return (
+    <>
+      <div ref={host} className="editor" data-editor="" />
+      {linking !== undefined && (
+        <LinkPicker id={linkListId} {...picker} linking={linking} editor={currentView} />
+      )}
+    </>
+  )
 }

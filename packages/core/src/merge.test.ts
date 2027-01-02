@@ -122,6 +122,14 @@ describe('merge3: examples', () => {
     expect(merge3('a\n', 'a\nb\n', 'a\n')).toEqual({ status: 'clean', text: 'a\nb\n' })
     expect(merge3('a', 'a\nb', 'a')).toEqual({ status: 'clean', text: 'a\nb' })
   })
+
+  it('known behaviour of diff3: a line that both sides moved can come out twice', () => {
+    // To the merge, each took it out above and added it below; what each added stays.
+    expect(merge3('moved\na\nb', 'a\nb\nmoved', 'a\nmoved')).toEqual({
+      status: 'clean',
+      text: 'a\nmoved\nmoved',
+    })
+  })
 })
 
 // Lines are drawn from a small alphabet so that edits often touch the same lines.

@@ -54,4 +54,27 @@ describe('PageEditor', () => {
 
     expect(view.state.doc.toString()).toBe('the dentist')
   })
+
+  it('takes in a merged text also when it is one that was typed a moment ago', () => {
+    const editor = (value: string, mergedValue?: string) => (
+      <PageEditor
+        label="Today"
+        value={value}
+        mergedValue={mergedValue}
+        onChange={() => undefined}
+      />
+    )
+    const { rerender } = render(editor('a'))
+    const view = EditorView.findFromDOM(screen.getByRole('textbox', { name: 'Today' }))
+    if (view === null) throw new Error('no editor')
+    // Typed and taken out before the parent has caught up with either.
+    act(() => {
+      view.dispatch({ changes: { from: 1, insert: 'b' } })
+      view.dispatch({ changes: { from: 1, to: 2 } })
+    })
+
+    rerender(editor('ab', 'ab'))
+
+    expect(view.state.doc.toString()).toBe('ab')
+  })
 })

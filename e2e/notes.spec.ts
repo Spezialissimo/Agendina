@@ -127,7 +127,7 @@ test('notes: a browser added to the layout, reached and used by keyboard, found 
   await test.step('the browser takes the place of the week in the layout editor', async () => {
     await expect(day).toBeVisible()
     await page.keyboard.press('ControlOrMeta+k')
-    await expect(page.getByRole('option', { name: 'Open Notes' })).toBeHidden()
+    await expect(page.getByRole('option', { name: 'Open Notes' })).toBeVisible()
     await page.keyboard.press('Escape')
     await page.getByRole('button', { name: 'Settings' }).click()
     await page.getByRole('link', { name: 'Layout' }).click()
@@ -363,5 +363,418 @@ test.describe('notes', () => {
       await expect(browser.getByRole('button', { name: /^Garden/ })).toBeVisible()
       expect(await titles()).toEqual(['Garden'])
     })
+  })
+})
+
+test('notes: gone to by links in the text, and the web in a tab of its own', async ({
+  page,
+}, testInfo) => {
+  await enterAs(
+    page,
+    `links-${String(testInfo.retry)}-${String(testInfo.repeatEachIndex)}@example.com`,
+  )
+  await useLayout(page, WITH_NOTES)
+  const headers = { origin: new URL(page.url()).origin }
+  const key = '3f2a0000-0000-4000-8000-000000000001'
+  const text = [
+    'first line',
+    '',
+    `Beans in [the garden](/note/${key}) today`,
+    'Then [Friday](/day/2027-04-09)',
+    'As [they say](https://web.example/beans) there',
+  ].join('\n')
+  const made = await page.request.post('/api/notes/note', {
+    headers,
+    data: { key, title: 'Garden', parentKey: 'root' },
+  })
+  expect(made.ok()).toBe(true)
+  const saved = await page.request.put('/api/notes/day/2027-04-06', {
+    headers,
+    data: { content: text, baseRevision: 0 },
+  })
+  expect(saved.ok()).toBe(true)
+  await page.goto('/day/2027-04-06')
+  const day = dayPage(page, '2027-04-06')
+  const link = (name: string) => day.getByRole('link', { name })
+
+  await test.step('a click opens a note in the browser', async () => {
+    await link('the garden').click()
+    const garden = page.getByRole('region', { name: 'Garden', exact: true })
+    await expect(garden.getByRole('textbox', { name: 'Garden', exact: true })).toBeFocused()
+    await page.goBack()
+    await expect(page.getByRole('region', { name: 'Notes', exact: true })).toBeVisible()
+  })
+
+  await test.step('the web opens in a tab that cannot reach this one', async () => {
+    await page
+      .context()
+      .route('https://web.example/**', (route) =>
+        route.fulfill({ contentType: 'text/html', body: '<title>Beans</title>' }),
+      )
+    const opening = page.context().waitForEvent('page')
+    await link('they say').click()
+    const tab = await opening
+    await expect(tab).toHaveURL('https://web.example/beans')
+    expect(await tab.evaluate<unknown[]>('[window.opener, document.referrer]')).toEqual([null, ''])
+    await tab.close()
+    expect(page.context().pages()).toHaveLength(1)
+  })
+
+  await test.step('a drag over a link selects it', async () => {
+    const box = await link('the garden').boundingBox()
+    if (box === null) throw new Error('no link')
+    const y = box.y + box.height / 2
+    await page.mouse.move(box.x + 1, y)
+    await page.mouse.down()
+    await page.mouse.move(box.x + box.width / 2, y, { steps: 5 })
+    await page.mouse.move(box.x + box.width + 30, y, { steps: 5 })
+    await page.mouse.up()
+    await expect(page.getByRole('region', { name: 'Notes', exact: true })).toBeVisible()
+    expect(await page.evaluate<string>('String(getSelection())')).toContain('garden')
+  })
+
+  await test.step('on the line being edited, the key and a click open', async () => {
+    await day.getByText('Then').click()
+    await expect(day).toContainText('[Friday](/day/2027-04-09)')
+    await day.getByText('Friday').click()
+    await expect(page).toHaveURL(/2027-04-06$/)
+    await day.getByText('Friday').click({ modifiers: ['ControlOrMeta'] })
+    await expect(page).toHaveURL(/2027-04-09$/)
+    await expect(dayPage(page, '2027-04-09')).toBeFocused()
+  })
+})
+
+test('notes: a link in a page opens its note over the page, and there are ways back', async ({
+  page,
+}, testInfo) => {
+  await enterAs(
+    page,
+    `cover-${String(testInfo.retry)}-${String(testInfo.repeatEachIndex)}@example.com`,
+  )
+  const headers = { origin: new URL(page.url()).origin }
+  const [garden, beans, gone] = [1, 2, 9].map(
+    (n) => `3f2a0000-0000-4000-8000-00000000000${String(n)}`,
+  ) as [string, string, string]
+  for (const [key, title, content] of [
+    [garden, 'Garden', `Sow the [beans](/note/${beans})\n\nand wait`],
+    [beans, 'Beans', `In [that week](/week/2027-04-05)\n\nor later`],
+  ] as const) {
+    await page.request.post('/api/notes/note', { headers, data: { key, title, parentKey: 'root' } })
+    const data = { content, baseRevision: 1 }
+    await page.request.put(`/api/notes/note/${key}`, { headers, data })
+  }
+  const saved = await page.request.put('/api/notes/week/2027-04-05', {
+    headers,
+    data: {
+      baseRevision: 0,
+      content: `See [the garden](/note/${garden})\n\nand [the shed](/note/${gone})\n\nThen`,
+    },
+  })
+  expect(saved.ok()).toBe(true)
+  await page.goto('/day/2027-04-06')
+  const text = (name: string) => page.getByRole('textbox', { name, exact: true })
+  const link = (name: string) => page.getByRole('link', { name, exact: true })
+  const edge = page.getByRole('button', { name: /^Back to Week 14/ })
+  const week = page.locator('[data-page-kind="week"]')
+
+  await test.step('what was typed in the week is saved as its note opens', async () => {
+    await week.getByText('Then').click()
+    await page.keyboard.press('End')
+    await page.keyboard.type(' rest')
+    await link('the garden').click()
+    await expect(text('Garden')).toBeFocused()
+    await expect(week).toBeHidden()
+    await expect(dayPage(page, '2027-04-06')).toBeVisible()
+  })
+
+  await test.step('Back goes note by note, the edge all the way', async () => {
+    await link('beans').click()
+    await expect(text('Beans')).toBeFocused()
+    await page.goBack()
+    await expect(text('Garden')).toBeVisible()
+    await page.goBack()
+    await expect(week).toContainText('Then rest')
+    await page.goForward()
+    await page.goForward()
+    await expect(text('Beans')).toBeVisible()
+    await page.reload()
+    await expect(text('Beans')).toBeVisible()
+    await edge.click()
+    await expect(week.getByRole('textbox')).toBeFocused()
+    await expect(week).toContainText('Then rest')
+  })
+
+  await test.step('a link to a deleted note says so beside it', async () => {
+    await link('the shed').click()
+    const notice = page.getByText('This note was deleted.')
+    await expect(notice).toBeVisible()
+    const [said, at] = [await notice.boundingBox(), await link('the shed').boundingBox()]
+    if (said === null || at === null) throw new Error('not on screen')
+    expect(said.x).toBeGreaterThan(at.x + at.width)
+    expect(Math.abs(said.y + said.height / 2 - (at.y + at.height / 2))).toBeLessThan(3)
+    await page.keyboard.press('Escape')
+    await expect(notice).toBeHidden()
+  })
+
+  await test.step('notes and weeks have addresses', async () => {
+    await page.goto(`/note/${beans}`)
+    await expect(text('Beans')).toBeFocused()
+    await expect(page).toHaveURL(/\/day\/\d{4}-\d\d-\d\d$/)
+    await link('that week').click()
+    await expect(page).toHaveURL(/\/day\/2027-04-05$/)
+    await page.goto('/week/2027-04-05')
+    await expect(week.getByRole('textbox')).toBeFocused()
+    await expect(week).toContainText('Then rest')
+  })
+})
+
+test('notes: linked to and created with "[[", then followed', async ({ page }, testInfo) => {
+  await enterAs(
+    page,
+    `brackets-${String(testInfo.retry)}-${String(testInfo.repeatEachIndex)}@example.com`,
+  )
+  const headers = { origin: new URL(page.url()).origin }
+  await page.request.post('/api/notes/note', {
+    headers,
+    data: { key: '3f2a0000-0000-4000-8000-000000000001', title: 'Garden', parentKey: 'root' },
+  })
+  const date = '2027-04-07'
+  await page.goto(`/day/${date}`)
+  const day = dayPage(page, date)
+  await day.click()
+
+  await page.keyboard.type('See [[gar')
+  const list = page.getByRole('listbox', { name: 'Link to' })
+  await expect(list.getByRole('option', { name: /^Garden/ })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  )
+  await page.keyboard.press('Enter')
+  await expect(list).toBeHidden()
+  await page.keyboard.type(' and [[tulips')
+  await expect(list).toBeVisible()
+  await page.keyboard.press('ArrowUp')
+  await page.keyboard.press('Enter')
+  const dialog = page.getByRole('dialog', { name: 'Where should “tulips” go?' })
+  await expect(dialog).toBeVisible()
+  await page.keyboard.press('ArrowDown')
+  await page.keyboard.press('Enter')
+  await dialog.getByRole('button', { name: 'Create in Garden' }).click()
+  await page.keyboard.type(' and [[')
+  await list.getByRole('option', { name: /^Tomorrow/ }).click()
+  await page.keyboard.press('Enter')
+
+  await savedOnServer(
+    page,
+    `day/${date}`,
+    /^See \[Garden\]\(\/note\/3f2a[\da-f-]+\) and \[tulips\]\(\/note\/[\da-f-]+\) and \[\w+day\]\(\/day\/[\d-]+\)\n$/,
+  )
+  await page.getByRole('link', { name: 'tulips', exact: true }).click()
+  const tulips = page.getByRole('region', { name: 'tulips', exact: true })
+  await expect(tulips.getByRole('textbox', { name: 'tulips', exact: true })).toBeFocused()
+  const { notes } = (await (await page.request.get('/api/notes/tree')).json()) as {
+    notes: { title: string; parentKey: string }[]
+  }
+  expect(notes.find(({ title }) => title === 'tulips')?.parentKey).toMatch(/^3f2a/)
+})
+
+test.describe('notes', () => {
+  // The worker would send what is to fail here.
+  test.use({ serviceWorkers: 'block' })
+
+  test('one that cannot be made over a page leaves the note it was to be in', async ({
+    page,
+  }, testInfo) => {
+    await enterAs(
+      page,
+      `unmade-${String(testInfo.retry)}-${String(testInfo.repeatEachIndex)}@example.com`,
+    )
+    await page.goto('/note/root')
+    const notes = page.getByRole('textbox', { name: 'Notes', exact: true })
+    await expect(notes).toBeFocused()
+    await page.route('**/api/notes/note', (route) => route.abort())
+
+    await page.getByRole('button', { name: 'New note here' }).click()
+
+    await expect(page.getByText('The note could not be created.')).toBeVisible()
+    await expect(notes).toBeVisible()
+    await expect(page.getByRole('button', { name: /^Back to/ })).toBeVisible()
+  })
+  test('a link to one that cannot be made goes back to what was typed, also after a reload', async ({
+    page,
+  }, testInfo) => {
+    await enterAs(
+      page,
+      `unlinked-${String(testInfo.retry)}-${String(testInfo.repeatEachIndex)}@example.com`,
+    )
+    await page.goto('/day/2027-04-08')
+    await page.route('**/api/notes/note', (route) => route.abort())
+    await dayPage(page, '2027-04-08').click()
+    await page.keyboard.type('Buy the [[packing list')
+    await expect(
+      page.getByRole('option', { name: /^Create “packing list” ?in Notes/ }),
+    ).toBeVisible()
+    await page.keyboard.press('Enter')
+    await page.keyboard.type(' soon')
+    await expect(dayPage(page, '2027-04-08')).toContainText('[packing list](/note/')
+
+    await expect(page.getByText('The note “packing list” could not be created.')).toBeVisible({
+      timeout: 10_000,
+    })
+    await savedOnServer(page, 'day/2027-04-08', 'Buy the [[packing list soon')
+    await page.reload()
+    await expect(dayPage(page, '2027-04-08')).toHaveText('Buy the [[packing list soon')
+  })
+
+  test('a page left before its text is saved shows it on the way back, and goes on with it', async ({
+    page,
+  }, testInfo) => {
+    await enterAs(
+      page,
+      `unsaved-${String(testInfo.retry)}-${String(testInfo.repeatEachIndex)}@example.com`,
+    )
+    const headers = { origin: new URL(page.url()).origin }
+    const garden = '3f2a0000-0000-4000-8000-000000000001'
+    await page.request.post('/api/notes/note', {
+      headers,
+      data: { key: garden, title: 'Garden', parentKey: 'root' },
+    })
+    const content = `[the garden](/note/${garden})\n\nThen`
+    await page.request.put('/api/notes/week/2027-04-05', {
+      headers,
+      data: { baseRevision: 0, content },
+    })
+    await page.goto('/day/2027-04-06')
+    const week = page.locator('[data-page-kind="week"]')
+    const link = page.getByRole('link', { name: 'the garden', exact: true })
+    const note = page.getByRole('textbox', { name: 'Garden', exact: true })
+    // Without a connection for what is written, until told.
+    let writes = 0
+    await page.route('**/api/notes/week/**', async (route) => {
+      if (route.request().method() !== 'PUT') return route.fallback()
+      writes += 1
+      await route.abort()
+    })
+
+    await week.getByText('Then').click()
+    await page.keyboard.press('End')
+    await page.keyboard.type(' rest')
+    await link.click()
+    await expect(note).toBeFocused()
+    await page.getByRole('button', { name: /^Back to Week 14/ }).click()
+
+    await expect(week.getByRole('textbox')).toBeFocused()
+    await expect(week).toContainText('Then rest')
+    await week.getByText('Then rest').click()
+    await page.keyboard.press('End')
+    await page.keyboard.type(' and sleep')
+    await expect.poll(() => writes).toBeGreaterThan(1)
+    await page.unroute('**/api/notes/week/**')
+    // The browser tells the page that the connection is back.
+    await page.context().setOffline(true)
+    await page.context().setOffline(false)
+    await savedOnServer(page, 'week/2027-04-05', `${content} rest and sleep`)
+    await expect(week).toContainText('Then rest and sleep')
+    await expect(page.getByText('This page also changed on another device')).toBeHidden()
+  })
+
+  for (const leaves of [false, true]) {
+    const how = leaves ? 'after leaving and coming back' : 'staying on the page'
+    test(`what another device wrote is kept when one types on during a save, ${how}`, async ({
+      page,
+    }, testInfo) => {
+      await enterAs(
+        page,
+        `merged-${String(leaves)}-${String(testInfo.retry)}-${String(testInfo.repeatEachIndex)}@example.com`,
+      )
+      const headers = { origin: new URL(page.url()).origin }
+      const garden = '3f2a0000-0000-4000-8000-000000000001'
+      await page.request.post('/api/notes/note', {
+        headers,
+        data: { key: garden, title: 'Garden', parentKey: 'root' },
+      })
+      const text = (first: string, last: string) =>
+        `${first}\n\n[the garden](/note/${garden})\n\n${last}`
+      const write = async (baseRevision: number, content: string) => {
+        const res = await page.request.put('/api/notes/week/2027-04-05', {
+          headers,
+          data: { baseRevision, content },
+        })
+        expect(res.ok()).toBe(true)
+      }
+      await write(0, text('First', 'Last'))
+      // This tab hears of the other device only by the answers to its saves.
+      await page.route('**/api/changes**', (route) => route.abort())
+      await page.goto('/day/2027-04-06')
+      const week = page.locator('[data-page-kind="week"]')
+      let saves = 0
+      let release = () => {}
+      const typedOn = new Promise<void>((resolve) => {
+        release = resolve
+      })
+      await page.route('**/api/notes/week/**', async (route) => {
+        if (route.request().method() !== 'PUT') return route.fallback()
+        saves += 1
+        await typedOn
+        await new Promise((resolve) => setTimeout(resolve, 400))
+        await route.continue()
+      })
+
+      await week.getByText('Last').click()
+      await page.keyboard.press('End')
+      await page.keyboard.type(' mine')
+      await expect.poll(() => saves).toBe(1)
+      await write(1, text('First THEIRS', 'Last'))
+      if (leaves) {
+        await page.getByRole('link', { name: 'the garden', exact: true }).click()
+        await expect(page.getByRole('textbox', { name: 'Garden', exact: true })).toBeFocused()
+        await page.getByRole('button', { name: /^Back to Week 14/ }).click()
+        await expect(week.getByRole('textbox')).toBeFocused()
+        await week.getByText('Last mine').click()
+        await page.keyboard.press('End')
+      }
+      await page.keyboard.type(' too')
+      release()
+
+      await savedOnServer(page, 'week/2027-04-05', text('First THEIRS', 'Last mine too'))
+      await expect(week).toContainText('First THEIRS')
+      await expect(week).toContainText('Last mine too')
+      await expect(page.getByText('This page also changed on another device')).toBeHidden()
+    })
+  }
+
+  test('a link to a note that turns out to be deleted says so beside it', async ({
+    page,
+  }, testInfo) => {
+    await enterAs(
+      page,
+      `late-${String(testInfo.retry)}-${String(testInfo.repeatEachIndex)}@example.com`,
+    )
+    const headers = { origin: new URL(page.url()).origin }
+    const garden = '3f2a0000-0000-4000-8000-000000000001'
+    await page.request.post('/api/notes/note', {
+      headers,
+      data: { key: garden, title: 'Garden', parentKey: 'root' },
+    })
+    await page.request.put('/api/notes/week/2027-04-05', {
+      headers,
+      data: { baseRevision: 0, content: `See\n\n[the garden](/note/${garden})` },
+    })
+    await page.goto('/day/2027-04-06')
+    const link = page.getByRole('link', { name: 'the garden', exact: true })
+    await expect(link).toBeVisible()
+    // This tab has not heard of it yet.
+    await page.route('**/api/changes**', (route) => route.abort())
+    const gone = await page.request.delete(`/api/notes/note/${garden}?count=1`, { headers })
+    expect(gone.ok()).toBe(true)
+
+    await link.click()
+
+    const notice = page.getByText('This note was deleted.')
+    await expect(notice).toBeVisible()
+    const [said, at] = [await notice.boundingBox(), await link.boundingBox()]
+    if (said === null || at === null) throw new Error('not on screen')
+    expect(said.x).toBeGreaterThan(at.x + at.width)
+    expect(Math.abs(said.y + said.height / 2 - (at.y + at.height / 2))).toBeLessThan(3)
   })
 })

@@ -3,6 +3,8 @@ import { QueryClient } from '@tanstack/react-query'
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Api } from '../api/client.ts'
+import { writtenIn } from '../editor/focusedEditor.ts'
+import { PageDocument } from '../editor/pageDocument.ts'
 import { NoteTitleDocument } from '../notes/noteTitle.ts'
 import { forgetOpenNotes } from '../notes/openNotes.ts'
 import { editorText, replaceText } from '../test/editor.ts'
@@ -40,6 +42,7 @@ describe('what the tab keeps of an account', () => {
   let sessions: Set<Session>
   let accounts: Set<Accounts>
   let titles: Set<NoteTitleDocument>
+  let pages: Set<PageDocument>
   let entries: unknown[]
 
   beforeEach(async () => {
@@ -51,6 +54,7 @@ describe('what the tab keeps of an account', () => {
     sessions = new Set()
     accounts = new Set()
     titles = new Set()
+    pages = new Set()
     entries = []
     // eslint-disable-next-line @typescript-eslint/unbound-method
     const { mount } = QueryClient.prototype
@@ -74,6 +78,12 @@ describe('what the tab keeps of an account', () => {
     ) {
       titles.add(this)
       take.call(this, note)
+    })
+    // eslint-disable-next-line @typescript-eslint/unbound-method
+    const { open } = PageDocument.prototype
+    vi.spyOn(PageDocument.prototype, 'open').mockImplementation(function (this: PageDocument) {
+      pages.add(this)
+      return open.call(this)
     })
 
     server = await startTestServer()
@@ -150,7 +160,9 @@ describe('what the tab keeps of an account', () => {
       ),
       ...stringsIn(sessions, 'sessions'),
       ...stringsIn(titles, 'titles'),
+      ...stringsIn(pages, 'pages'),
       ...stringsIn(entries, 'history'),
+      ...stringsIn(writtenIn.editor?.state.doc.toString(), 'last editor'),
       ...stringsIn(Object.entries(localStorage), 'localStorage'),
       ...stringsIn(Object.entries(sessionStorage), 'sessionStorage'),
       ...stringsIn(document.body.innerHTML, 'page'),
@@ -162,6 +174,8 @@ describe('what the tab keeps of an account', () => {
     expect(clients.size).toBeGreaterThan(1)
     expect(sessions.size).toBeGreaterThan(0)
     expect(titles.size).toBeGreaterThan(0)
+    expect(pages.size).toBeGreaterThan(0)
+    expect(writtenIn).toEqual({ editor: undefined, title: undefined })
     expect(kept()).toEqual([])
     for (const each of accounts) expect(Object.values(each)).toEqual([new Map()])
     expect(queries().map(({ queryKey }) => queryKey)).toEqual([['auth']])
@@ -180,19 +194,68 @@ describe('what the tab keeps of an account', () => {
     await nothingIsKept()
   })
 
+  it('is nothing of the text and the title that were written in last', async () => {
+    const { user } = await open()
+    act(() => {
+      screen.getByRole('textbox', { name: DAY }).focus()
+      screen.getByRole('textbox', { name: 'Title' }).focus()
+    })
+    expect(writtenIn.editor?.state.doc.toString()).toContain(MARK)
+    expect(writtenIn.title).toHaveValue(`Plan ${MARK}`)
+
+    await signOut(user)
+    await signedOut()
+
+    await nothingIsKept()
+  })
+
   it('is nothing of a password typed to sign in, nor of that account later', async () => {
     await api.logout()
     const { user } = renderApp(server, '/day/2026-10-26')
     await user.type(await screen.findByLabelText('Email'), ME)
     await user.type(screen.getByLabelText('Password'), `${PASSWORD}{Enter}`)
     await screen.findByRole('textbox', { name: `Plan ${MARK}` })
-    await later(100)
+    await later(1100)
     expect(kept().filter((at) => at.startsWith('mutations'))).toEqual([])
 
     await signOut(user)
     await signedOut()
 
     await nothingIsKept()
+  })
+
+  it.each([
+    { form: 'signing in', submit: 'Sign in' },
+    { form: 'signing up', submit: 'Create account' },
+  ])('is nothing of a password sent by $form, once the form is gone', async ({ form, submit }) => {
+    await api.setInstanceSettings({ signupOpen: true })
+    await api.logout()
+    const { user } = renderApp(server, '/day/2026-10-26')
+    if (form === 'signing up') {
+      await user.click(await screen.findByRole('button', { name: 'Create an account' }))
+      await user.type(screen.getByLabelText('Repeat password'), PASSWORD)
+    }
+    await user.type(await screen.findByLabelText('Email'), 'nobody@example.com')
+    await user.type(screen.getByLabelText('Password'), PASSWORD)
+    const inAnotherTab = new Api(server.fetch)
+    const requests = holdRequests(server, /^POST /)
+    await user.click(screen.getByRole('button', { name: submit }))
+    await inAnotherTab.login({ email: ME, password: PASSWORD })
+    act(() => {
+      window.dispatchEvent(new Event('offline'))
+      window.dispatchEvent(new Event('online'))
+    })
+    await screen.findByRole('textbox', { name: `Plan ${MARK}` })
+    // A form still to be answered must not keep the tab busy.
+    const timers = vi.spyOn(globalThis, 'setTimeout')
+    await later(5000)
+    expect(timers.mock.calls.length).toBeLessThan(100)
+    timers.mockRestore()
+
+    await requests.fail()
+    await later(1100)
+
+    expect(kept().filter((at) => at.startsWith('mutations'))).toEqual([])
   })
 
   it('is nothing of a conflict and an unsaved title, once their loss was agreed to', async () => {
@@ -264,6 +327,27 @@ describe('what the tab keeps of an account', () => {
     await signedOut()
 
     await saves.release()
+
+    await nothingIsKept()
+  })
+
+  it('is nothing of a save that fails afterwards', async () => {
+    const { user } = await open()
+    const saves = holdRequests(server, /^PUT /)
+    replaceText(screen.getByRole('textbox', { name: DAY }), `mine ${MARK}`)
+    await later(1000)
+    await waitFor(() => {
+      expect(saves.count()).toBe(1)
+    })
+    await signOut(user)
+    await later(10_000)
+    await user.click(
+      within(await screen.findByRole('alertdialog')).getByRole('button', { name: /^Sign out/ }),
+    )
+    await later(10_000)
+    await signedOut()
+
+    await saves.fail()
 
     await nothingIsKept()
   })

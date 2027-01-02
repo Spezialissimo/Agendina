@@ -424,6 +424,28 @@ describe('notes in the web app', () => {
       expect(await stored()).toEqual({ title: 'Plan B', content: 'Ship it', parentKey: APPS })
     })
 
+    it('is not gone when it is shown again while text left behind is not saved', async () => {
+      const view = await open('one')
+      const saves = holdRequests(server, /^PUT /)
+      await type('Text', 'mine')
+      view.show(<p>Elsewhere</p>)
+      await later(100)
+      await api.deleteNotes(PLAN, 1)
+      await nextPoll()
+
+      view.show(<NotePanel noteKey={PLAN} />)
+      expect(await field('Text')).toHaveValue('mine')
+      await nextPoll()
+      expect(everGone).toBe(false)
+
+      await saves.release()
+      await waitFor(async () => {
+        expect(await stored()).toMatchObject({ title: 'Plan', content: 'mine', parentKey: APPS })
+      })
+      await later(1000)
+      expect(everGone).toBe(false)
+    })
+
     it('is not gone while its title is being saved, nor while that fails', async () => {
       await open('Ship it')
       const patch = holdRequests(server, /^PATCH /)

@@ -64,6 +64,7 @@ describe('a login that expires while something is unsaved', () => {
         const body: unknown = JSON.parse(init?.body as string)
         sent.push({ by: signedInAs, request: `${method} ${input}`, body })
       }
+      if (input === '/api/auth/login') return logIn(init)
       return real(input, init)
     }
   })
@@ -76,6 +77,12 @@ describe('a login that expires while something is unsaved', () => {
     await server.close()
   })
 
+  /** Until it is answered, nobody is signed in. */
+  const logIn = async (init: RequestInit | undefined) => {
+    const response = await real('/api/auth/login', init)
+    if (response.ok) signedInAs = (JSON.parse(init?.body as string) as { email: string }).email
+    return response
+  }
   const later = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms))
   const title = () => screen.findByRole('textbox', { name: 'Title' })
   const typeTitle = async (value: string) => {
@@ -101,7 +108,6 @@ describe('a login that expires while something is unsaved', () => {
   }
   const signIn = async (user: User, email: string) => {
     await user.type(await screen.findByLabelText('Email'), email)
-    signedInAs = email
     await user.type(screen.getByLabelText('Password'), `${PASSWORD}{Enter}`)
     await screen.findByRole('textbox', { name: DAY })
   }
@@ -211,6 +217,99 @@ describe('a login that expires while something is unsaved', () => {
     await waitFor(async () => {
       expect(editorText(await screen.findByRole('textbox', { name: 'Plan' }))).toBe('one and two')
     })
+  })
+
+  it('goes on with the text while the first try after signing in fails too', async () => {
+    const { user } = await open()
+    await expire()
+    replaceText(await screen.findByRole('textbox', { name: 'Plan' }), 'one and old')
+    await later(800)
+    await signInScreen()
+    const saves = holdRequests(server, /^PUT /)
+
+    await signIn(user, ME)
+
+    const plan = await screen.findByRole('textbox', { name: 'Plan' })
+    expect(editorText(plan)).toBe('one and old')
+    replaceText(plan, 'one and new')
+    sent = []
+    await saves.fail()
+    await later(60_000)
+
+    expect(sent.map(({ body }) => (body as { content: string }).content)).toEqual(['one and new'])
+    expect((await stored()).content).toBe('one and new')
+    expect(screen.queryByRole('group', { name: /also changed on another/ })).toBeNull()
+  })
+
+  it('shows by itself that nobody is signed in, and saves the text once the account is back', async () => {
+    const { user } = await open()
+    await expire()
+    replaceText(await screen.findByRole('textbox', { name: 'Plan' }), 'one and two')
+    await later(800)
+
+    await screen.findByRole('button', { name: 'Sign in' })
+
+    expect(screen.queryByRole('textbox', { name: DAY })).not.toBeInTheDocument()
+    expect(warnsOnClosing()).toBe(true)
+    await signIn(user, ME)
+    await waitFor(async () => {
+      expect((await stored()).content).toBe('one and two')
+    })
+  })
+
+  it('asks who is signed in once for many refusals, and not again when it knows', async () => {
+    const { user } = await open()
+    await expire()
+    const questions = holdRequests(server, /^GET .*auth.state/)
+    replaceText(await screen.findByRole('textbox', { name: 'Plan' }), 'one and two')
+    await typeTitle('Mine alone')
+    act(() => {
+      window.dispatchEvent(new Event('focus'))
+    })
+    // The tries of both saves and of the live updates are refused meanwhile.
+    await later(12_000)
+    expect(sent.length).toBeGreaterThan(3)
+    expect(questions.count()).toBe(1)
+    const asked = vi.fn()
+    server.fetch = ((through) => (input, init) => {
+      if (input === '/api/auth/state') asked()
+      return through(input, init)
+    })(server.fetch)
+
+    await questions.release()
+    await screen.findByRole('button', { name: 'Sign in' })
+    sent = []
+    await later(120_000)
+
+    expect(sent.length).toBeGreaterThan(1)
+    expect(asked).not.toHaveBeenCalled()
+
+    await signIn(user, ME)
+    await waitFor(async () => {
+      expect(await stored()).toEqual({ title: 'Mine alone', content: 'one and two' })
+    })
+  })
+
+  it('leaves a template being written on screen, as it would be lost, until it is saved', async () => {
+    const { user } = renderApp(server, '/day/2026-10-26/settings/templates/day')
+    replaceText(await screen.findByRole('textbox', { name: 'Day template' }), '## Mine')
+    await expire()
+    act(() => {
+      window.dispatchEvent(new Event('focus'))
+    })
+    await later(12_000)
+    expect(editorText(screen.getByRole('textbox', { name: 'Day template' }))).toBe('## Mine')
+
+    // Signed in again in another tab.
+    await new Api(real).login({ email: ME, password: PASSWORD })
+    await user.click(screen.getByRole('button', { name: /^Save and apply from/ }))
+
+    await waitFor(async () => {
+      expect((await new Api(real).template('day'))?.content).toBe('## Mine')
+    })
+    await expire()
+    await later(12_000)
+    expect(await screen.findByRole('button', { name: 'Sign in' })).toBeVisible()
   })
 
   it('asks about text that another device changed meanwhile, instead of losing it', async () => {
@@ -378,6 +477,16 @@ describe('a login that expires while something is unsaved', () => {
           content: 'my text',
         })
       })
+    })
+
+    it('makes room by itself for one signed in from another tab', async () => {
+      await open()
+      await expire()
+      await new Api(real).login({ email: OTHER, password: PASSWORD })
+
+      await later(6000)
+
+      await waitFor(theirPages)
     })
 
     it('does not take it back from a note that could not be made', async () => {

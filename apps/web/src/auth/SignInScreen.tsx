@@ -30,8 +30,9 @@ export function SignInScreen({ signupOpen }: { signupOpen: boolean }) {
   const [password, setPassword] = useState('')
   const passwordField = useRef<HTMLInputElement>(null)
   const login = useMutation({
-    // Or the password would be kept for minutes after.
-    gcTime: 0,
+    // The password goes soon after. Not 0: without its form, a request still under way would be
+    // looked at again and again without a pause.
+    gcTime: 1000,
     mutationFn: (typed: { email: string; password: string }) => api.login(typed),
     onSuccess: () => enterAccount(queryClient),
     onError: (error, sent) => {

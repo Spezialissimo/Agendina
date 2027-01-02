@@ -106,10 +106,7 @@ export function notesRoutes() {
   routes.put('/notes/:kind/:key', async (c) => {
     const user = requireUser(c)
     const { kind, key } = pagePath(c)
-    const { content, baseRevision, templateRevision, links, title, parentKey } = await readJson(
-      c,
-      SaveNoteRequest,
-    )
+    const { content, baseRevision, ...details } = await readJson(c, SaveNoteRequest)
     const result = await saveNote(
       c.get('db'),
       user.id,
@@ -118,7 +115,7 @@ export function notesRoutes() {
       content,
       baseRevision,
       c.get('now')(),
-      { templateRevision, links, title, parentKey },
+      details,
     )
     if (result.status === 'conflict') {
       return c.json(

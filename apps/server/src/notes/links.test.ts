@@ -29,6 +29,7 @@ interface Body {
   links?: PageTarget[]
   title?: string
   parentKey?: string
+  onlyLinks?: boolean
 }
 
 describe.each(testDatabases())('page links on $kind', ({ create }) => {
@@ -340,6 +341,63 @@ describe.each(testDatabases())('page links on $kind', ({ create }) => {
       await save(PAGE, { content: 'back', baseRevision: 2 })
 
       expect(await linking(note(A))).toEqual([])
+    })
+  })
+
+  describe('a list alone, for the text that it says', () => {
+    it.each([PAGE, week(SATURDAY)])('is stored, and never brings back the page', async (page) => {
+      await write(page, [])
+      await put(page, { content: 'text', baseRevision: 1, links: [note(A)], onlyLinks: true })
+      expect(await linking(note(A))).toEqual([page])
+      await remove(page, 'baseRevision=1')
+
+      const res = await put(page, {
+        content: 'text',
+        baseRevision: 1,
+        links: [note(A)],
+        onlyLinks: true,
+      })
+
+      expect(res.status).toBe(404)
+      expect(await linking(note(A))).toEqual([])
+      // A text brings it back, as before.
+      expect((await put(page, { content: 'text', baseRevision: 1 })).status).toBe(200)
+    })
+
+    it.each([PAGE, week(MONDAY), note(D)])(
+      'leaves a page alone that was deleted and written anew: %j',
+      async (page) => {
+        await write(page, [])
+        await remove(page, page.kind === 'note' ? 'count=1' : 'baseRevision=1')
+        const { note: anew } = await save(page, {
+          content: 'new\n',
+          baseRevision: 2,
+          links: [note(B)],
+          title: 'Anew',
+          parentKey: 'root',
+        })
+        const { cursor } = await feed()
+
+        for (const list of [
+          { content: 'text', baseRevision: 1 },
+          { content: 'text', baseRevision: 0 },
+          { content: 'text', baseRevision: anew.revision },
+          { content: 'new\n', baseRevision: 1 },
+        ]) {
+          const body = { ...list, links: [note(A)], onlyLinks: true }
+          expect(await save(page, body)).toEqual({ note: anew, merged: false })
+        }
+
+        expect(await linking(note(A))).toEqual([])
+        expect(await linking(note(B))).toEqual([page])
+        expect((await feed()).cursor).toBe(cursor)
+      },
+    )
+
+    it('makes no page either', async () => {
+      const res = await put(PAGE, { content: '', baseRevision: 0, links: [], onlyLinks: true })
+
+      expect(res.status).toBe(404)
     })
   })
 

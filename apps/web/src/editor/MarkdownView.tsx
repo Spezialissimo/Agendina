@@ -1,6 +1,7 @@
 import { Compartment, EditorState } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
-import { useEffect, useRef, useState } from 'react'
+import type { NoteTree } from '@agendina/core'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import {
   addresses,
   type Difference,
@@ -8,6 +9,7 @@ import {
   editorPosition,
   marksWithin,
 } from './differences.ts'
+import { linkOpener, noteTree, type OpenLink } from './openLinks.ts'
 import { pageText } from './pageText.ts'
 import { type Part, shownPart, stateNames } from './shownPart.ts'
 import { minimalChange } from './textChange.ts'
@@ -33,7 +35,8 @@ function partWithin(text: string, part: Part | undefined): Part | undefined {
  * Markdown drawn as a page draws it, to be read only: no syntax ever shows, nothing in it can be
  * changed or takes focus, and its text can be selected. `marks` are ranges of `text` that are
  * drawn as differing; the links whose address is in `urls` have it written after them. With `part`, only its lines show, read as they are in the whole text.
- * `stated` names checkboxes by their state, for where the view is read out as one text.
+ * `stated` names checkboxes by their state, for where the view is read out as one text. Links lead
+ * nowhere unless `onOpenLink` is there from the start; `noteTree` tells those to deleted notes.
  */
 export function MarkdownView({
   text,
@@ -41,16 +44,25 @@ export function MarkdownView({
   addresses: urls = NO_MARKS,
   part,
   stated = false,
+  onOpenLink,
+  noteTree: tree,
 }: {
   text: string
   marks?: readonly Difference[]
   addresses?: readonly Difference[]
   part?: Part
   stated?: boolean
+  onOpenLink?: OpenLink
+  noteTree?: NoteTree | undefined
 }) {
   const host = useRef<HTMLDivElement>(null)
   const view = useRef<EditorView | undefined>(undefined)
   const [marked] = useState(() => new Compartment())
+  const [opens] = useState(onOpenLink !== undefined)
+  const latestOnOpenLink = useRef(onOpenLink)
+  useLayoutEffect(() => {
+    latestOnOpenLink.current = onOpenLink
+  }, [onOpenLink])
 
   useEffect(() => {
     if (host.current === null) return
@@ -64,6 +76,9 @@ export function MarkdownView({
           // Not a text box to a screen reader: there is nothing to type.
           EditorView.contentAttributes.of({ role: 'group' }),
           marked.of([]),
+          linkOpener.of(
+            opens ? (target, how) => latestOnOpenLink.current?.(target, how) : undefined,
+          ),
         ],
       }),
     })
@@ -72,7 +87,7 @@ export function MarkdownView({
       editor.destroy()
       view.current = undefined
     }
-  }, [marked])
+  }, [marked, opens])
 
   // The text, its marks and its part change together: they are positions in this text.
   useEffect(() => {
@@ -91,7 +106,7 @@ export function MarkdownView({
         state.facet(shownPart),
         state.facet(stateNames),
       ])
-    if (changes === undefined && same) return
+    if (changes === undefined && same && state.facet(noteTree) === tree) return
     editor.dispatch({
       ...(changes === undefined ? {} : { changes }),
       effects: marked.reconfigure([
@@ -99,9 +114,10 @@ export function MarkdownView({
         addresses.of(written),
         shownPart.of(shown),
         stateNames.of(stated),
+        noteTree.of(tree),
       ]),
     })
-  }, [text, marks, urls, part, stated, marked])
+  }, [text, marks, urls, part, stated, tree, marked])
 
   return <div ref={host} className="editor markdown-view" />
 }
