@@ -97,6 +97,7 @@ Phases are done in this order. Each one is detailed below.
 - **Phase 9 — Week strip panel, accordions and drawers**
 - **Phase 10 — Mobile view and PWA**, then remove focus mode
 - **Phase 11 — UX overhaul: the redesign**
+- **Phase 11b — Notes and links**
 - **Phase 12 — Layout presets**
 - **Phase 13 — Offline sync with client-side merge**
 - **Phase 14 — Shortcut editor UI**
@@ -287,7 +288,41 @@ commands, open drawers remembered per layout on this device (`planner/openDrawer
 
 Done (branches `feat/design-tokens`, `feat/top-bar`, `feat/planner-pages`, `feat/settings-page`,
 `feat/templates-in-settings`, `feat/layout-editor-redesign`, `feat/conflict-screen`,
-`feat/remaining-screens`): the redesign, PRs 2 to 9. Next: Phase 12.
+`feat/remaining-screens`): the redesign, PRs 2 to 9 (#80 to #87). Next: Phase 11b.
+
+### Phase 11b — Notes and links
+Things without a date have no home, so they are copied from one week to the next so as not to lose
+them. This phase gives them one. It comes before the presets by the user's choice (2026-12-26); the
+other phases keep their numbers.
+
+The screens and what was decided about them are in `docs/design/` (`HANDOFF.md`, section "Notes and
+links"; screens `notes-*` and `phone-notes-*`). The data, the API, the PRs and what to look for in
+review are in `docs/superpowers/specs/2026-12-26-notes-and-links-design.md`.
+
+Acceptance criteria (decided 2026-12-26). The user tries each PR, so the look is settled in review.
+
+- **Notes** have a title and markdown text and belong to no day or week. Any note can hold others.
+  The top of the tree, "Notes", can be edited but not moved or deleted.
+- **A note shows** its text, then the notes inside it as a grid of cards with a preview, then what
+  links to it. One button, "+ New note here", makes a note inside the one on show.
+- **Two new panels** in the layout editor: the notes browser, to move around the tree without
+  editing the layout, and the pinned note, which always shows the note chosen for it.
+- **A note opens** where it already is on screen, else in the notes browser, else over the pinned
+  note, else over the page it was opened from, whose edge is the way back. A note never has two
+  editors, and covering a page loses none of its text.
+- **Links**: `[[` finds notes, weeks and days, and can create a note. Links keep the words the user
+  wrote after a rename or a move, and still work. Web links open in a new tab; unsafe addresses do
+  nothing.
+- **Linked from** shows on notes, days and weeks, with the lines that link there. A switch in
+  Settings hides it.
+- **Moving and deleting**: "Move to…" picks a place in the tree. Deleting always asks, says how many
+  notes go, and leaves the words of the links to them.
+- **The phone** has Notes in its accordion, above the day and the week.
+- The export holds the notes in folders like the tree. The server never reads a note's text: the
+  client sends it the list of links.
+
+PRs: 1. docs and ADRs; 2. storage and API; 3. the notes browser; 4. moving and deleting; 5. links;
+6. linked from; 7. the pinned note; 8. the phone.
 
 ### Phase 12 — Layout presets
 Today only Open planner is offered. Keep it small: a few desktop presets, built on the layout
