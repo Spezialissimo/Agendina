@@ -286,6 +286,7 @@ function NoteContent({
         focusRequest={isForTitle ? undefined : focusRequest}
         writing={writing}
         statusSlot={statusSlot}
+        newNote={draft ? undefined : { make: onNewNote }}
       >
         {!draft && <NoteCards noteKey={noteKey} onOpen={onOpen} />}
         {!draft && document.status !== 'loading' && <LinkedFrom kind="note" pageKey={noteKey} />}

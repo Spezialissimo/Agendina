@@ -70,8 +70,6 @@ export interface LinkMenu extends TypedLink {
 }
 
 const closeMenu = StateEffect.define()
-/** Opens the list at the "[[" that is written here, as typing it does. */
-export const openMenu = StateEffect.define<number>()
 const goTo = StateEffect.define<number>()
 /** The place of the new note is asked for; without a value, that is over. */
 const askWhere = StateEffect.define<Asked | undefined>()
@@ -90,7 +88,7 @@ const NO_LINKS = new Set([
 ])
 
 /** Whether a link written at `from` would be one. */
-export function canLinkAt(state: EditorState, from: number): boolean {
+function canLinkAt(state: EditorState, from: number): boolean {
   const { text, from: start } = state.doc.lineAt(from)
   const before = text.slice(0, from - start)
   // Escaped, or an image.
@@ -165,7 +163,7 @@ export const linkMenu = StateField.define<LinkMenu | undefined>({
     const { state } = tr
     const linking = state.facet(linkingHere)
     if (linking === undefined) return undefined
-    const opened = tr.effects.find((effect) => effect.is(openMenu))?.value ?? typedBrackets(tr)
+    const opened = typedBrackets(tr)
     if (opened === undefined && before === undefined) return undefined
     // The cursor was moved away, also if only within what is typed.
     if (!tr.docChanged && before !== undefined && state.selection.main.head !== before.to) {

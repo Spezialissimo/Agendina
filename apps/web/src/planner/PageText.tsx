@@ -9,6 +9,7 @@ import { usePageFocus, type EditorFocusRequest } from './pageFocus.ts'
 import { nextTextSize, TEXT_SIZE_LABEL, useTextSize, writeTextSize } from './textSize.ts'
 import { ConflictResolver } from '../editor/ConflictResolver.tsx'
 import { PageEditor } from '../editor/PageEditor.tsx'
+import type { NewNoteHere } from '../editor/slashMenu.ts'
 import { writeAtEnd } from '../editor/writeAtEnd.ts'
 import {
   browserStorage,
@@ -77,6 +78,7 @@ export function PageText({
   focusRequest,
   writing,
   statusSlot,
+  newNote,
   children,
 }: {
   page: PageRef
@@ -89,6 +91,8 @@ export function PageText({
   focusRequest: EditorFocusRequest | undefined
   writing: boolean
   statusSlot: HTMLElement | null
+  /** What "New note here" in the slash menu does; not in a page that can have none yet. */
+  newNote: NewNoteHere | undefined
   children?: ReactNode
 }) {
   const { weekRule } = usePlannerContext()
@@ -125,7 +129,7 @@ export function PageText({
       )}
       {document.notMade !== undefined && (
         <p className="note-notice" role="alert">
-          The note “{document.notMade}” could not be created.
+          The note {document.notMade === '' ? '' : `“${document.notMade}” `}could not be created.
         </p>
       )}
       {/* The part of the page that scrolls: the same one, whatever follows the text. */}
@@ -146,6 +150,7 @@ export function PageText({
             onOpenLink={openLink}
             noteTree={tree}
             linking={linking}
+            newNote={newNote}
             onRemovedWithFocus={() => {
               lostFocus.current = true
             }}

@@ -640,7 +640,7 @@ test('notes: linked to and created with "[[", then followed', async ({ page }, t
   expect(notes.find(({ title }) => title === 'tulips')?.parentKey).toMatch(/^3f2a/)
 })
 
-test('notes: created from the "/" menu, and the writing goes on after the link', async ({
+test('notes: made with "/new-note-here", on a day and then inside that note', async ({
   page,
 }, testInfo) => {
   await enterAs(
@@ -649,20 +649,32 @@ test('notes: created from the "/" menu, and the writing goes on after the link',
   )
   await page.goto('/day/2027-04-06')
   const day = dayPage(page, '2027-04-06')
+  const title = page.getByRole('textbox', { name: 'Title', exact: true })
+  const entry = page.getByRole('option', { name: /^New note here/ })
   await day.click()
-  await page.keyboard.type('/create-page')
-  await page.getByRole('option', { name: /^Create page/ }).click()
-  await page.keyboard.type('Packing list')
-  await expect(
-    page.getByRole('option', { name: /^Create “Packing list” ?in Notes/ }),
-  ).toHaveAttribute('aria-selected', 'true')
+  await page.keyboard.type('before')
   await page.keyboard.press('Enter')
-  await page.keyboard.type(' for the trip')
-  await savedOnServer(
-    page,
-    'day/2027-04-06',
-    /^\[Packing list\]\(\/note\/[0-9a-f-]{36}\) for the trip$/,
-  )
+  await page.keyboard.type('/new-note-here')
+  await expect(entry).toHaveAttribute('aria-selected', 'true')
+  await entry.click()
+
+  await expect(title).toBeFocused()
+  await page.keyboard.type('Trip')
+  await page.keyboard.press('Enter')
+  await page.keyboard.type('/new')
+  await entry.click()
+
+  await expect(title).toHaveValue('')
+  await expect(title).toBeFocused()
+  await page.keyboard.type('Packing list')
+  await expect(page.getByRole('region', { name: 'Packing list' })).toContainText('Trip')
+
+  await page.goBack()
+  await expect(title).toHaveValue('Trip')
+  await expect(page.getByRole('button', { name: /^Packing list/ })).toBeVisible()
+  await page.goBack()
+  await expect(day).toBeVisible()
+  await savedOnServer(page, 'day/2027-04-06', 'before\n')
 })
 
 test.describe('notes', () => {
