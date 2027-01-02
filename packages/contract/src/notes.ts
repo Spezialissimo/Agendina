@@ -149,8 +149,13 @@ export type NoteConflict = z.infer<typeof NoteConflict>
 export const DeleteNoteQuery = z.object({ baseRevision: z.coerce.number().int().positive() })
 export type DeleteNoteQuery = z.infer<typeof DeleteNoteQuery>
 
-/** For notes: how many the user agreed to delete, the note and everything inside it. */
-export const DeleteNotesQuery = z.object({ count: z.coerce.number().int().positive() })
+/** For notes: those the user agreed to delete, the note and everything inside it. */
+export const DeleteNotesQuery = z.object({
+  /** How many. */
+  count: z.coerce.number().int().positive(),
+  /** Which, by their `noteSetId`: as many can be others. The previous release does not send it. */
+  notes: z.string().max(100).optional(),
+})
 export type DeleteNotesQuery = z.infer<typeof DeleteNotesQuery>
 
 /**

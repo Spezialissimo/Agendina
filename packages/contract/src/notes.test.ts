@@ -203,6 +203,12 @@ describe('queries', () => {
     }
   })
 
+  it('says which notes to delete, unless the client is of the previous release', () => {
+    const query = { count: '3', notes: '0123456789abcd' }
+    expect(DeleteNotesQuery.parse(query)).toEqual({ ...query, count: 3 })
+    expect(accepts(DeleteNotesQuery, { count: '3', notes: 'x'.repeat(101) })).toBe(false)
+  })
+
   it('lists only days and weeks by date', () => {
     const range = { from: '2026-12-21', to: '2026-12-27' }
 

@@ -107,7 +107,9 @@ export async function saveNote(
     const isThere = current !== undefined && current.deleted_at === null
     if (onlyLinks === true) {
       if (!isThere) throw new ApiError(404, 'not_found')
-      // For another text it is ignored: who saved that one has sent its own list.
+      // For another revision it is ignored. Who saved a text sent its own list; after a rename or a
+      // move the stored one stays, which can have links that a merge took out. No harm: the client
+      // shows only those it finds in the text.
       const isCurrent = baseRevision === current.revision && content === current.content
       if (isCurrent && links !== undefined) await replaceLinks(trx, current.id, links)
       return { status: 'saved', note: toNote(current), merged: false }

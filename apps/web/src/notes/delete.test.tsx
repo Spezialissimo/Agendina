@@ -653,14 +653,47 @@ describe('deleting a note', () => {
     await user.click(within(browser()).getByRole('button', { name: 'Plan' }))
     await text('Plan')
     await ask(user)
-    // Another one goes in for each that goes out: the number is the same.
+    // Another one goes in for each that goes out: the number is the same, so it is asked again.
     await api.updateNote(IDEAS, { parentKey: HOME })
     await api.createNote({ key: NEW, title: 'New', parentKey: PLAN })
     await api.createNote({ key: key(7), title: 'Newer', parentKey: PLAN })
 
     await user.click(go())
+    expect(await inDialog().findByRole('alert')).toHaveTextContent(CHANGED)
+    expect(dialog()).toHaveAccessibleName('Delete 3 notes?')
+    expect(dialog()).toHaveAccessibleDescription(/^“Plan” and the 2 notes inside it\./)
+    expect(keep()).toHaveFocus()
+    expect(await notes()).toEqual([...ALL, 'New', 'Newer'])
+
+    await user.click(go())
     await closed()
     expect(await notes()).toEqual(['Apps', 'Ideas', 'Later', 'Home'])
+
+    await user.click(within(browser()).getByRole('button', { name: 'Notes' }))
+    await user.click(await card(/^Home/))
+    await user.click(await card(/^Ideas/))
+    expect(
+      await screen.findByRole('group', { name: 'This page also changed on another device' }),
+    ).toBeVisible()
+  })
+
+  it('leaves one alone that came back before the answer, with its kept conflict', async () => {
+    const { user } = await open(IDEAS, 'Ideas')
+    await api.saveNote('note', IDEAS, 'theirs', 1)
+    replaceText(await text('Ideas'), 'mine')
+    await screen.findByRole('group', { name: 'This page also changed on another device' })
+    await user.click(within(browser()).getByRole('button', { name: 'Plan' }))
+    await text('Plan')
+    await ask(user)
+    const deletion = holdRequests(server, /^DELETE /, 'answer')
+    await user.click(go())
+    await waitFor(async () => {
+      expect(await notes()).toEqual(['Apps', 'Home'])
+    })
+    await api.saveNote('note', IDEAS, 'theirs again', 2, { title: 'Ideas', parentKey: HOME })
+
+    await deletion.release()
+    await closed()
 
     await user.click(within(browser()).getByRole('button', { name: 'Notes' }))
     await user.click(await card(/^Home/))

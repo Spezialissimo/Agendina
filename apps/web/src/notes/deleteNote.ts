@@ -1,4 +1,5 @@
 import type { Note } from '@agendina/contract'
+import { noteSetId } from '@agendina/core'
 import type { QueryClient } from '@tanstack/react-query'
 import { ApiError, type Api } from '../api/client.ts'
 import { withinTime } from '../app/timeLimit.ts'
@@ -21,8 +22,8 @@ export interface Desk {
 
 type Outcome =
   | 'deleted'
-  /** Another number of notes than agreed to; none was deleted. */
-  | 'count changed'
+  /** Other notes than agreed to, or another number; none was deleted. */
+  | 'notes changed'
   /** Something in them could not be saved, or came from elsewhere unseen; none was deleted. */
   | 'not saved'
   /** Stopped in time by the user; none was deleted. */
@@ -48,11 +49,14 @@ export async function deleteNote(
   if (key === undefined || !(await saveAllIn(desk, keys, known))) return 'not saved'
   if (!goesAhead()) return 'stopped'
   try {
-    await withinTime(DELETE_LIMIT_MS, (signal) => api.deleteNotes(key, keys.length, signal))
+    const notes = noteSetId(keys)
+    await withinTime(DELETE_LIMIT_MS, (signal) =>
+      api.deleteNotes(key, keys.length, { notes, signal }),
+    )
   } catch (error) {
     await readTreeAgain(queryClient)
     const changed = error instanceof ApiError && error.code === 'count_changed'
-    return changed ? 'count changed' : 'failed'
+    return changed ? 'notes changed' : 'failed'
   }
   await dropDeleted(desk, keys, await readTreeAgain(queryClient))
   return 'deleted'

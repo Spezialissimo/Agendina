@@ -13,8 +13,8 @@ export interface PageSaver {
   settle(): Promise<boolean>
   /** Drops what is unsaved or undecided: the page is deleted, and nothing brings it back. */
   discard(): void
-  /** Sends it so that it outlasts the tab; not there for one that listens for that by itself. */
-  saveOnClosing?(): void
+  /** Sends it so that it outlasts the tab. */
+  saveOnClosing(): void
 }
 
 /** How long signing out, or deleting a note, waits for the saves. */
@@ -90,7 +90,7 @@ export class Session {
     // While another account is signed in, it is not for them to know.
     if (this.isAway()) return false
     const unsaved = [...this.pages].filter((page) => page.unsaved())
-    for (const page of unsaved) page.saveOnClosing?.()
+    for (const page of unsaved) page.saveOnClosing()
     return unsaved.length > 0
   }
 

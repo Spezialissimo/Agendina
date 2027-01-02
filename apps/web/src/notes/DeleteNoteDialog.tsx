@@ -1,4 +1,4 @@
-import type { NoteTree } from '@agendina/core'
+import { noteSetId, type NoteTree } from '@agendina/core'
 import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
@@ -114,10 +114,11 @@ export function DeleteNoteDialog({
     setDoing('asking')
     const now = treeNow(desk.queryClient)
     const next = now?.has(noteKey) === true ? questionAbout(desk, now, noteKey) : undefined
-    if (outcome === 'count changed' && next !== undefined && next.keys.length !== keys.length) {
+    const isOther = next !== undefined && noteSetId(next.keys) !== noteSetId(keys)
+    if (outcome === 'notes changed' && isOther) {
       setQuestion(next)
       setProblem('The notes inside it changed meanwhile. Nothing was deleted.')
-      // A second press on the other button would agree to a number not read yet.
+      // A second press on the other button would agree to notes not read about yet.
       keepButton.current?.focus({ preventScroll: true })
     } else setProblem(FAILED)
   }

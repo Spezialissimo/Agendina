@@ -83,8 +83,8 @@ export function notesRoutes() {
   routes.delete('/notes/note/:key', async (c) => {
     const user = requireUser(c)
     const key = changeableKey(c)
-    const { count } = parse(DeleteNotesQuery, c.req.query())
-    await deleteNotes(c.get('db'), user.id, key, count, c.get('now')())
+    const agreed = parse(DeleteNotesQuery, c.req.query())
+    await deleteNotes(c.get('db'), user.id, key, agreed, c.get('now')())
     return c.body(null, 204)
   })
 

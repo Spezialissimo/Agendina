@@ -88,10 +88,11 @@ function resolveInPlaceEdits(base: string[], mine: string[], theirs: string[]): 
 /**
  * If `grown` is `base` with lines added only before and after it, and `edited` changed `base` in
  * place, the result is `edited` with those lines around it. Undefined when that is not the case
- * or the position is ambiguous (the base block occurs more than once).
+ * or the position is ambiguous: the base block occurs more than once, or is only empty lines, as an
+ * empty page is, which any text can have of its own.
  */
 function addedAround(base: string[], edited: string[], grown: string[]): string[] | undefined {
-  if (base.length === 0 || edited.length !== base.length) return undefined
+  if (base.every((line) => line === '') || edited.length !== base.length) return undefined
   const starts: number[] = []
   for (let i = 0; i + base.length <= grown.length; i++) {
     if (base.every((line, j) => grown[i + j] === line)) starts.push(i)

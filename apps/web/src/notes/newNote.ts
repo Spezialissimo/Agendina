@@ -1,16 +1,10 @@
 import type { Note } from '@agendina/contract'
 import type { QueryClient } from '@tanstack/react-query'
+import { randomId } from '../app/randomId.ts'
 import type { Session } from '../auth/session.ts'
 
-/** A new key for a note: a random UUID, also where the page is not served over HTTPS. */
-export function newNoteKey(): string {
-  const bytes = crypto.getRandomValues(new Uint8Array(16))
-  // Version 4, variant 1 (RFC 9562).
-  bytes[6] = ((bytes[6] ?? 0) & 0x0f) | 0x40
-  bytes[8] = ((bytes[8] ?? 0) & 0x3f) | 0x80
-  const hex = Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('')
-  return hex.replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, '$1-$2-$3-$4-$5')
-}
+/** A new key for a note. */
+export const newNoteKey = randomId
 
 /** A note as it is shown and written in before the server has answered: at revision 0. */
 export function draftNote(key: string, parentKey: string, title = ''): Note {

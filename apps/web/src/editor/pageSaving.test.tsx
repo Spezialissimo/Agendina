@@ -599,6 +599,23 @@ describe.each<[PageKind, string]>([
       expect(await stored()).toBe(`${MINE} too`)
     })
 
+    it('takes no line twice on a page that was empty', async () => {
+      await open()
+      const answers = holdRequests(server, /^PUT /, 'answer')
+      await type('milk')
+      await later(1000)
+      expect(answers.count()).toBe(1)
+      await answers.fail()
+      expect(await stored()).toBe('milk')
+
+      await type('milk\n\neggs')
+      await later(35_000)
+
+      expect(status()).toBe('saved')
+      expect(await field()).toHaveValue('milk\n\neggs')
+      expect(await stored()).toBe('milk\n\neggs')
+    })
+
     it('asks the server nothing more once a save is answered again', async () => {
       await loseAnswers(MINE)
       const reads = holdRequests(server, new RegExp(`^GET .*${pageKey}`))
@@ -675,6 +692,23 @@ describe.each<[PageKind, string]>([
       expect(status()).toBe('saved')
       expect(await api.getNote(kind, pageKey)).toBeNull()
     })
+  })
+
+  it('takes no line twice when the title brought its deleted note back first', async () => {
+    if (kind !== 'note') return
+    await elsewhere('milk')
+    await open()
+    await api.deleteNotes(PLAN, 1)
+    // As the title saves it, with the text there was.
+    const place = { title: 'Shopping', parentKey: ROOT_NOTE }
+    await api.saveNote(kind, PLAN, 'milk', 2, place)
+
+    await type('milk\n\neggs')
+    await later(5000)
+
+    expect(status()).toBe('saved')
+    expect(await field()).toHaveValue('milk\n\neggs')
+    expect(await stored()).toBe('milk\n\neggs')
   })
 
   it('is the newest on coming back, when a read from before a save is answered after it', async () => {

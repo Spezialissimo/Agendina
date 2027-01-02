@@ -21,7 +21,8 @@ merge to main ─► CI ─► build image (tag = commit) ─► smoke test ─�
   a broken release never reaches you.
 - **Database migrations run when the new version starts**, while the old one is still serving.
   So a migration must keep the old version working: add tables and columns; rename or drop them
-  only a release later.
+  only a release later. The old version also still starts on the migrated database, and says in
+  its log which migrations it does not know.
 
 ## One-time setup
 
@@ -242,7 +243,8 @@ yourself as a required reviewer under GitHub **Settings → Environments → pro
 
 ## Day to day
 
-- **Deploy**: merge to `main`, and follow it under **Actions → Deploy**.
+- **Deploy**: merge to `main`, and follow it under **Actions → Deploy**. Merge one pull request at a
+  time, each after the deploy of the one before: a newer commit replaces a deploy that is waiting.
 - **Roll back** to an earlier version of the code (the database stays as it is, see migrations
   above):
 
@@ -250,6 +252,12 @@ yourself as a required reviewer under GitHub **Settings → Environments → pro
   gcloud run revisions list --service agendina --region europe-west3
   gcloud run services update-traffic agendina --region europe-west3 --to-revisions agendina-00012-abc=100
   ```
+
+  Once migration `0003-notes-and-links` has run, don't roll back to a version from before the fix
+  "start on a database that a newer release has migrated": it does not start on that database.
+
+  A version that does not know a panel in the stored layouts shows the default settings, and a change
+  of a setting made then can replace the stored layouts.
 
   The next deploy moves traffic forward again. Don't use `--to-latest` by hand after a failed
   deploy: the latest revision is then the one that failed its check.

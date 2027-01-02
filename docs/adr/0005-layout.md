@@ -82,7 +82,9 @@ active layout per type of screen (desktop, phone), so every desktop shows the sa
   layout, its buttons edit or delete it. The name is edited in the layout editor, with the
   arrangement. The editor's "Reset to Open planner" is gone: choosing Open planner does that.
 - New layouts start from the one on show and are named "Custom layout N", one past the highest
-  number in a name; ids are `custom-N` the same way. Deleting a layout (after a confirmation)
+  number in a name; ids were `custom-N` the same way, and are random since 2026-12: an id is never
+  used again, so that a layout made on one device is not taken for one deleted there that another
+  device still has (`mergeSettings`). Deleting a layout (after a confirmation)
   shows the default preset on the screens that showed it. A user keeps at most 100 custom
   layouts (`MAX_CUSTOM_LAYOUTS`); at the limit, Settings offers no new layout or duplicate.
 - A template edit whose page the active layout no longer shows is closed whenever the active
@@ -267,6 +269,13 @@ editor refinement above says about placeholders and about controls on every page
   Cancel and Save are off meanwhile (what is under way cannot be undone); Back asks.
 - Settings are sent one request at a time (`planner/useSettings.ts`), so that an older one never
   arrives last; a change made meanwhile is sent after.
+- All settings are stored at once, so a change is first merged into what the server has by then
+  (`mergeSettings` in `core`): a planner left open for days does not undo what another device saved.
+  They are also read again when the window gets the focus. There is no revision, so what another
+  device saved can still be lost: when both change the same part (one layout is one), when it was
+  saved between the reading and the saving here, or since the last reading when a change is sent as
+  the page is hidden or closed, which is sent without reading.
 - The code is in `apps/web/src/layoutEditor/`.
-- A settings request without an answer is given up after 10 seconds (`api/client.ts`) and counts
-  as failed, so that it does not hold up later changes or Sign out.
+- Reading and saving the settings are given up together after 10 seconds without an answer
+  (`planner/useSettings.ts`) and count as failed, so that they do not hold up later changes. Sign out
+  waits at most for the one under way and its own: 20 seconds.

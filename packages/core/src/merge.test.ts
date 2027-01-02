@@ -252,6 +252,29 @@ describe('merge3: properties', () => {
     expect(merge3('| [ ] |', '| [x] |', '| [ ] |\n| [ ] |').status).toBe('conflict')
   })
 
+  it.each([
+    ['an empty page', '', 'x', 'y\n\nz'],
+    ['an empty page, one side ending with a new line', '', 'milk', 'eggs\n'],
+    [
+      'the same empty line of a page',
+      'Goals\n\nNotes',
+      'Goals\nrun\nNotes',
+      'Goals\nswim\n\nNotes',
+    ],
+    ['the same two empty lines', 'a\n\n\nb', 'a\nx\ny\nb', 'a\nz\n\n\nb'],
+  ])('asks when both sides write on %s: an empty line shows no place', (_, base, mine, theirs) => {
+    expect(merge3(base, mine, theirs).status).toBe('conflict')
+    expect(merge3(base, theirs, mine).status).toBe('conflict')
+  })
+
+  it.each([
+    ['', 'milk', 'milk\n\neggs'],
+    ['Goals\n\nNotes', 'Goals\nmilk\nNotes', 'Goals\nmilk\n\nNotes'],
+  ])('never takes a line twice when one side went on writing (%j)', (base, before, after) => {
+    // As when the answer to the first save was lost: the server has it, and gets the rest.
+    expect(merge3(base, after, before).status).toBe('conflict')
+  })
+
   it('merges edits separated by an untouched line without conflict', () => {
     // Unique lines keep the diff unambiguous; the separator is never edited.
     const block = (prefix: string) =>

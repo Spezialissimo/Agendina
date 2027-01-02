@@ -23,7 +23,7 @@ export const backlinksQuery = (api: Api, { kind, key }: PageRef) => {
       const known = new Map(
         client.getQueryData<Backlink[]>(queryKey)?.map((page) => [nameOf(page), page]),
       )
-      return pages.flatMap((page) => {
+      return pages.sort(notesThenNewest).flatMap((page) => {
         const { kind, key, title, revision } = page
         const before = known.get(nameOf(page))
         // Reading a text takes time, and with many of them most are as they were.
@@ -41,6 +41,22 @@ export const backlinksQuery = (api: Api, { kind, key }: PageRef) => {
     if (page.kind !== 'week') return page.key === key
     return compareDays(page.key, key) >= 0 && compareDays(page.key, addDays(key, 6)) <= 0
   }
+}
+
+// A fixed language, so that the order is the same on every device.
+const byTitle = new Intl.Collator('en')
+
+/** Notes by title, then weeks and days, newest first. */
+function notesThenNewest(a: Note, b: Note): number {
+  const isNote = (page: Note) => page.kind === 'note'
+  if (isNote(a) !== isNote(b)) return isNote(a) ? -1 : 1
+  const order = isNote(a) ? byTitle.compare(a.title ?? '', b.title ?? '') : compare(b.key, a.key)
+  // Same title: by key. A week and its first day have the same key: the week first.
+  return order || compare(a.key, b.key) || compare(b.kind, a.kind)
+}
+
+function compare(a: string, b: string): number {
+  return a === b ? 0 : a < b ? -1 : 1
 }
 
 export const nameOf = ({ kind, key }: Pick<NoteChange, 'kind' | 'key'>) => `${kind}/${key}`

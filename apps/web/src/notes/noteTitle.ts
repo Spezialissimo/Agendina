@@ -93,10 +93,14 @@ export class NoteTitleDocument implements PageSaver {
     this.settled()
   }
 
+  /** The tab is about to close. */
+  saveOnClosing(): void {
+    void this.save({ keepalive: true })
+  }
+
   /** Its account signed out: nothing of the note stays here. */
   forget(): void {
     clearTimeout(this.timer)
-    this.stopWatching()
     this.shown = { title: '', status: 'loading' }
     this.saved = ''
     this.revision = 0
@@ -118,8 +122,6 @@ export class NoteTitleDocument implements PageSaver {
       status: this.running === undefined ? 'dirty' : 'saving',
     })
     this.session.pages.add(this)
-    window.addEventListener('online', this.onOnline)
-    window.addEventListener('beforeunload', this.onBeforeUnload)
     clearTimeout(this.timer)
     this.timer = setTimeout(() => void this.save(), SAVE_DELAY_MS)
   }
@@ -127,11 +129,7 @@ export class NoteTitleDocument implements PageSaver {
   /** Saves what is unsaved now, unless a save is under way, which goes on with it. */
   async save({ keepalive = false }: { keepalive?: boolean } = {}): Promise<void> {
     clearTimeout(this.timer)
-    if (this.session.hasEnded()) {
-      this.stopWatching()
-      return
-    }
-    if (this.running !== undefined) return
+    if (this.session.hasEnded() || this.running !== undefined) return
     if (!this.unsaved()) {
       this.settled()
       return
@@ -161,10 +159,7 @@ export class NoteTitleDocument implements PageSaver {
     } catch {
       this.running = undefined
       this.failed = true
-      if (this.session.hasEnded()) {
-        this.stopWatching()
-        return
-      }
+      if (this.session.hasEnded()) return
       this.show({ status: 'offline' })
       this.timer = setTimeout(() => void this.save(), retryDelay(this.retries))
       this.retries += 1
@@ -188,22 +183,7 @@ export class NoteTitleDocument implements PageSaver {
 
   private settled(): void {
     this.session.pages.delete(this)
-    this.stopWatching()
     this.show({ status: this.revision === 0 ? 'loading' : 'saved' })
-  }
-
-  private readonly onOnline = () => void this.save()
-
-  private readonly onBeforeUnload = (event: BeforeUnloadEvent) => {
-    // While another account is signed in, it is not for them to know.
-    const atRisk = this.unsaved() && !this.session.hasEnded() && !this.session.isAway()
-    void this.save({ keepalive: true })
-    if (atRisk) event.preventDefault()
-  }
-
-  private stopWatching(): void {
-    window.removeEventListener('online', this.onOnline)
-    window.removeEventListener('beforeunload', this.onBeforeUnload)
   }
 
   private show(change: Partial<Shown>): void {

@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto'
-import { buildNoteTree } from '@agendina/core'
+import { buildNoteTree, noteSetId } from '@agendina/core'
 import type {
   CreateNoteRequest,
+  DeleteNotesQuery,
   Note,
   NoteTreeResponse,
   UpdateNoteRequest,
@@ -126,21 +127,24 @@ export async function updateNote(
 }
 
 /**
- * Deletes a note and everything inside it, if that is still the number of notes the user agreed
- * to.
+ * Deletes a note and everything inside it, if those are still the notes the user agreed to: as many,
+ * and, where the client says which, the same.
  */
 export async function deleteNotes(
   db: Database,
   userId: string,
   key: string,
-  count: number,
+  agreed: DeleteNotesQuery,
   now: Date,
 ): Promise<void> {
   await changeNotes(db, userId, async (trx) => {
     const notes = await listTreeNotes(trx, userId)
     const inside = new Set(buildNoteTree(notes).within(key))
     if (inside.size === 0) throw new ApiError(404, 'not_found')
-    if (inside.size !== count) throw new ApiError(409, 'count_changed')
+    const isAgreed =
+      inside.size === agreed.count &&
+      (agreed.notes === undefined || agreed.notes === noteSetId([...inside]))
+    if (!isAgreed) throw new ApiError(409, 'count_changed')
 
     const going = notes.filter((note) => inside.has(note.key))
     await leaveTombstones(trx, userId, going, now)

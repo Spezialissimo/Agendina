@@ -58,12 +58,23 @@ const THREE_DAYS = layoutOf(
   ),
 )
 
+/** The first id `layouts` has no layout for. */
+const freeId = (layouts: Layouts) => {
+  let number = 1
+  while (layouts.custom.some(({ id }) => id === `custom-${String(number)}`)) number++
+  return `custom-${String(number)}`
+}
+
+type Edit = Parameters<typeof saveEditedLayout>[1]
+const saveEdited = (layouts: Layouts, edit: Omit<Edit, 'newId'> & { newId?: string }) =>
+  saveEditedLayout(layouts, { newId: freeId(layouts), ...edit })
+
 /** Names in the order the layout list shows them. */
 const desktopNames = (layouts: Layouts) => layoutsFor(layouts, 'desktop').map((l) => l.name)
 
 /** Saves `tree` as a new layout and returns the result with the new layout's id. */
 const create = (layouts: Layouts, tree: Layout) => {
-  const next = saveEditedLayout(layouts, { editing: undefined, layout: tree, screen: 'desktop' })
+  const next = saveEdited(layouts, { editing: undefined, layout: tree, screen: 'desktop' })
   return { layouts: next, id: activeLayout(next, 'desktop').id }
 }
 
@@ -130,7 +141,7 @@ describe('presets', () => {
   })
 
   it('saves an edited preset as a new custom layout, leaving the preset as it was', () => {
-    const layouts = saveEditedLayout(DEFAULT_LAYOUTS, {
+    const layouts = saveEdited(DEFAULT_LAYOUTS, {
       editing: OPEN_PLANNER_ID,
       layout: DAY_ONLY,
       screen: 'desktop',
@@ -147,9 +158,9 @@ describe('presets', () => {
 
   it('names the copy of a preset after it when no name is given', () => {
     const edit = { editing: OPEN_PLANNER_ID, layout: DAY_ONLY, screen: 'desktop' } as const
-    const once = saveEditedLayout(DEFAULT_LAYOUTS, { ...edit, name: '  ' })
+    const once = saveEdited(DEFAULT_LAYOUTS, { ...edit, name: '  ' })
 
-    expect(desktopNames(saveEditedLayout(once, edit))).toEqual([
+    expect(desktopNames(saveEdited(once, edit))).toEqual([
       'Open planner',
       'Open planner copy',
       'Open planner copy 2',
@@ -159,7 +170,7 @@ describe('presets', () => {
   // "Duplicate and edit": the copy is made even when nothing was changed.
   it('duplicates a preset saved unchanged', () => {
     const resized = resizeLayout(DEFAULT_LAYOUTS, OPEN_PLANNER_ID, 'pages', [0.3, 0.7])
-    const saved = saveEditedLayout(resized, {
+    const saved = saveEdited(resized, {
       editing: OPEN_PLANNER_ID,
       layout: activeLayout(resized, 'desktop').layout,
       screen: 'desktop',
@@ -202,17 +213,35 @@ describe('custom layouts', () => {
     ])
   })
 
-  it('never reuse the id of a layout that still exists', () => {
-    const one = create(DEFAULT_LAYOUTS, DAY_ONLY)
-    const two = create(one.layouts, TWO_DAYS)
-    const three = create(deleteLayout(two.layouts, one.id), DAY_ONLY)
+  it('get the id given for them', () => {
+    const layouts = saveEdited(DEFAULT_LAYOUTS, {
+      editing: undefined,
+      newId: 'new',
+      layout: DAY_ONLY,
+      screen: 'desktop',
+    })
 
-    expect(three.id).not.toBe(two.id)
+    expect(layouts.custom.map(({ id }) => id)).toEqual(['new'])
+    expect(layouts.active.desktop).toBe('new')
+  })
+
+  // The first save was stored without an answer to say so.
+  it.each([
+    ['made from scratch', undefined, 'Custom layout 1'],
+    ['made of a preset', OPEN_PLANNER_ID, 'Open planner copy'],
+    ['of a custom one deleted meanwhile', 'gone', 'Custom layout 1'],
+  ])('are changed in place when saved again: one %s', (_which, editing, name) => {
+    const edit = { editing, newId: 'new', screen: 'desktop' } as const
+    const once = saveEdited(DEFAULT_LAYOUTS, { ...edit, layout: DAY_ONLY })
+
+    expect(saveEdited(once, { ...edit, layout: TWO_DAYS }).custom).toEqual([
+      { id: 'new', name, layout: TWO_DAYS },
+    ])
   })
 
   it('are edited in place, keeping their name', () => {
     const { layouts, id } = create(DEFAULT_LAYOUTS, DAY_ONLY)
-    const edited = saveEditedLayout(renameLayout(layouts, id, 'Mornings'), {
+    const edited = saveEdited(renameLayout(layouts, id, 'Mornings'), {
       editing: id,
       layout: TWO_DAYS,
       screen: 'desktop',
@@ -226,21 +255,21 @@ describe('custom layouts', () => {
     const { layouts, id } = create(DEFAULT_LAYOUTS, DAY_ONLY)
     const edit = { layout: TWO_DAYS, screen: 'desktop' as const }
 
-    expect(
-      desktopNames(saveEditedLayout(layouts, { ...edit, editing: id, name: ' Mornings ' })),
-    ).toEqual(['Open planner', 'Mornings'])
-    expect(
-      desktopNames(
-        saveEditedLayout(layouts, { ...edit, editing: OPEN_PLANNER_ID, name: 'Evenings' }),
-      ),
-    ).toEqual(['Open planner', 'Custom layout 1', 'Evenings'])
-    // A blank name keeps the one the layout has, or would get.
-    expect(desktopNames(saveEditedLayout(layouts, { ...edit, editing: id, name: '  ' }))).toEqual(
-      desktopNames(layouts),
+    expect(desktopNames(saveEdited(layouts, { ...edit, editing: id, name: ' Mornings ' }))).toEqual(
+      ['Open planner', 'Mornings'],
     )
     expect(
-      desktopNames(saveEditedLayout(layouts, { ...edit, editing: undefined, name: '' })),
-    ).toEqual(['Open planner', 'Custom layout 1', 'Custom layout 2'])
+      desktopNames(saveEdited(layouts, { ...edit, editing: OPEN_PLANNER_ID, name: 'Evenings' })),
+    ).toEqual(['Open planner', 'Custom layout 1', 'Evenings'])
+    // A blank name keeps the one the layout has, or would get.
+    expect(desktopNames(saveEdited(layouts, { ...edit, editing: id, name: '  ' }))).toEqual(
+      desktopNames(layouts),
+    )
+    expect(desktopNames(saveEdited(layouts, { ...edit, editing: undefined, name: '' }))).toEqual([
+      'Open planner',
+      'Custom layout 1',
+      'Custom layout 2',
+    ])
   })
 
   it('suggest the name a new layout would get', () => {
@@ -383,7 +412,7 @@ describe('a single layout saved by the previous release', () => {
     )
     const { layouts, id } = create(DEFAULT_LAYOUTS, pinning)
 
-    expect(duplicateLayout(layouts, id).custom.map(({ layout }) => layout)).toEqual([
+    expect(duplicateLayout(layouts, id, 'copy').custom.map(({ layout }) => layout)).toEqual([
       pinning,
       pinning,
     ])
@@ -401,10 +430,18 @@ describe('a single layout saved by the previous release', () => {
       ),
     )
 
-    const [original, copy] = duplicateLayout(layouts, id).custom
+    const [original, copy] = duplicateLayout(layouts, id, 'copy').custom
 
     expect(copy?.layout).toEqual(original?.layout)
     expect(JSON.stringify(copy?.layout)).toContain('"notesBrowser"')
+  })
+
+  it('never gets the id of a layout that still exists', () => {
+    const one = adoptLegacyLayout(DEFAULT_LAYOUTS, DAY_ONLY)
+    const two = adoptLegacyLayout(one, TWO_DAYS)
+    const three = adoptLegacyLayout(deleteLayout(two, one.active.desktop), THREE_DAYS)
+
+    expect(three.active.desktop).not.toBe(two.active.desktop)
   })
 
   // A tab still running the previous release saves the whole settings with one layout.
@@ -500,7 +537,7 @@ describe('the number of custom layouts', () => {
     )
 
     expect(
-      saveEditedLayout(full, {
+      saveEdited(full, {
         editing: undefined,
         layout: TWO_DAYS,
         screen: 'desktop',
@@ -508,7 +545,7 @@ describe('the number of custom layouts', () => {
       }),
     ).toEqual(full)
     expect(
-      saveEditedLayout(full, { editing: OPEN_PLANNER_ID, layout: TWO_DAYS, screen: 'desktop' }),
+      saveEdited(full, { editing: OPEN_PLANNER_ID, layout: TWO_DAYS, screen: 'desktop' }),
     ).toEqual(full)
   })
 
@@ -516,7 +553,7 @@ describe('the number of custom layouts', () => {
     const full = fill(DEFAULT_LAYOUTS)
     const { id } = activeLayout(full, 'desktop')
 
-    const edited = saveEditedLayout(full, { editing: id, layout: TWO_DAYS, screen: 'desktop' })
+    const edited = saveEdited(full, { editing: id, layout: TWO_DAYS, screen: 'desktop' })
 
     expect(activeLayout(edited, 'desktop')).toMatchObject({ id, layout: TWO_DAYS })
   })
@@ -542,7 +579,7 @@ describe('any sequence of changes', () => {
     if (s.op === 'create') return create(layouts, s.tree).layouts
     if (s.op === 'adopt') return adoptLegacyLayout(layouts, s.tree)
     if (s.op === 'editPreset') {
-      return saveEditedLayout(layouts, {
+      return saveEdited(layouts, {
         editing: OPEN_PLANNER_ID,
         layout: s.tree,
         screen: 'desktop',
@@ -558,7 +595,7 @@ describe('any sequence of changes', () => {
       case 'rename':
         return renameLayout(layouts, id, s.name)
       case 'edit':
-        return saveEditedLayout(layouts, { editing: id, layout: s.tree, screen: 'desktop' })
+        return saveEdited(layouts, { editing: id, layout: s.tree, screen: 'desktop' })
     }
   }
 
@@ -664,7 +701,7 @@ describe('duplicating a layout', () => {
   const two = create(create(DEFAULT_LAYOUTS, DAY_ONLY).layouts, TWO_DAYS).layouts
 
   it('adds the copy after the original, and leaves the layout on show as it is', () => {
-    const copied = duplicateLayout(two, 'custom-1')
+    const copied = duplicateLayout(two, 'custom-1', 'custom-3')
 
     expect(desktopNames(copied)).toEqual([
       'Open planner',
@@ -683,7 +720,7 @@ describe('duplicating a layout', () => {
   it('copies a preset, with its chosen sizes, to the start of the custom layouts', () => {
     const resized = resizeLayout(two, OPEN_PLANNER_ID, 'pages', [0.6, 0.4])
 
-    const copied = duplicateLayout(resized, OPEN_PLANNER_ID)
+    const copied = duplicateLayout(resized, OPEN_PLANNER_ID, 'copy')
 
     expect(desktopNames(copied)[1]).toBe('Open planner copy')
     expect(copied.custom[0]?.layout).toEqual(allLayouts(resized)[0]?.layout)
@@ -698,7 +735,7 @@ describe('duplicating a layout', () => {
         layout: DAY_ONLY,
       })),
     }
-    expect(duplicateLayout(full, 'custom-1')).toBe(full)
-    expect(duplicateLayout(two, 'nothing')).toBe(two)
+    expect(duplicateLayout(full, 'custom-1', 'copy')).toBe(full)
+    expect(duplicateLayout(two, 'nothing', 'copy')).toBe(two)
   })
 })

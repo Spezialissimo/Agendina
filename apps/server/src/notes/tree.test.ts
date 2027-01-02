@@ -7,7 +7,7 @@ import {
   SaveNoteResponse,
   type Note,
 } from '@agendina/contract'
-import { buildNoteTree } from '@agendina/core'
+import { buildNoteTree, noteSetId } from '@agendina/core'
 import { testDatabases } from '@agendina/db/testing'
 import { sql } from 'kysely'
 import { beforeEach, describe, expect, it } from 'vitest'
@@ -535,6 +535,21 @@ describe.each(testDatabases())('the note tree on $kind', ({ create }) => {
       expect(await read(A)).toEqual(note)
     })
 
+    it('asks, instead of doubling a line, when its title came back first with the old text', async () => {
+      await make(A, 'Ideas')
+      await savedOf(await put(A, { content: 'milk', baseRevision: 1 }))
+      await remove(A, 1)
+      // Renamed and written in on another device meanwhile: that sends the title first.
+      const place = { title: 'Shopping', parentKey: 'root' }
+      const { note } = await savedOf(await put(A, { content: 'milk', baseRevision: 2, ...place }))
+
+      const res = await put(A, { content: 'milk\n\neggs', baseRevision: 2, ...place })
+
+      expect(res.status).toBe(409)
+      expect(NoteConflict.parse(await res.json()).current).toEqual(note)
+      expect(await read(A)).toMatchObject({ content: 'milk', title: 'Shopping' })
+    })
+
     it('never puts it inside itself', async () => {
       await make(A, 'A')
       await make(B, 'B', A)
@@ -610,6 +625,38 @@ describe.each(testDatabases())('the note tree on $kind', ({ create }) => {
 
       expect(await tree()).toHaveLength(2)
       expect(await cursor()).toBe(before)
+    })
+
+    describe('when one was moved out and another in: as many, but not the same', () => {
+      const removeThese = (key: string, keys: readonly string[]) =>
+        send('DELETE', `/notes/note/${key}?count=${String(keys.length)}&notes=${noteSetId(keys)}`)
+
+      beforeEach(async () => {
+        await make(A, 'Apps')
+        await make(B, 'Old', A)
+        await make(C, 'Recipes')
+        await noteOf(await patch(B, { parentKey: 'root' }))
+        await noteOf(await patch(C, { parentKey: A }))
+      })
+
+      it('deletes nothing for the notes that were there before', async () => {
+        const before = await cursor()
+
+        await expectError(await removeThese(A, [A, B]), 409, 'count_changed')
+
+        expect(titles(await tree())).toEqual(['Apps', 'Old', 'Recipes'])
+        expect(await cursor()).toBe(before)
+      })
+
+      it('deletes the notes that are there now, in whatever order they are named', async () => {
+        expect((await removeThese(A, [C, A])).status).toBe(204)
+
+        expect(titles(await tree())).toEqual(['Old'])
+      })
+
+      it('still goes by the number for a client of the previous release', async () => {
+        expect((await remove(A, 2)).status).toBe(204)
+      })
     })
 
     it('deletes a large tree in few statements, each note with its own change number', async () => {

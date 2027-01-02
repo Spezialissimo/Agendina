@@ -74,7 +74,10 @@ Migration `0003`, which only adds (ADR 0012):
 - Deletes the note and everything inside it, in one transaction, each leaving a tombstone as today.
   A tombstone keeps no title.
 - The request says how many notes the user agreed to delete. If the number is different by then
-  (another device added one), nothing is deleted and the question shows the new number.
+  (another device added one), nothing is deleted and the question shows the new number. It also says
+  which notes, as a short id of the set (`noteSetId`): with one moved out and another moved in the
+  number is the same, and a note that nobody agreed to would go, with its history. The question then
+  comes again, too. Without the id, as the previous release's client asks, the number alone counts.
 - As today, an edit wins over a deletion: text typed on another device meanwhile brings that note
   back. It must come back with its title, and be reachable.
 

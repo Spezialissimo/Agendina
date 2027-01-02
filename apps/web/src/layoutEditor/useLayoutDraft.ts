@@ -10,11 +10,14 @@ import {
 } from '@agendina/core'
 import { useState } from 'react'
 import { useLocation, useNavigate } from 'react-router'
+import { randomId } from '../app/randomId.ts'
 import { layoutEditPath, settingsPath } from '../settings/settingsPath.ts'
 
 /** A layout being edited: its id (undefined for a new one), and what it was opened with. */
 export interface LayoutDraft {
   editing: string | undefined
+  /** The id for the layout it makes, if any: the same however often it is saved. */
+  newId: string
   layout: Layout
   name: string
   original: { layout: Layout; name: string }
@@ -75,7 +78,15 @@ export function useLayoutDraft({ routeDay, currentDay, layouts, active, screen }
             ? copyName(layouts, edited.name)
             : edited.name
       const day = currentDay()
-      setDraft({ editing: id, layout, name, original: { layout, name }, day, choosePinned })
+      setDraft({
+        editing: id,
+        newId: randomId(),
+        layout,
+        name,
+        original: { layout, name },
+        day,
+        choosePinned,
+      })
       void navigate(layoutEditPath(day), { state: { fromSettings } })
     },
     change: (layout: Layout) => {
