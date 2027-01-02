@@ -1226,9 +1226,10 @@ describe('layout editor', () => {
 
         await waitFor(() => {
           expect(router.state.location.pathname).toBe(gone)
+          // The router says so a moment before React has shown it.
+          expect(editor()).not.toBeInTheDocument()
+          expect(question()).not.toBeInTheDocument()
         })
-        expect(editor()).not.toBeInTheDocument()
-        expect(question()).not.toBeInTheDocument()
         expect(await savedLayout()).toEqual(OPEN_PLANNER.main)
       })
 

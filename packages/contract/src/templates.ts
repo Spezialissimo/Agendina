@@ -34,7 +34,12 @@ export const TemplateRevisionResponse = z.object({
 })
 export type TemplateRevisionResponse = z.infer<typeof TemplateRevisionResponse>
 
-export const SaveTemplateRequest = SaveNoteRequest.omit({ templateRevision: true }).extend({
+export const SaveTemplateRequest = SaveNoteRequest.omit({
+  templateRevision: true,
+  links: true,
+  title: true,
+  parentKey: true,
+}).extend({
   /**
    * The first page (day, or first day of the week) this revision applies to: a page nobody wrote
    * yet starts from the latest revision applied from it or an earlier page. Without it, from the

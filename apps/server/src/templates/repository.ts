@@ -23,17 +23,9 @@ export async function saveTemplate(
   now: Date,
   appliesFrom?: DayKey,
 ) {
-  const result = await saveNote(
-    db,
-    userId,
-    'template',
-    kind,
-    content,
-    baseRevision,
-    now,
-    undefined,
+  const result = await saveNote(db, userId, 'template', kind, content, baseRevision, now, {
     appliesFrom,
-  )
+  })
   if (result.status === 'conflict') {
     return { ...result, current: fromNote(kind, result.current) }
   }

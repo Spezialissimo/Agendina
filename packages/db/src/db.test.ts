@@ -1,5 +1,8 @@
+import { sql } from 'kysely'
+import { NO_MIGRATIONS } from 'kysely/migration'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { createDatabase, migrateToLatest, type DatabaseHandle } from './index.ts'
+import { createMigrator } from './migrate.ts'
 import { testDatabases } from './testing.ts'
 
 describe('createDatabase', () => {
@@ -63,6 +66,7 @@ describe.each(testDatabases())('$kind database', ({ create }) => {
       'notes',
       'note_revisions',
       'user_settings',
+      'note_links',
     ] as const
     for (const table of tables) {
       await expect(handle.db.selectFrom(table).selectAll().execute()).resolves.toEqual([])
@@ -184,5 +188,159 @@ describe.each(testDatabases())('$kind database', ({ create }) => {
 
     const user = await handle.db.selectFrom('users').select('role').executeTakeFirstOrThrow()
     expect(user.role).toBe('member')
+  })
+
+  it('keeps the title and the place of a note, and has none for a page', async () => {
+    await insertUser('u1')
+    await insertNote('n1', 'u1')
+    await handle.db
+      .insertInto('notes')
+      .values({
+        id: 'n2',
+        user_id: 'u1',
+        kind: 'note',
+        key: '3f2b8c1e-5d4a-4b6f-9a7c-0e1d2c3b4a59',
+        title: 'Città 🏡',
+        parent_key: 'root',
+        content: '',
+        revision: 1,
+        change_seq: 2,
+        created_at: '2026-12-26T10:00:00.000Z',
+        updated_at: '2026-12-26T10:00:00.000Z',
+      })
+      .execute()
+
+    const notes = await handle.db
+      .selectFrom('notes')
+      .select(['id', 'title', 'parent_key'])
+      .orderBy('id')
+      .execute()
+
+    expect(notes).toEqual([
+      { id: 'n1', title: null, parent_key: null },
+      { id: 'n2', title: 'Città 🏡', parent_key: 'root' },
+    ])
+  })
+
+  describe('note links', () => {
+    const link = (noteId: string, targetKey = '2026-12-26') =>
+      handle.db
+        .insertInto('note_links')
+        .values({ note_id: noteId, target_kind: 'day', target_key: targetKey })
+        .execute()
+
+    beforeEach(async () => {
+      await insertUser('u1')
+      await insertNote('n1', 'u1')
+      await insertNote('n2', 'u1', '2026-10-27')
+    })
+
+    it('holds each target of a note once', async () => {
+      await link('n1')
+
+      await expect(link('n1')).rejects.toThrow()
+      await expect(link('n1', '2026-12-27')).resolves.toBeDefined()
+      await expect(link('n2')).resolves.toBeDefined()
+    })
+
+    it('loses the links of a note with the note, and only those', async () => {
+      await link('n1')
+      await link('n2')
+
+      await handle.db.deleteFrom('notes').where('id', '=', 'n1').execute()
+
+      await expect(handle.db.selectFrom('note_links').select('note_id').execute()).resolves.toEqual(
+        [{ note_id: 'n2' }],
+      )
+    })
+
+    it('belongs to a note that exists', async () => {
+      await expect(link('n9')).rejects.toThrow()
+    })
+
+    it('has an index to find the pages that link to a target', async () => {
+      const { rows } = await (
+        handle.kind === 'sqlite'
+          ? sql<{ definition: string }>`
+              select sql as definition from sqlite_master
+              where type = 'index' and tbl_name = 'note_links' and sql is not null`
+          : sql<{ definition: string }>`
+              select indexdef as definition from pg_indexes
+              where tablename = 'note_links' and indexname <> 'note_links_pk'`
+      ).execute(handle.db)
+
+      expect(rows).toHaveLength(1)
+      expect(rows[0]?.definition.replaceAll('"', '')).toMatch(/\(target_kind, target_key\)$/)
+    })
+  })
+
+  describe('the notes and links migration', () => {
+    const BEFORE = '0002-template-applies-from'
+
+    /** Goes to a migration (forwards or back) as a release would, failing like one. */
+    const migrateTo = async (target: string | typeof NO_MIGRATIONS) => {
+      const { error } = await createMigrator(handle.db).migrateTo(target)
+      expect(error).toBeUndefined()
+    }
+
+    const page = {
+      id: 'n1',
+      user_id: 'u1',
+      kind: 'week',
+      key: '2026-10-19',
+      content: '## Settimana 43 🏋️\n',
+      revision: 41,
+      template_id: 't1',
+      template_revision: 3,
+      change_seq: 7,
+      created_at: '2026-10-26T10:00:00.000Z',
+      updated_at: '2026-10-27T10:00:00.000Z',
+      deleted_at: '2026-10-28T10:00:00.000Z',
+    } as const
+    const revision = {
+      note_id: 'n1',
+      revision: 41,
+      content: page.content,
+      created_at: page.updated_at,
+      applies_from: '2026-10-19',
+    }
+
+    const pages = () => handle.db.selectFrom('notes').selectAll().execute()
+    const revisions = () => handle.db.selectFrom('note_revisions').selectAll().execute()
+
+    beforeEach(async () => {
+      await migrateTo(NO_MIGRATIONS)
+      await migrateTo(BEFORE)
+      await insertUser('u1')
+      await handle.db.insertInto('notes').values(page).execute()
+      await handle.db.insertInto('note_revisions').values(revision).execute()
+    })
+
+    it('keeps every column of the pages written before it', async () => {
+      expect(await pages()).toEqual([page])
+
+      await migrateToLatest(handle.db)
+
+      expect(await pages()).toEqual([{ ...page, title: null, parent_key: null }])
+      expect(await revisions()).toEqual([revision])
+    })
+
+    it('can be undone, and done again', async () => {
+      await migrateToLatest(handle.db)
+      await handle.db
+        .insertInto('note_links')
+        .values({ note_id: 'n1', target_kind: 'note', target_key: 'root' })
+        .execute()
+
+      await migrateTo(BEFORE)
+
+      expect(await pages()).toEqual([page])
+      expect(await revisions()).toEqual([revision])
+      await expect(handle.db.selectFrom('note_links').selectAll().execute()).rejects.toThrow()
+
+      await migrateToLatest(handle.db)
+
+      await expect(handle.db.selectFrom('note_links').selectAll().execute()).resolves.toEqual([])
+    })
   })
 })
