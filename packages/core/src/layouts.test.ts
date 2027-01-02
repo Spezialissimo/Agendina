@@ -337,6 +337,42 @@ describe('a single layout saved by the previous release', () => {
     expect(activeLayout(layouts, 'desktop').layout).toEqual(folded)
   })
 
+  it('tells a notes browser from a calendar in its place', () => {
+    const withPanel = (type: 'calendar' | 'notesBrowser') =>
+      layoutOf(
+        split(
+          'pages',
+          [{ type: 'panel', id: 'p', panel: { type } }, 0.5],
+          [note('day', 'day', 0), 0.5],
+        ),
+      )
+    const layouts = adoptLegacyLayout(DEFAULT_LAYOUTS, withPanel('notesBrowser'))
+    expect(adoptLegacyLayout(layouts, withPanel('notesBrowser'))).toEqual(layouts)
+
+    const both = adoptLegacyLayout(layouts, withPanel('calendar'))
+
+    expect(desktopNames(both)).toEqual(['Open planner', 'Custom layout 1', 'Custom layout 2'])
+    expect(activeLayout(both, 'desktop').layout).toEqual(withPanel('calendar'))
+  })
+
+  it('duplicates a layout with a notes browser as it is', () => {
+    const { layouts, id } = create(
+      DEFAULT_LAYOUTS,
+      layoutOf(
+        split(
+          'pages',
+          [{ type: 'panel', id: 'b', panel: { type: 'notesBrowser' } }, 0.5],
+          [note('day', 'day', 0), 0.5],
+        ),
+      ),
+    )
+
+    const [original, copy] = duplicateLayout(layouts, id).custom
+
+    expect(copy?.layout).toEqual(original?.layout)
+    expect(JSON.stringify(copy?.layout)).toContain('"notesBrowser"')
+  })
+
   // A tab still running the previous release saves the whole settings with one layout.
   describe('over named layouts', () => {
     const { layouts, id } = create(create(DEFAULT_LAYOUTS, DAY_ONLY).layouts, TWO_DAYS)

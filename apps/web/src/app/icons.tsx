@@ -37,6 +37,15 @@ export function CommandIcon() {
   )
 }
 
+/** Three dots in a row: what does not show here. */
+export function MoreIcon() {
+  return (
+    <Icon viewBox="0 0 16 16">
+      <path d="M3 8h.01M8 8h.01M13 8h.01" strokeWidth="2.8" />
+    </Icon>
+  )
+}
+
 /** Sliders, as drawn in docs/design. */
 export function SettingsIcon() {
   return (
@@ -104,6 +113,15 @@ export function ChevronUpIcon() {
   return (
     <Icon>
       <path d="m6 15 6-6 6 6" />
+    </Icon>
+  )
+}
+
+/** What marks a field that opens a list: `--chevron` in styles.css, as an element. */
+export function ListIcon() {
+  return (
+    <Icon viewBox="0 0 16 16">
+      <path d="m3 6 5 5 5-5" />
     </Icon>
   )
 }

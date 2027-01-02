@@ -3,6 +3,7 @@ import { compareDays } from '@agendina/core'
 import { focusManager, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 import { useApi } from '../app/AppProviders.tsx'
+import { markOutdated, refreshNoteLists } from '../notes/useNoteTree.ts'
 import { templateQueryKey } from '../templates/useTemplate.ts'
 
 /** How often a visible tab asks the server what changed on other devices. */
@@ -11,8 +12,8 @@ export const POLL_INTERVAL_MS = 5000
 /**
  * Keeps the pages on screen up to date with what other devices write: while the tab is visible,
  * asks the changes feed every few seconds (and right away when the tab or window comes back), then
- * reloads only the notes and templates that changed. Pages with unsaved typing are left alone by
- * `useNoteDocument`; their next save merges.
+ * reloads only the notes and templates that changed, and the lists of notes if one did. Pages with
+ * unsaved typing are left alone by `useNoteDocument`; their next save merges.
  *
  * Returns false until it knows where the feed is now. The pages load only after that, so a change
  * saved while they load is in the feed and nothing is missed.
@@ -53,6 +54,8 @@ export function useLiveUpdates(): boolean {
           cursor = feed.cursor
           hasMore = feed.hasMore
           for (const change of feed.changes) reload(queryClient, change)
+          // Once for all of them, also for what was written here.
+          if (feed.changes.some(({ kind }) => kind === 'note')) refreshNoteLists(queryClient)
         } while (hasMore)
       } catch {
         // Offline or a server hiccup: the next poll tries again.
@@ -95,6 +98,7 @@ function reload(queryClient: QueryClient, change: NoteChange) {
   }
   const noteKey = ['note', change.kind, change.key]
   if (upToDate(noteKey)) return
+  if (change.kind === 'note') markOutdated(queryClient, change)
   void queryClient.invalidateQueries({ queryKey: noteKey, exact: true })
   // Lists of pages in a range that includes this one: the week strip, the week page's key.
   void queryClient.invalidateQueries({
@@ -108,8 +112,10 @@ function reload(queryClient: QueryClient, change: NoteChange) {
   })
 }
 
+const RELOADED = new Set<unknown>(['note', 'notes', 'template', 'noteTree', 'noteChildren'])
+
 function reloadEverything(queryClient: QueryClient) {
   return queryClient.invalidateQueries({
-    predicate: ({ queryKey: [name] }) => name === 'note' || name === 'notes' || name === 'template',
+    predicate: ({ queryKey: [name] }) => RELOADED.has(name),
   })
 }

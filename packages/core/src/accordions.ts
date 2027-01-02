@@ -22,28 +22,28 @@ export function openChildId(
   return accordion.children[0]?.node.id ?? ''
 }
 
+/** A page of a layout: the day or week it is, or the panel that shows it. */
+export type PageAt = Pick<NoteView, 'kind' | 'key'> | { panel: string }
+
 /**
  * `open` changed so that `page` is in an open child of every accordion around it; `open` itself
  * (same object) when nothing needs to change or the layout does not show the page.
  */
-export function revealPage(
-  layout: ResolvedLayout,
-  page: Pick<NoteView, 'kind' | 'key'>,
-  open: OpenChildren,
-): OpenChildren {
-  return revealView(layout, isPage(page), open)
+export function revealPage(layout: ResolvedLayout, page: PageAt, open: OpenChildren): OpenChildren {
+  return revealPanel(layout, isPage(page), open)
 }
 
-const isPage = (page: Pick<NoteView, 'kind' | 'key'>) => (view: PanelView) =>
-  view.type === 'note' && view.kind === page.kind && view.key === page.key
+export const isPage =
+  (page: PageAt) =>
+  ({ id, view }: { id: string; view: PanelView }): boolean =>
+    'panel' in page
+      ? id === page.panel
+      : view.type === 'note' && view.kind === page.kind && view.key === page.key
 
 /** The drawer whose tree holds `page`; none when it is in the main area or not shown. */
-export function drawerWithPage(
-  layout: ResolvedLayout,
-  page: Pick<NoteView, 'kind' | 'key'>,
-): Edge | undefined {
+export function drawerWithPage(layout: ResolvedLayout, page: PageAt): Edge | undefined {
   const matches = isPage(page)
-  // The main area comes first, as in `revealView`: a view in both is "in" the main area.
+  // The main area comes first, as in `revealPanel`: a page in both is "in" the main area.
   if (accordionsAround(layout.main, matches) !== undefined) return undefined
   return DRAWER_EDGES.find((edge) => {
     const drawer = layout.drawers[edge]
@@ -51,9 +51,9 @@ export function drawerWithPage(
   })
 }
 
-function revealView(
+function revealPanel(
   layout: ResolvedLayout,
-  matches: (view: PanelView) => boolean,
+  matches: (panel: ResolvedPanel) => boolean,
   open: OpenChildren,
 ): OpenChildren {
   const path = treesOf(layout)
@@ -75,16 +75,17 @@ function revealView(
 export const CLOSED_BAR_SHARE = 0.05
 
 type Accordion = Extract<ResolvedNode, { type: 'accordion' }>
+type ResolvedPanel = Extract<ResolvedNode, { type: 'panel' }>
 
 /**
- * The accordions around the first panel whose view `matches`, outermost first, each with its
- * child holding the panel.
+ * The accordions around the first panel that `matches`, outermost first, each with its child
+ * holding the panel.
  */
 function accordionsAround(
   layout: ResolvedNode,
-  matches: (view: PanelView) => boolean,
+  matches: (panel: ResolvedPanel) => boolean,
 ): { accordion: Accordion; child: string }[] | undefined {
-  if (layout.type === 'panel') return matches(layout.view) ? [] : undefined
+  if (layout.type === 'panel') return matches(layout) ? [] : undefined
   for (const { node } of layout.children) {
     const inner = accordionsAround(node, matches)
     if (inner === undefined) continue

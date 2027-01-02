@@ -4,6 +4,7 @@ import { useScreen } from '../app/AppProviders.tsx'
 import { AccordionView } from './AccordionView.tsx'
 import { CalendarPage } from './CalendarPage.tsx'
 import { NotePage } from './NotePage.tsx'
+import { NotesBrowser } from '../notes/NotesBrowser.tsx'
 import { arrowStep, KEYBOARD_STEP, useSeparatorDrag } from './separator.ts'
 
 interface Props {
@@ -22,7 +23,8 @@ export function LayoutView({ layout, onResize, open, onOpen }: Props) {
   if (layout.type === 'panel') {
     const { view } = layout
     if (view.type === 'calendar') return <CalendarPage view={view} />
-    return <NotePage view={view} />
+    if (view.type === 'notesBrowser') return <NotesBrowser panelId={layout.id} />
+    return <NotePage panelId={layout.id} view={view} />
   }
   const renderChild = (child: ResolvedNode) => (
     <LayoutView layout={child} onResize={onResize} open={open} onOpen={onOpen} />

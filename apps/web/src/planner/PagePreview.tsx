@@ -1,8 +1,9 @@
-import type { NoteView, PanelView } from '@agendina/core'
+import { ROOT_NOTE, ROOT_TITLE, type NoteView, type PageRef, type PanelView } from '@agendina/core'
 import { useQuery } from '@tanstack/react-query'
 import { useApi, useLocale } from '../app/AppProviders.tsx'
 import { MarkdownView } from '../editor/MarkdownView.tsx'
 import { noteQuery } from '../editor/useNoteDocument.ts'
+import { NoteCards } from '../notes/NoteCards.tsx'
 import { useTemplateFor } from '../templates/useTemplate.ts'
 import { CalendarPage } from './CalendarPage.tsx'
 import { usePageKey } from './NotePage.tsx'
@@ -17,6 +18,7 @@ import { pageTitle } from './weeks.ts'
  */
 export function PagePreview({ view, label }: { view: PanelView; label: string }) {
   if (view.type === 'note') return <NotePreview view={view} label={label} />
+  if (view.type === 'notesBrowser') return <BrowserPreview label={label} />
   return (
     <div className="page-preview calendar-preview">
       <p className="page-preview-label">{label}</p>
@@ -27,6 +29,17 @@ export function PagePreview({ view, label }: { view: PanelView; label: string })
   )
 }
 
+function PreviewHeader({ title, label }: { title: string; label: string }) {
+  return (
+    <header className="page-header">
+      <div className="page-title" aria-hidden="true" inert>
+        <h2>{title}</h2>
+      </div>
+      <p className="page-preview-label">{label}</p>
+    </header>
+  )
+}
+
 function NotePreview({ view, label }: { view: NoteView; label: string }) {
   const locale = useLocale()
   const { weekRule } = usePlannerContext()
@@ -34,19 +47,28 @@ function NotePreview({ view, label }: { view: NoteView; label: string }) {
   const pageKey = usePageKey(view)
   return (
     <div className="page page-preview" data-text-size={textSize}>
-      <header className="page-header">
-        <div className="page-title" aria-hidden="true" inert>
-          <h2>{pageTitle(view.kind, view.key, locale, weekRule)}</h2>
-        </div>
-        <p className="page-preview-label">{label}</p>
-      </header>
+      <PreviewHeader title={pageTitle(view.kind, view.key, locale, weekRule)} label={label} />
       {pageKey !== undefined && <PreviewText kind={view.kind} pageKey={pageKey} />}
     </div>
   )
 }
 
+/** The notes browser, on the top note. */
+function BrowserPreview({ label }: { label: string }) {
+  const textSize = useTextSize('note')
+  return (
+    <div className="page page-preview note-page" data-text-size={textSize}>
+      <PreviewHeader title={ROOT_TITLE} label={label} />
+      <PreviewText kind="note" pageKey={ROOT_NOTE} />
+      <div aria-hidden="true" inert>
+        <NoteCards noteKey={ROOT_NOTE} onOpen={() => undefined} />
+      </div>
+    </div>
+  )
+}
+
 /** What is saved in the page, or the template it starts from. Reads only: nothing is saved. */
-function PreviewText({ kind, pageKey }: { kind: NoteView['kind']; pageKey: NoteView['key'] }) {
+function PreviewText({ kind, pageKey }: { kind: PageRef['kind']; pageKey: string }) {
   const api = useApi()
   const note = useQuery(noteQuery(api, kind, pageKey))
   const template = useTemplateFor(kind, pageKey)

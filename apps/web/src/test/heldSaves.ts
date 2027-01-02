@@ -47,3 +47,40 @@ export function holdSaves(server: TestServer) {
     deliverWithoutAnswer: () => settleOldest('arrive unanswered'),
   }
 }
+
+/**
+ * Holds back the requests that `matches` ("PUT /api/notes/…"), from now until released: before they
+ * reach the server, or, for `answer`, once it has answered. `count` says how many are waiting.
+ */
+export function holdRequests(
+  server: TestServer,
+  matches: RegExp,
+  what: 'request' | 'answer' = 'request',
+) {
+  const real = server.fetch
+  let holding = true
+  const waiting: ((arrives: boolean) => void)[] = []
+  const wait = () =>
+    new Promise<boolean>((resolve) => {
+      waiting.push(resolve)
+    })
+  server.fetch = async (input, init) => {
+    const held = holding && matches.test(`${init?.method ?? 'GET'} ${input}`)
+    const response = held && what === 'answer' ? await real(input, init) : undefined
+    if (held && !(await wait())) throw new TypeError('Failed to fetch')
+    return response ?? real(input, init)
+  }
+  const letGo = (arrive: boolean) =>
+    act(async () => {
+      holding = false
+      for (const go of waiting.splice(0)) go(arrive)
+      await new Promise((resolve) => setTimeout(resolve, 20))
+    })
+  return {
+    count: () => waiting.length,
+    /** Lets all that wait go on, and holds back no more. */
+    release: () => letGo(true),
+    /** The same, but those that wait fail as when the connection is lost. */
+    fail: () => letGo(false),
+  }
+}

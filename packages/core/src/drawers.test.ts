@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { addDrawer, areaOf, removeDrawer, setDrawerSize } from './drawers.ts'
 import { OPEN_PLANNER, type Layout } from './layout.ts'
-import { layoutProblems, panelsOf } from './layoutEdit.ts'
+import { layoutProblems, movePanel, panelsOf, setPanelContent } from './layoutEdit.ts'
 
 describe('drawers', () => {
   it('adds a drawer holding a page the layout does not show yet', () => {
@@ -33,6 +33,20 @@ describe('drawers', () => {
     expect(setDrawerSize(layout, 'right', 0.9).drawers.right?.size).toBe(0.45)
     expect(setDrawerSize(layout, 'right', 0).drawers.right?.size).toBe(0.1)
     expect(setDrawerSize(layout, 'right', 0.2).drawers.right?.size).toBe(0.2)
+  })
+
+  it('keeps a notes browser that is moved out of a drawer', () => {
+    const drawer = addDrawer(OPEN_PLANNER, 'left')
+    const added = panelsOf(drawer).at(-1)?.id ?? ''
+    const layout = setPanelContent(drawer, added, { kind: 'notesBrowser' })
+    expect(layout.drawers.left?.node).toMatchObject({ panel: { type: 'notesBrowser' } })
+
+    const moved = movePanel(layout, added, 'day', 'right')
+
+    // It was the drawer's only page.
+    expect(moved.drawers).toEqual({})
+    expect(panelsOf(moved).map((p) => p.panel.type)).toEqual(['note', 'note', 'notesBrowser'])
+    expect(layoutProblems(moved)).toEqual([])
   })
 
   it('knows the area of a panel, and throws for an unknown one', () => {

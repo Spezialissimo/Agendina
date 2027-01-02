@@ -1,18 +1,17 @@
-import type { Note, NoteKind } from '@agendina/contract'
-import { merge3, type MergeChunk } from '@agendina/core'
+import type { Note, PageKind } from '@agendina/contract'
+import { ROOT_NOTE, merge3, type MergeChunk } from '@agendina/core'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { Api } from '../api/client.ts'
 import { type PageSaver, useSession } from '../auth/session.ts'
 import { useApi } from '../app/AppProviders.tsx'
+import { isDraft } from '../notes/newNote.ts'
+import { useTitleUnsaved } from '../notes/noteTitle.ts'
+import { placeToComeBack, storeNote, useKnownNote, type NotePlace } from '../notes/useNoteTree.ts'
 import { useTemplateFor } from '../templates/useTemplate.ts'
+import { SAVE_DELAY_MS, retryDelay, type SaveStatus } from './autosave.ts'
 import { resolvedText } from './conflictViews.ts'
 import { type Base, type Unresolved, useOwner, useUnresolvedPages } from './unresolved.ts'
-
-export type SaveStatus = 'loading' | 'saved' | 'dirty' | 'saving' | 'offline' | 'conflict'
-
-const SAVE_DELAY_MS = 700
-const RETRY_DELAYS_MS = [1000, 3000, 10_000, 30_000]
 
 interface Sync {
   /** The revision the local text is based on (0 before the note exists). */
@@ -34,10 +33,14 @@ interface Sync {
   timer: ReturnType<typeof setTimeout> | undefined
 }
 
-/** The saved note of a page, shared by everything that shows the page. */
-export const noteQuery = (api: Api, kind: NoteKind, key: string) => ({
+/**
+ * The saved note of a page, shared by everything that shows the page. One just made here is not
+ * asked for before the server has answered with it: that would find nothing, as if it were gone.
+ */
+export const noteQuery = (api: Api, kind: PageKind, key: string) => ({
   queryKey: ['note', kind, key],
   queryFn: () => api.getNote(kind, key),
+  enabled: ({ state }: { state: { data?: Note | null | undefined } }) => !isDraft(state.data),
 })
 
 /** Two changes to `base` as one text; lines that both changed are both kept. */
@@ -54,16 +57,26 @@ function together(base: string, first: string, second: string): string {
 /**
  * One page's text, kept in sync with the server: autosaves shortly after typing, merges in
  * changes saved elsewhere, and never overwrites text typed after a save was sent.
+ *
+ * `gone` is for a note that is not there (any more), with neither text nor a title still to be
+ * saved: it is not an empty page to write in, and what shows it can leave. Text or a title still
+ * to be saved brings a deleted note back.
  */
-export function useNoteDocument(kind: NoteKind, key: string) {
+export function useNoteDocument(kind: PageKind, key: string) {
   const api = useApi()
   const queryClient = useQueryClient()
   const query = noteQuery(api, kind, key)
   const { queryKey } = query
   const note = useQuery(query)
+  const known = useKnownNote(key, note)
   const template = useTemplateFor(kind, key)
   const unresolved = useUnresolvedPages()
   const owner = useOwner()
+  // Days, weeks and the top note are there without being stored; any other note is not.
+  const canBeGone = kind === 'note' && key !== ROOT_NOTE
+  const titleUnsaved = useTitleUnsaved(canBeGone ? key : undefined)
+  // What the note was called and where it was, before it was gone.
+  const seen = useRef<NotePlace>(undefined)
   const session = useSession()
   // A conflict of this page that another showing of it kept: one left behind, or its last save.
   const kept = useSyncExternalStore(unresolved.subscribe, () => unresolved.get(kind, key))
@@ -158,8 +171,10 @@ export function useNoteDocument(kind: NoteKind, key: string) {
   // status turns to saved): a newer revision may have arrived while it was not.
   useEffect(() => {
     const s = sync.current
+    if (note.data != null) seen.current = note.data
     if (!s.loaded && unresolved.get(kind, key) !== undefined) return
     if (note.data === undefined || template.data === undefined) return
+    if (note.data === null && canBeGone) return
     const fromTemplate = note.data === null ? (template.data ?? undefined) : undefined
     const revision = note.data?.revision ?? 0
     const content = note.data?.content ?? fromTemplate?.content ?? ''
@@ -174,7 +189,7 @@ export function useNoteDocument(kind: NoteKind, key: string) {
       show(content)
       setStatus('saved')
     }
-  }, [note.data, template.data, status, unresolved, kind, key])
+  }, [note.data, template.data, status, unresolved, kind, key, canBeGone])
 
   /** Takes `note` as the new base: the user's text now builds on top of it. */
   const adopt = (current: Note) => {
@@ -182,6 +197,10 @@ export function useNoteDocument(kind: NoteKind, key: string) {
     s.base = current.revision
     s.saved = current.content
     s.retries = 0
+    if (kind === 'note') {
+      storeNote(queryClient, current)
+      return
+    }
     // A late answer must not replace a newer revision fetched meanwhile; the page adopts that one
     // once it is clean.
     queryClient.setQueryData<Note | null>(queryKey, (cached) =>
@@ -213,6 +232,7 @@ export function useNoteDocument(kind: NoteKind, key: string) {
         const result = await api.saveNote(kind, key, sent, s.base, {
           keepalive,
           templateRevision: s.base === 0 ? s.templateRevision : undefined,
+          ...(canBeGone ? placeToComeBack(queryClient, key, seen.current) : {}),
         })
         if (result.status === 'conflict') {
           // Re-merge against what is on screen now (the user may have typed since sending).
@@ -229,11 +249,10 @@ export function useNoteDocument(kind: NoteKind, key: string) {
         s.failed = true
         if (session.hasEnded()) return
         setStatus('offline')
-        const delay = RETRY_DELAYS_MS[Math.min(s.retries, RETRY_DELAYS_MS.length - 1)]
-        s.retries += 1
         s.timer = setTimeout(() => {
           void saveLater.current()
-        }, delay)
+        }, retryDelay(s.retries))
+        s.retries += 1
         return
       } finally {
         s.inflight = false
@@ -264,6 +283,7 @@ export function useNoteDocument(kind: NoteKind, key: string) {
     const current =
       note.data != null && note.data.revision > kept.current.revision ? note.data : kept.current
     // Typed here and not saved yet: kept as well.
+    seen.current ??= current
     const typed = s.loaded && !s.conflicted && s.text !== s.saved
     const mine = typed ? together(kept.base.content, kept.mine, s.text) : kept.mine
     s.loaded = true
@@ -340,5 +360,7 @@ export function useNoteDocument(kind: NoteKind, key: string) {
   }, [unresolved, kind, key])
 
   const isError = note.isError || template.isError
-  return { text, status, conflict, edit, resolve, discard, isError }
+  const textUnsaved = status !== 'saved' && (status !== 'loading' || kept !== undefined)
+  const gone = canBeGone && known === null && !textUnsaved && !titleUnsaved
+  return { text, status, conflict, edit, resolve, discard, isError, gone }
 }

@@ -1,12 +1,12 @@
 import type { DayKey } from '@agendina/core'
 import { useContext, type ReactNode } from 'react'
-import { useNavigate } from 'react-router'
 import { useScreen, useToday } from '../app/AppProviders.tsx'
 import { CommandIcon, SettingsIcon } from '../app/icons.tsx'
 import type { CommandId } from '../commands/registry.ts'
 import { MonthPicker } from './MonthPicker.tsx'
 import { MonthPopupContext, PlannerContext, usePlannerContext } from './PlannerContext.tsx'
 import { usePageFocus } from './pageFocus.ts'
+import { useOpenDay } from './useOpenDay.ts'
 import { useStepToDay } from './useStepToDay.ts'
 import { WeekStrip } from './WeekStrip.tsx'
 
@@ -65,7 +65,7 @@ function DayControls({ focus, buttons }: { focus: DayKey; buttons: boolean }) {
   const { weekRule } = usePlannerContext()
   const { open, setOpen } = useContext(MonthPopupContext)
   const today = useToday()
-  const navigate = useNavigate()
+  const openDay = useOpenDay()
   const { focusAfterNavigation } = usePageFocus()
   const step = useStepToDay()
   return (
@@ -88,7 +88,7 @@ function DayControls({ focus, buttons }: { focus: DayKey; buttons: boolean }) {
         button={buttons}
         onPick={(day) => {
           focusAfterNavigation(day, 'day')
-          void navigate(`/day/${day}`)
+          openDay(day)
         }}
         open={open}
         setOpen={setOpen}

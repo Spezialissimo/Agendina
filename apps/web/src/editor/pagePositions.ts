@@ -1,5 +1,5 @@
-import { NoteKey, type NoteKind } from '@agendina/contract'
-import type { DayKey } from '@agendina/core'
+import { NoteId, NoteKey } from '@agendina/contract'
+import type { PageRef } from '@agendina/core'
 import { z } from 'zod'
 
 /** Where the cursor (and the selection's other end) was in a page's text. */
@@ -8,17 +8,13 @@ export interface PageSelection {
   head: number
 }
 
-export interface PageRef {
-  kind: NoteKind
-  key: DayKey
-}
-
-type Entry = { key: DayKey } & PageSelection
+type Entry = { key: string } & PageSelection
 
 /** The positions this device remembers: the most recently used pages first, per kind. */
 export interface PagePositions {
   day: Entry[]
   week: Entry[]
+  note: Entry[]
 }
 
 /** How many pages of each kind are remembered. */
@@ -26,13 +22,19 @@ export const REMEMBERED_PAGES = 3
 
 export const POSITIONS_STORAGE_KEY = 'agendina.pagePositions'
 
-export const NO_POSITIONS: PagePositions = { day: [], week: [] }
+export const NO_POSITIONS: PagePositions = { day: [], week: [], note: [] }
 
 const Offset = z.number().int().nonnegative()
-const Entries = z
-  .array(z.object({ key: NoteKey, anchor: Offset, head: Offset }))
-  .transform((entries) => entries.slice(0, REMEMBERED_PAGES))
-const Stored = z.object({ day: Entries, week: Entries })
+const entriesOf = (key: z.ZodType<string>) =>
+  z
+    .array(z.object({ key, anchor: Offset, head: Offset }))
+    .transform((entries) => entries.slice(0, REMEMBERED_PAGES))
+const Stored = z.object({
+  day: entriesOf(NoteKey),
+  week: entriesOf(NoteKey),
+  // Missing in what was stored before there were notes.
+  note: entriesOf(NoteId).default([]),
+})
 
 export function rememberPosition(
   positions: PagePositions,

@@ -1,4 +1,4 @@
-import type { PanelView } from '@agendina/core'
+import { ROOT_NOTE, type PanelView } from '@agendina/core'
 import { render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -8,6 +8,7 @@ import { startTestServer, type TestServer } from '../test/server.ts'
 import { PagePreview } from './PagePreview.tsx'
 import { PageFocus, PageFocusContext } from './pageFocus.ts'
 import { PlannerContext } from './PlannerContext.tsx'
+import { writeTextSize } from './textSize.ts'
 
 let server: TestServer
 
@@ -17,6 +18,7 @@ beforeEach(async () => {
 })
 
 afterEach(async () => {
+  localStorage.clear()
   await server.close()
 })
 
@@ -121,6 +123,37 @@ describe('a page in the layout editor', () => {
     expect(await screen.findByText('This page could not be loaded.')).toBeDefined()
     expect(screen.queryByRole('alert')).toBeNull()
     expect(container.querySelector('.markdown-view')).toBeNull()
+  })
+
+  it('shows the title of the notes browser, with its label', () => {
+    const { container } = show({ type: 'notesBrowser' }, 'Notes browser')
+
+    expect(container.querySelector('h2')?.textContent).toBe('Notes')
+    expect(screen.getByText('Notes browser')).toBeDefined()
+    expect(screen.queryByRole('heading')).toBeNull()
+  })
+
+  it('shows the top note and the notes in it for the notes browser, with nothing to reach', async () => {
+    const api = new Api(server.fetch)
+    await api.saveNote('note', ROOT_NOTE, 'Everything without a date.', 0)
+    const key = '3f2a0000-0000-4000-8000-000000000001'
+    await api.createNote({ key, title: 'Apps', parentKey: ROOT_NOTE })
+
+    const { container } = show({ type: 'notesBrowser' }, 'Notes browser')
+
+    await expect.poll(() => lines(container)).toEqual(['Everything without a date.'])
+    await expect.poll(() => container.querySelector('.note-card strong')?.textContent).toBe('Apps')
+    expect(screen.queryByRole('button')).toBeNull()
+    expect(screen.queryByRole('heading')).toBeNull()
+    expect(container.querySelector('.note-card')?.closest('[inert]')).not.toBeNull()
+  })
+
+  it('shows the notes browser in the text size chosen for notes', () => {
+    writeTextSize('note', 'large')
+
+    const { container } = show({ type: 'notesBrowser' }, 'Notes browser')
+
+    expect(container.querySelector('.page')).toHaveAttribute('data-text-size', 'large')
   })
 
   it('shows the month for the calendar, with nothing in it to reach', () => {

@@ -59,6 +59,23 @@ describe('UserSettings', () => {
     expect(settings.layouts.presetSizes['phone-journal']?.['phone-pages']).toEqual([0.4, 0.6])
   })
 
+  it('reads layouts with a notes browser beside those without one, each as it was', () => {
+    const withBrowser: Layout = layoutOf({
+      type: 'split',
+      id: 'pages',
+      direction: 'row',
+      children: [
+        { size: 0.5, node: { type: 'panel', id: 'b', panel: { type: 'notesBrowser' } } },
+        { size: 0.5, node: DAY_NODE },
+      ],
+    })
+    const layouts = withCustom(mornings, { id: 'custom-2', name: 'Notes', layout: withBrowser })
+
+    for (const schema of [UserSettings, SettingsUpdate]) {
+      expect(schema.parse({ ...DEFAULT_SETTINGS, layouts }).layouts).toEqual(layouts)
+    }
+  })
+
   it('keeps custom layouts saved before drawers', () => {
     const before = {
       ...DEFAULT_SETTINGS,

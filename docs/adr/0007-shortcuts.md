@@ -50,7 +50,8 @@ it is, unless it was in a drawer they close: then it goes to the selected page o
 
 Automated browser tests prove the page receives these keys; they cannot prove that no browser or
 OS menu claims one first on a given machine, so defaults are also checked by hand on a Mac.
-Form fields other than page editors (e.g. the palette search) keep every key to themselves.
+Form fields that are not part of a page (e.g. the palette search) keep every key to themselves. The
+title of a note is part of its page (Phase 11b): commands work in it, except those of the text editor.
 
 ## Consequences
 

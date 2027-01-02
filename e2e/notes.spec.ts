@@ -1,0 +1,196 @@
+import type { Layout, Layouts } from '@agendina/core'
+import { expect, test, type Page } from '@playwright/test'
+import { dayPage, enterAs, savedOnServer } from './helpers.ts'
+
+/** The day beside the notes browser. */
+const WITH_NOTES: Layout = {
+  weekStrip: true,
+  main: {
+    type: 'split',
+    id: 'both',
+    direction: 'row',
+    children: [
+      {
+        node: { type: 'panel', id: 'day', panel: { type: 'note', kind: 'day', offset: 0 } },
+        size: 0.5,
+      },
+      { node: { type: 'panel', id: 'notes', panel: { type: 'notesBrowser' } }, size: 0.5 },
+    ],
+  },
+  drawers: {},
+}
+
+async function useLayout(page: Page, layout: Layout) {
+  const { settings } = (await (await page.request.get('/api/settings')).json()) as {
+    settings: { layouts: Layouts }
+  }
+  const { layouts } = settings
+  const res = await page.request.put('/api/settings', {
+    headers: { origin: new URL(page.url()).origin },
+    data: {
+      ...settings,
+      layouts: {
+        ...layouts,
+        custom: [{ id: 'mine', name: 'Mine', layout }],
+        active: { ...layouts.active, desktop: 'mine' },
+      },
+    },
+  })
+  expect(res.ok()).toBe(true)
+}
+
+test('notes: made and written in the browser, and gone through with Back, also after a reload', async ({
+  page,
+}, testInfo) => {
+  // Its own account per run (retries, --repeat-each): the layout is an account-wide setting.
+  await enterAs(
+    page,
+    `notes-${String(testInfo.retry)}-${String(testInfo.repeatEachIndex)}@example.com`,
+  )
+  await useLayout(page, WITH_NOTES)
+  await page.goto('/day/2027-04-06')
+  const browser = page.locator('[data-page-kind="note"]')
+  const title = browser.getByRole('textbox', { name: 'Title', exact: true })
+  const standsOn = (name: string) =>
+    expect(page.getByRole('region', { name, exact: true })).toHaveAttribute(
+      'data-page-kind',
+      'note',
+    )
+  const keyShown = async () => (await browser.getAttribute('data-page-key')) ?? ''
+
+  await test.step('two notes, one in the other', async () => {
+    await standsOn('Notes')
+    await browser.getByRole('button', { name: 'New note here' }).click()
+    await expect(title).toBeFocused()
+    await page.keyboard.type('Garden')
+    await page.keyboard.press('Enter')
+    await page.keyboard.type('Plant the beans')
+    await savedOnServer(page, `note/${await keyShown()}`, 'Plant the beans')
+
+    await browser.getByRole('button', { name: 'New note here' }).click()
+    await expect(title).toHaveValue('')
+    await page.keyboard.type('Beans')
+    await page.keyboard.press('Enter')
+    await page.keyboard.type('In May')
+    await savedOnServer(page, `note/${await keyShown()}`, 'In May')
+  })
+
+  await test.step('another day leaves the browser alone', async () => {
+    await page.goto('/day/2027-04-06')
+    await standsOn('Beans')
+    await page.getByRole('navigation', { name: 'Week' }).getByText('Wed').click()
+    await expect(page).toHaveURL(/2027-04-07/)
+    await standsOn('Beans')
+    await browser.getByRole('button', { name: 'Garden' }).click()
+    await standsOn('Garden')
+    await expect(browser.getByRole('button', { name: /^Beans/ })).toBeVisible()
+  })
+
+  await test.step('Back and Forward, also after a reload', async () => {
+    await page.reload()
+    await standsOn('Garden')
+    await page.goBack()
+    await standsOn('Beans')
+    await expect(page).toHaveURL(/2027-04-07/)
+    await page.goBack()
+    await expect(page).toHaveURL(/2027-04-06/)
+    await standsOn('Beans')
+    await page.goForward()
+    await page.goForward()
+    await standsOn('Garden')
+    await page.evaluate('history.go(-2)')
+    await expect(page).toHaveURL(/2027-04-06/)
+    await standsOn('Beans')
+  })
+})
+
+test('notes: a browser added to the layout, reached and used by keyboard, found again by its cards', async ({
+  page,
+}, testInfo) => {
+  await enterAs(
+    page,
+    `notes-keys-${String(testInfo.retry)}-${String(testInfo.repeatEachIndex)}@example.com`,
+  )
+  await page.goto('/day/2027-04-06')
+  const day = dayPage(page, '2027-04-06')
+  const browser = page.locator('[data-page-kind="note"]')
+  const title = browser.getByRole('textbox', { name: 'Title', exact: true })
+  const text = (name: string) => browser.getByRole('textbox', { name, exact: true })
+  const keyShown = async () => (await browser.getAttribute('data-page-key')) ?? ''
+  const command = async (name: string) => {
+    await page.keyboard.press('ControlOrMeta+k')
+    await page.getByRole('combobox', { name: 'Search commands' }).fill(name)
+    await expect(page.getByRole('option')).toHaveText([name])
+    await page.keyboard.press('Enter')
+  }
+
+  await test.step('the browser takes the place of the week in the layout editor', async () => {
+    await expect(day).toBeVisible()
+    await page.keyboard.press('ControlOrMeta+k')
+    await expect(page.getByRole('option', { name: 'Open Notes' })).toBeHidden()
+    await page.keyboard.press('Escape')
+    await page.getByRole('button', { name: 'Settings' }).click()
+    await page.getByRole('link', { name: 'Layout' }).click()
+    await page.getByRole('button', { name: 'Duplicate and edit Open planner' }).click()
+    const week = page.getByRole('group', { name: 'Selected week panel' })
+    await week.getByRole('button', { name: 'Selected week', exact: true }).click()
+    await week.getByRole('button', { name: /^Page shows/ }).click()
+    await page.getByRole('option', { name: 'Notes browser', exact: true }).click()
+    await page.getByRole('button', { name: 'Save layout' }).click()
+    await page.getByRole('link', { name: 'Back to planner' }).click()
+    await expect(text('Notes')).toBeVisible()
+  })
+
+  await test.step('⌃⇧H goes to the browser and ⌃⇧L back to the day', async () => {
+    await day.click()
+    await page.keyboard.press('Control+Shift+KeyH')
+    await expect(text('Notes')).toBeFocused()
+    await page.keyboard.press('Control+Shift+KeyL')
+    await expect(day).toBeFocused()
+    await command('Open Notes')
+    await expect(text('Notes')).toBeFocused()
+  })
+
+  await test.step('a note in a note, by command', async () => {
+    await command('New note here')
+    await expect(title).toBeFocused()
+    await page.keyboard.type('Garden')
+    // From the title, by the same key as from a text.
+    await page.keyboard.press('Control+Shift+KeyL')
+    await expect(day).toBeFocused()
+    await page.keyboard.press('Control+Shift+KeyH')
+    await expect(text('Garden')).toBeFocused()
+
+    // Nothing can be made in it before the server has it.
+    await expect(browser.getByRole('button', { name: 'New note here' })).toBeEnabled()
+    await command('New note here')
+    await expect(title).toHaveValue('')
+    await expect(title).toBeFocused()
+    await page.keyboard.type('Beans')
+    await page.keyboard.press('Enter')
+    await page.keyboard.type('In May')
+    await savedOnServer(page, `note/${await keyShown()}`, 'In May')
+  })
+
+  await test.step('another day, by its shortcut, leaves the cursor in the note', async () => {
+    await page.keyboard.press('ControlOrMeta+Shift+Period')
+    await expect(page).toHaveURL(/2027-04-07/)
+    await expect(dayPage(page, '2027-04-07')).toBeVisible()
+    await expect(text('Beans')).toBeFocused()
+  })
+
+  await test.step('found again by its cards after a reload, and Back', async () => {
+    await page.reload()
+    await expect(text('Beans')).toHaveText('In May')
+    await command('Open Notes')
+    await expect(text('Notes')).toBeFocused()
+    await browser.getByRole('button', { name: /^Garden/ }).click()
+    await expect(text('Garden')).toBeVisible()
+    await browser.getByRole('button', { name: /^Beans/ }).click()
+    await expect(text('Beans')).toHaveText('In May')
+    await page.goBack()
+    await expect(text('Garden')).toBeVisible()
+    await page.goBack()
+    await expect(text('Notes')).toBeVisible()
+  })
+})

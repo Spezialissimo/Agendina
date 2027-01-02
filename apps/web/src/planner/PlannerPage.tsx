@@ -1,23 +1,29 @@
-import { type NoteKind } from '@agendina/contract'
+import type { NoteKind } from '@agendina/contract'
 import {
   DRAWER_EDGES,
+  ROOT_NOTE,
   activeLayout,
   treesOf,
   addDays,
   canAddLayout,
   drawerWithPage,
+  firstPage,
   isDayKey,
   pageInDirection,
   resolveKeymap,
   resizeDrawer,
   resizeLayout,
+  panelsOf,
   resolveLayout,
   revealPage,
   saveEditedLayout,
+  shownNotes,
   type DayKey,
   type Direction,
   type Edge,
-  type NoteView,
+  type PageAt,
+  type PagePanel,
+  type PageRef,
   type ResolvedLayout,
   type ResolvedNode,
 } from '@agendina/core'
@@ -41,7 +47,12 @@ import { CommandPalette } from '../commands/CommandPalette.tsx'
 import { COMMANDS, type CommandId } from '../commands/registry.ts'
 import { useShortcuts } from '../commands/useShortcuts.ts'
 import { toggleAtCursor } from '../editor/checkboxes.ts'
-import { applyToFocusedEditor, focusedEditor } from '../editor/focusedEditor.ts'
+import {
+  applyToFocusedEditor,
+  returnFocus,
+  titleInUse,
+  writingField,
+} from '../editor/focusedEditor.ts'
 import { addColumn, addRow } from '../editor/tables.ts'
 import { LayoutEditor } from '../layoutEditor/LayoutEditor.tsx'
 import { useLayoutDraft } from '../layoutEditor/useLayoutDraft.ts'
@@ -49,11 +60,19 @@ import { SettingsPage } from '../settings/SettingsPage.tsx'
 import { parseSettingsPath, settingsPath, type SettingsCategory } from '../settings/settingsPath.ts'
 import { DrawerFrame } from './DrawerFrame.tsx'
 import { LayoutView } from './LayoutView.tsx'
+import {
+  OpenNotesContext,
+  readOpenNotes,
+  useOpenNotes,
+  useOpenNotesActionsIn,
+  useOpenNotesHistory,
+} from '../notes/openNotes.ts'
 import { TopBar } from './TopBar.tsx'
 import { MonthPopupContext, PlannerContext } from './PlannerContext.tsx'
 import { PageFocus, PageFocusContext, focusTarget, type PageFocusApi } from './pageFocus.ts'
 import { useCurrentDay } from './useCurrentDay.ts'
 import { useLiveUpdates } from './useLiveUpdates.ts'
+import { useOpenDay } from './useOpenDay.ts'
 import { useReturnFocus } from './useReturnFocus.ts'
 import { useSettings } from './useSettings.ts'
 import { nodeTitle } from './weeks.ts'
@@ -65,7 +84,7 @@ import {
   writeOpenDrawers,
 } from './openDrawers.ts'
 import { slide } from './slide.ts'
-import { nextTextSize, readTextSize, writeTextSize, type PageKind } from './textSize.ts'
+import { nextTextSize, readTextSize, writeTextSize } from './textSize.ts'
 
 /** Does `action`, which leaves, after asking if something on screen would be lost. */
 type Leave = (action: () => void) => void
@@ -91,12 +110,6 @@ const conflictsText = (count: number) =>
 
 const unsavedText = (count: number) =>
   `Text on ${count === 1 ? '1 page' : `${String(count)} pages`} is not saved yet. If you sign out, it will be lost.`
-
-/** The page being typed in (or last typed in), else the day page. Read when a command runs. */
-function targetPageKind(): PageKind {
-  const kind = focusedEditor()?.dom.closest('[data-page-kind]')?.getAttribute('data-page-kind')
-  return kind === 'week' ? 'week' : 'day'
-}
 
 /** The child `childId` of accordion `accordionId` in `layout`, if there is one. */
 function accordionChild(
@@ -144,14 +157,13 @@ function focusDrawer(edge: Edge): void {
     ?.focus()
 }
 
-/** The first note page in `layout`, in reading order. */
-function firstNotePage(layout: ResolvedNode): NoteView | undefined {
-  if (layout.type === 'panel') return layout.view.type === 'note' ? layout.view : undefined
-  for (const { node } of layout.children) {
-    const found = firstNotePage(node)
-    if (found !== undefined) return found
-  }
-  return undefined
+/** The page that `found`, a panel of layout `layoutId`, shows right now. */
+function pageOn(found: PagePanel, layoutId: string): PageRef
+function pageOn(found: PagePanel | undefined, layoutId: string): PageRef | undefined
+function pageOn(found: PagePanel | undefined, layoutId: string): PageRef | undefined {
+  return found?.view.type === 'notesBrowser'
+    ? { kind: 'note', key: readOpenNotes(layoutId).browser }
+    : found?.view
 }
 
 /** The edge a "Toggle … drawer" command acts on; undefined for any other command. */
@@ -202,6 +214,7 @@ function Planner({
   const locale = useLocale()
   const api = useApi()
   const navigate = useNavigate()
+  const openDay = useOpenDay()
   const queryClient = useQueryClient()
   const { settings, isError, saveFailed, update, save, flush } = useSettings()
   const live = useLiveUpdates()
@@ -262,6 +275,23 @@ function Planner({
     },
     [openEdgesNow, setOpenEdges],
   )
+  /** The panel of the notes browser, if the layout has one. */
+  const browserPanel = useMemo(
+    () =>
+      layout === undefined
+        ? undefined
+        : panelsOf(layout).find(({ panel }) => panel.type === 'notesBrowser')?.id,
+    [layout],
+  )
+  useOpenNotesHistory(browserPanel === undefined ? undefined : activeId)
+  const { browse } = useOpenNotesActionsIn(activeId ?? '')
+  const openNotes = useOpenNotes(activeId ?? '')
+  const openNotesHere = useMemo<ContextType<typeof OpenNotesContext>>(() => {
+    if (active === undefined || weekRule === undefined) return undefined
+    const resolved = resolveLayout(active.layout, focus, weekRule)
+    const onScreen = { children: openChildren, drawers: openDrawers }
+    return { layoutId: active.id, shown: shownNotes(resolved, onScreen, openNotes), currentDay }
+  }, [active, weekRule, focus, openChildren, openDrawers, openNotes, currentDay])
   // The month closes with the top bar's controls, so that it is not open when they are back.
   if (calendarOpen && editingLayout) setCalendarOpen(false)
   const monthPopup = useMemo(
@@ -309,7 +339,7 @@ function Planner({
    * holding it, at once.
    */
   const reveal = useCallback(
-    (resolved: ResolvedLayout, page: Pick<NoteView, 'kind' | 'key'>) => {
+    (resolved: ResolvedLayout, page: PageAt) => {
       if (active === undefined) return
       const open = readOpenChildren(active.id)
       const revealed = revealPage(resolved, page, open)
@@ -328,8 +358,18 @@ function Planner({
       }: { moveFocus?: boolean; keepOpenPage?: boolean } = {},
     ) => {
       if (layout === undefined || weekRule === undefined) return
+      const note = side === undefined ? pageFocus.noteInUse() : undefined
+      if (note !== undefined) {
+        // The palette or a button may have taken the focus from it.
+        if (!moveFocus || note.contains(document.activeElement)) return
+        const field = pageFocus.mayMoveFocus() ? writingField() : undefined
+        // The panel itself can always have it, and brings up no on-screen keyboard.
+        returnFocus(field !== undefined && note.contains(field) ? field : note)
+        return
+      }
       const resolved = resolveLayout(layout, day, weekRule)
-      const preferred = side ?? pageFocus.side ?? 'day'
+      const last = pageFocus.side === 'note' ? undefined : pageFocus.side
+      const preferred = side ?? last ?? 'day'
       const open = keepOpenPage && active !== undefined ? readOpenChildren(active.id) : undefined
       const target =
         (open === undefined
@@ -342,40 +382,48 @@ function Planner({
       if (target === undefined) return
       // Opened even by touch, which leaves the cursor where it is.
       reveal(resolved, target)
-      if (moveFocus && pageFocus.mayMoveFocus()) pageFocus.request(target.kind, target.key, day)
+      if (moveFocus && pageFocus.mayMoveFocus()) pageFocus.request(target, day)
     },
     [pageFocus, layout, weekRule, active, reveal],
   )
   /**
-   * Puts the cursor in the page on that side of the one being written in, or, before any page
-   * was, in the selected day page. The selected day stays the same.
+   * Puts the cursor in the page on that side of the one with the focus, else of the one last
+   * written in, or, before any page was, in the selected day page. The selected day stays the same.
    */
   const moveToPage = useCallback(
     (direction: Direction) => {
       if (active === undefined || weekRule === undefined) return
       const day = currentDay()
       const resolved = resolveLayout(active.layout, day, weekRule)
-      const page = focusedEditor()?.dom.closest<HTMLElement>('[data-page-kind]')?.dataset
-      const kind = page?.pageKind
-      const key = page?.pageKey
-      const target =
-        page === undefined
-          ? focusTarget(resolved, 'day')
-          : (kind === 'day' || kind === 'week') && key !== undefined && isDayKey(key)
-            ? pageInDirection(
-                resolved,
-                { kind, key },
-                direction,
-                readOpenChildren(active.id),
-                openEdgesNow().filter((edge) => resolved.drawers[edge] !== undefined),
-              )
-            : undefined
+      const from = pageFocus.panelInUse()
+      if (from === undefined) {
+        const target = focusTarget(resolved, 'day')
+        if (target === undefined) return
+        reveal(resolved, target)
+        pageFocus.request(target, day)
+        return
+      }
+      const target = pageInDirection(
+        resolved,
+        { panel: from },
+        direction,
+        readOpenChildren(active.id),
+        openEdgesNow().filter((edge) => resolved.drawers[edge] !== undefined),
+      )
       if (target === undefined) return
-      reveal(resolved, target)
-      pageFocus.request(target.kind, target.key, day)
+      reveal(resolved, { panel: target.panel })
+      pageFocus.request(pageOn(target, active.id), day)
     },
     [pageFocus, weekRule, currentDay, active, reveal, openEdgesNow],
   )
+  /** Shows the top note in the notes browser, wherever that is, with the cursor in its text. */
+  const openTopNote = useCallback(() => {
+    if (active === undefined || weekRule === undefined || browserPanel === undefined) return
+    const day = currentDay()
+    reveal(resolveLayout(active.layout, day, weekRule), { panel: browserPanel })
+    browse(ROOT_NOTE)
+    if (pageFocus.mayMoveFocus()) pageFocus.request({ kind: 'note', key: ROOT_NOTE }, day)
+  }, [pageFocus, weekRule, currentDay, active, reveal, browserPanel, browse])
   /**
    * Opens a closed child from its bar. The bar goes away with its focus, so the cursor goes into
    * the child's selected page, or else its first page, unless by touch. A child without a page
@@ -397,9 +445,9 @@ function Planner({
         child === undefined
           ? undefined
           : (focusTarget({ weekStrip: false, main: child, drawers: {} }, 'day') ??
-            firstNotePage(child))
+            pageOn(firstPage(child), active.id))
       if (target !== undefined) {
-        pageFocus.request(target.kind, target.key, day)
+        pageFocus.request(target, day)
         slide(write)
         return
       }
@@ -431,7 +479,12 @@ function Planner({
       const open = () => {
         openDrawer(edge)
       }
-      if (layout === undefined || weekRule === undefined || !pageFocus.mayMoveFocus()) {
+      if (
+        layout === undefined ||
+        activeId === undefined ||
+        weekRule === undefined ||
+        !pageFocus.mayMoveFocus()
+      ) {
         slide(open, { edge })
         return
       }
@@ -441,9 +494,9 @@ function Planner({
         drawer === undefined
           ? undefined
           : (focusTarget({ weekStrip: false, main: drawer.node, drawers: {} }, 'day') ??
-            firstNotePage(drawer.node))
+            pageOn(firstPage(drawer.node), activeId))
       if (target !== undefined) {
-        pageFocus.request(target.kind, target.key, day)
+        pageFocus.request(target, day)
         slide(open, { edge })
         return
       }
@@ -454,7 +507,7 @@ function Planner({
         },
       })
     },
-    [layout, weekRule, pageFocus, currentDay, openDrawer, closeDrawer, openEdgesNow],
+    [layout, activeId, weekRule, pageFocus, currentDay, openDrawer, closeDrawer, openEdgesNow],
   )
   /**
    * Shows the drawers on `edges` and hides the others, from a shortcut: the cursor stays where it
@@ -462,7 +515,7 @@ function Planner({
    */
   const showDrawers = useCallback(
     (edges: readonly Edge[]) => {
-      if (layout === undefined || weekRule === undefined) return
+      if (layout === undefined || activeId === undefined || weekRule === undefined) return
       const closing = openEdgesNow().filter((edge) => !edges.includes(edge))
       const focused = document.activeElement
       const lostFocus = closing.some(
@@ -482,12 +535,13 @@ function Planner({
       if (!lostFocus || !pageFocus.mayMoveFocus()) return
       const day = currentDay()
       const main = resolveLayout(layout, day, weekRule).main
+      const side = pageFocus.side === 'week' ? 'week' : 'day'
       const target =
-        focusTarget({ weekStrip: false, main, drawers: {} }, pageFocus.side ?? 'day') ??
-        firstNotePage(main)
-      if (target !== undefined) pageFocus.request(target.kind, target.key, day)
+        focusTarget({ weekStrip: false, main, drawers: {} }, side) ??
+        pageOn(firstPage(main), activeId)
+      if (target !== undefined) pageFocus.request(target, day)
     },
-    [layout, weekRule, pageFocus, currentDay, openEdgesNow, setOpenEdges],
+    [layout, activeId, weekRule, pageFocus, currentDay, openEdgesNow, setOpenEdges],
   )
   /** ⌘\: closes every drawer if one is open, else reopens those open last, or all of them. */
   const toggleAllDrawers = useCallback(() => {
@@ -621,7 +675,7 @@ function Planner({
     (id: CommandId) => {
       const go = (day: DayKey, keepOpenPage = false) => {
         focusAfterNavigation(day, undefined, { keepOpenPage })
-        void navigate(`/day/${day}`)
+        openDay(day)
       }
       switch (id) {
         case 'focus.previousDay':
@@ -654,6 +708,12 @@ function Planner({
         case 'page.moveRight':
           moveToPage('right')
           break
+        case 'notes.open':
+          openTopNote()
+          break
+        case 'note.new':
+          pageFocus.lastWrittenPage()?.newNote?.()
+          break
         case 'drawer.toggleAll':
           toggleAllDrawers()
           break
@@ -665,7 +725,7 @@ function Planner({
           setPaletteOpen(true)
           break
         case 'page.nextTextSize': {
-          const kind = targetPageKind()
+          const kind = pageFocus.writingPage()?.kind ?? 'day'
           writeTextSize(kind, nextTextSize(readTextSize(kind)))
           break
         }
@@ -702,10 +762,13 @@ function Planner({
       currentDay,
       today,
       navigate,
+      openDay,
       signOut,
       editTemplate,
       focusAfterNavigation,
       moveToPage,
+      openTopNote,
+      pageFocus,
       active,
       canEditLayout,
       startLayoutEdit,
@@ -778,32 +841,34 @@ function Planner({
               )}
               {settings !== undefined && active !== undefined && live && !editingLayout && (
                 <PlannerContext value={plannerContext}>
-                  <DrawerFrame
-                    layout={resolveLayout(active.layout, focus, settings.weekRule)}
-                    openDrawers={openDrawers}
-                    nameOf={(node) => nodeTitle(node, locale, settings.weekRule)}
-                    onToggle={toggleDrawer}
-                    resizable={!active.preset}
-                    onResizeDrawer={(edge, size) => {
-                      update({
-                        ...settings,
-                        layouts: resizeDrawer(settings.layouts, active.id, edge, size),
-                      })
-                    }}
-                    renderNode={(node) => (
-                      <LayoutView
-                        layout={node}
-                        open={openChildren}
-                        onOpen={openChild}
-                        onResize={(splitId, sizes) => {
-                          update({
-                            ...settings,
-                            layouts: resizeLayout(settings.layouts, active.id, splitId, sizes),
-                          })
-                        }}
-                      />
-                    )}
-                  />
+                  <OpenNotesContext value={openNotesHere}>
+                    <DrawerFrame
+                      layout={resolveLayout(active.layout, focus, settings.weekRule)}
+                      openDrawers={openDrawers}
+                      nameOf={(node) => nodeTitle(node, locale, settings.weekRule)}
+                      onToggle={toggleDrawer}
+                      resizable={!active.preset}
+                      onResizeDrawer={(edge, size) => {
+                        update({
+                          ...settings,
+                          layouts: resizeDrawer(settings.layouts, active.id, edge, size),
+                        })
+                      }}
+                      renderNode={(node) => (
+                        <LayoutView
+                          layout={node}
+                          open={openChildren}
+                          onOpen={openChild}
+                          onResize={(splitId, sizes) => {
+                            update({
+                              ...settings,
+                              layouts: resizeLayout(settings.layouts, active.id, splitId, sizes),
+                            })
+                          }}
+                        />
+                      )}
+                    />
+                  </OpenNotesContext>
                 </PlannerContext>
               )}
             </main>
@@ -833,6 +898,10 @@ function Planner({
               keymap={keymap}
               isAvailable={(id) => {
                 if (id === 'layout.edit') return canEditLayout
+                if (id === 'notes.open') return browserPanel !== undefined
+                if (id === 'note.new') return pageFocus.lastWrittenPage()?.newNote !== undefined
+                // They would change another page than the one whose title is written in.
+                if (id.startsWith('editor.')) return titleInUse() === undefined
                 if (id === 'drawer.toggleAll') return Object.keys(layout?.drawers ?? {}).length > 0
                 const edge = drawerEdgeOf(id)
                 return edge === undefined || layout?.drawers[edge] !== undefined

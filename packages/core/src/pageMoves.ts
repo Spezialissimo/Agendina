@@ -1,7 +1,14 @@
-import { CLOSED_BAR_SHARE, openChildId, type OpenChildren } from './accordions.ts'
+import {
+  CLOSED_BAR_SHARE,
+  isPage,
+  openChildId,
+  type OpenChildren,
+  type PageAt,
+} from './accordions.ts'
 import {
   DRAWER_EDGES,
   type Edge,
+  type NotesBrowserView,
   type NoteView,
   type ResolvedLayout,
   type ResolvedNode,
@@ -17,8 +24,13 @@ interface Rect {
   bottom: number
 }
 
-interface PlacedPage {
-  view: NoteView
+/** A panel with a page to write in: a day, a week or the notes browser. */
+export interface PagePanel {
+  panel: string
+  view: NoteView | NotesBrowserView
+}
+
+interface PlacedPage extends PagePanel {
   rect: Rect
 }
 
@@ -29,21 +41,21 @@ export const DRAWER_STRIP_SHARE = 0.02
 const EPSILON = 1e-9
 
 /**
- * The note page next to page `from` in `direction` on screen, if there is one: the nearest page
+ * The page next to page `from` in `direction` on screen, if there is one: the nearest page
  * on that side that is level with it, the one overlapping it most when several are as near.
- * Panels without a page to write in (the calendar) are passed over. A closed accordion child counts
- * as its bar, so its pages can be reached too; so does a closed drawer (its strip), unless its
- * edge is in `openDrawers`.
+ * Panels without a page to write in (the calendar) are passed over. A closed accordion child
+ * counts as its bar, so its pages can be reached too; so does a closed drawer (its strip), unless
+ * its edge is in `openDrawers`.
  */
 export function pageInDirection(
   layout: ResolvedLayout,
-  from: Pick<NoteView, 'kind' | 'key'>,
+  from: PageAt,
   direction: Direction,
   open: OpenChildren = {},
   openDrawers: readonly Edge[] = [],
-): NoteView | undefined {
+): PagePanel | undefined {
   const pages = placeAllPages(layout, open, openDrawers)
-  const start = pages.find((p) => p.view.kind === from.kind && p.view.key === from.key)
+  const start = pages.find(({ panel, view }) => isPage(from)({ id: panel, view }))
   if (start === undefined) return undefined
 
   let best: { page: PlacedPage; gap: number; overlap: number } | undefined
@@ -60,7 +72,21 @@ export function pageInDirection(
     )
       best = { page, gap, overlap }
   }
-  return best?.page.view
+  return best && { panel: best.page.panel, view: best.page.view }
+}
+
+/** The first page in `node`, in reading order. */
+export function firstPage(node: ResolvedNode): PagePanel | undefined {
+  if (node.type === 'panel') return pagePanel(node)
+  for (const child of node.children) {
+    const found = firstPage(child.node)
+    if (found !== undefined) return found
+  }
+  return undefined
+}
+
+function pagePanel({ id, view }: Extract<ResolvedNode, { type: 'panel' }>): PagePanel | undefined {
+  return view.type === 'calendar' ? undefined : { panel: id, view }
 }
 
 /**
@@ -120,10 +146,12 @@ function levelOverlap(from: Rect, to: Rect, direction: Direction): number {
     : Math.min(from.right, to.right) - Math.max(from.left, to.left)
 }
 
-/** The note pages of `layout` in reading order, each with its place inside `rect`. */
+/** The pages of `layout` in reading order, each with its place inside `rect`. */
 function placePages(layout: ResolvedNode, rect: Rect, open: OpenChildren): PlacedPage[] {
-  if (layout.type === 'panel')
-    return layout.view.type === 'note' ? [{ view: layout.view, rect }] : []
+  if (layout.type === 'panel') {
+    const page = pagePanel(layout)
+    return page === undefined ? [] : [{ ...page, rect }]
+  }
   const shares =
     layout.type === 'split' ? splitShares(layout.children) : accordionShares(layout, open)
   const across = layout.direction === 'row'

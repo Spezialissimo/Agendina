@@ -21,6 +21,10 @@ interface Environment {
    * read this instead of rendered props.
    */
   currentPath: () => string
+  /** The state of the router's current history entry, also read at call time. */
+  currentState: () => unknown
+  /** Calls `listener` after each change of the router's state, before React renders it. */
+  onNavigation: (listener: () => void) => () => void
 }
 
 const EnvironmentContext = createContext<Environment | undefined>(undefined)
@@ -34,6 +38,8 @@ export function AppProviders({
   platform = detectPlatform(),
   screen = screenOf(window.screen),
   currentPath = () => window.location.pathname,
+  currentState = () => undefined,
+  onNavigation = () => () => undefined,
   children,
 }: Partial<Environment> & { children: ReactNode }) {
   const [queryClient] = useState(
@@ -49,6 +55,8 @@ export function AppProviders({
     platform,
     screen,
     currentPath,
+    currentState,
+    onNavigation,
   }))
   return (
     <EnvironmentContext value={environment}>
@@ -72,6 +80,8 @@ export const useToday = () => dayKeyFromDate(useEnvironment().now())
 export const usePlatform = () => useEnvironment().platform
 export const useScreen = () => useEnvironment().screen
 export const useCurrentPath = () => useEnvironment().currentPath
+export const useCurrentState = () => useEnvironment().currentState
+export const useOnNavigation = () => useEnvironment().onNavigation
 
 function detectPlatform(): Platform {
   return /Mac|iPhone|iPad|iPod/.test(navigator.platform || navigator.userAgent) ? 'mac' : 'other'

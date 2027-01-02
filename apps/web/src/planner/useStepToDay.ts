@@ -1,6 +1,6 @@
 import type { DayKey } from '@agendina/core'
-import { useNavigate } from 'react-router'
 import { usePageFocus } from './pageFocus.ts'
+import { useOpenDay } from './useOpenDay.ts'
 
 /**
  * What the week arrows and Today do: they keep the side the user was writing on. Pressed with
@@ -11,12 +11,12 @@ import { usePageFocus } from './pageFocus.ts'
  */
 export function useStepToDay() {
   const { focusAfterNavigation } = usePageFocus()
-  const navigate = useNavigate()
+  const openDay = useOpenDay()
   return (event: { detail: number }, day: DayKey, { arrow = false } = {}) => {
     focusAfterNavigation(day, undefined, {
       moveFocus: event.detail !== 0,
       keepOpenPage: arrow,
     })
-    void navigate(`/day/${day}`)
+    openDay(day)
   }
 }

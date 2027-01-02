@@ -3,7 +3,7 @@ import type { CSSProperties, ReactNode } from 'react'
 import { useLocale, useScreen } from '../app/AppProviders.tsx'
 import { ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon, ChevronUpIcon } from '../app/icons.tsx'
 import { usePlannerContext } from './PlannerContext.tsx'
-import { nodeTitle, pageLabel, pageSubtitle, pageTitle } from './weeks.ts'
+import { nodeTitle, pageLabel, pageSubtitle, pageTitle, viewTitle } from './weeks.ts'
 
 type Accordion = Extract<ResolvedNode, { type: 'accordion' }>
 
@@ -123,5 +123,7 @@ function barName(node: ResolvedNode, locale: string, rule: WeekRule): string {
     return node.children.map((c) => barName(c.node, locale, rule)).join(', ')
   }
   const { view } = node
-  return view.type === 'calendar' ? 'Calendar' : pageLabel(view.kind, view.key, locale, rule)
+  return view.type === 'note'
+    ? pageLabel(view.kind, view.key, locale, rule)
+    : viewTitle(view, locale, rule)
 }

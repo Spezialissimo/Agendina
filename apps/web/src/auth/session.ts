@@ -1,8 +1,8 @@
 import { createContext, useContext, useState } from 'react'
 
-/** Text of one page that the server may not have yet. */
+/** Text of one page, or its title, that the server may not have yet. */
 export interface PageSaver {
-  /** Which page, so that two showings of it count as one. */
+  /** Which page, so that two showings of it, or its text and its title, count as one. */
   page: string
   unsaved(): boolean
   /** Saves it now, after what is under way. False when that failed. */

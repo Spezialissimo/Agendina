@@ -1,27 +1,35 @@
-import type { NoteKind } from '@agendina/contract'
+import { PageKind, type NoteKind } from '@agendina/contract'
 import {
   treesOf,
   type DayKey,
   type NoteView,
+  type PageRef,
   type ResolvedLayout,
   type ResolvedNode,
 } from '@agendina/core'
 import { createContext, useContext, useLayoutEffect, useSyncExternalStore } from 'react'
 
 /** The page whose editor should get keyboard focus once it is ready. */
-export interface FocusRequest {
+export interface FocusRequest extends PageRef {
   id: number
-  kind: NoteKind
-  /** The page's view key: the day, or the first day of the week. */
-  key: DayKey
   /** The day navigated to; the request lapses when another day is opened. */
   day: DayKey
 }
 
 /** A page on screen, for telling which one is being written in. */
-type ShownPage = Pick<NoteView, 'kind' | 'key' | 'selected'>
+export interface ShownPage extends PageRef {
+  /** The id of the panel that shows it. */
+  panel: string
+  /** Whether it is the page of the selected day or week. */
+  selected: boolean
+  /** Makes a note inside it, as its button does; for a note in which that can be done. */
+  newNote?: (() => void) | undefined
+}
 
-const pageId = ({ kind, key }: Pick<NoteView, 'kind' | 'key'>) => `${kind}/${key}`
+type PageInPanel = PageRef & Pick<ShownPage, 'panel'>
+
+const isSamePage = (a: PageInPanel | undefined, b: PageInPanel | undefined) =>
+  a?.panel === b?.panel && a?.kind === b?.kind && a?.key === b?.key
 
 /**
  * The selected page of the kind asked for in `layout`, or else the first selected page; only
@@ -64,12 +72,17 @@ export class PageFocus {
   private current: FocusRequest | undefined
   private nextId = 1
   private readonly listeners = new Set<() => void>()
-  /** The kind of page editor the user was last in, or undefined after they left the pages. */
-  side: NoteKind | undefined
+  /**
+   * The kind of page the user was last in, or undefined after they left the pages: in its editor,
+   * or anywhere in a note.
+   */
+  side: PageKind | undefined
+  /** The panel of the note the user was last in, while `side` says so. */
+  private notePanel: HTMLElement | undefined
   private lastInput: 'keyboard' | 'pointer' | 'touch' | undefined
   private readonly shown = new Set<ShownPage>()
-  /** The page whose editor had focus last. */
-  private lastWritten: string | undefined
+  /** The page whose editor or title had focus last. */
+  private lastWritten: PageInPanel | undefined
 
   /** Counts `page` as on screen until the returned function is called. */
   show(page: ShownPage): () => void {
@@ -81,21 +94,31 @@ export class PageFocus {
     }
   }
 
-  wroteIn(page: Pick<NoteView, 'kind' | 'key'>): void {
-    this.lastWritten = pageId(page)
+  wroteIn(page: PageInPanel): void {
+    this.lastWritten = page
     this.notify()
   }
 
-  /**
-   * The page being written in: the one whose editor has or last had focus, while it is on screen;
-   * else the selected day, or else the selected week.
-   */
-  writingPage = (): string | undefined => {
-    const pages = [...this.shown]
-    if (pages.some((p) => pageId(p) === this.lastWritten)) return this.lastWritten
-    const selected = pages.filter((p) => p.selected)
-    const page = selected.find((p) => p.kind === 'day') ?? selected[0]
-    return page === undefined ? undefined : pageId(page)
+  /** The page whose editor or title has or last had focus, while it is on screen. */
+  lastWrittenPage(): ShownPage | undefined {
+    return [...this.shown].find((page) => isSamePage(page, this.lastWritten))
+  }
+
+  /** The page being written in: `lastWrittenPage`, else the selected day, else the week. */
+  writingPage(): ShownPage | undefined {
+    const selected = [...this.shown].filter((p) => p.selected)
+    return this.lastWrittenPage() ?? selected.find((p) => p.kind === 'day') ?? selected[0]
+  }
+
+  /** The panel of the note that the user is in, or was before using what keeps the side. */
+  noteInUse(): HTMLElement | undefined {
+    return this.side === 'note' && this.notePanel?.isConnected === true ? this.notePanel : undefined
+  }
+
+  /** The panel that a move to another page starts from: the one with the focus, if any has. */
+  panelInUse(): string | undefined {
+    const focused = document.activeElement?.closest<HTMLElement>('[data-panel]')
+    return (focused ?? this.noteInUse())?.dataset.panel ?? this.lastWrittenPage()?.panel
   }
 
   get = (): FocusRequest | undefined => this.current
@@ -105,7 +128,7 @@ export class PageFocus {
     return () => this.listeners.delete(listener)
   }
 
-  request(kind: NoteKind, key: DayKey, day: DayKey): void {
+  request({ kind, key }: PageRef, day: DayKey): void {
     this.set({ id: this.nextId++, kind, key, day })
   }
 
@@ -152,10 +175,12 @@ export class PageFocus {
 
   private follow(target: EventTarget | null): void {
     if (!(target instanceof Element)) return
-    const page = target.closest('[data-editor]')?.closest<HTMLElement>('[data-page-kind]')
-    const kind = page?.dataset.pageKind
-    if (kind === 'day' || kind === 'week') this.side = kind
-    else if (target.closest('[data-keeps-page-side]') === null) this.side = undefined
+    const page = target.closest<HTMLElement>('[data-page-kind]')
+    const kind = PageKind.safeParse(page?.dataset.pageKind).data
+    if (kind === 'note' || (kind !== undefined && target.closest('[data-editor]') !== null)) {
+      this.side = kind
+      this.notePanel = kind === 'note' ? (page ?? undefined) : undefined
+    } else if (target.closest('[data-keeps-page-side]') === null) this.side = undefined
   }
 
   private set(request: FocusRequest | undefined): void {
@@ -174,7 +199,8 @@ export interface PageFocusApi {
    * Opens the accordion children around the page `day` opens, on `side` (by default the side the
    * user was writing on, or else the day page), and asks for focus in it unless `moveFocus` is
    * false. With `keepOpenPage`, a selected page that is already open wins over the side: no
-   * other accordion child opens. Call it right before navigating.
+   * other accordion child opens. Call it right before navigating. Without a `side`, a note that the
+   * user is in is left alone: it keeps its place on screen and the cursor.
    */
   focusAfterNavigation: (
     day: DayKey,
@@ -191,12 +217,15 @@ export function usePageFocus(): PageFocusApi {
   return context
 }
 
-/** Whether `view` is the page being written in; counts it as on screen while mounted. */
-export function useWritingPage(view: NoteView): boolean {
+/** Whether `page` is the one being written in; counts it as on screen while mounted. */
+export function useWritingPage(page: ShownPage): boolean {
   const { store } = usePageFocus()
-  const { kind, key, selected } = view
-  useLayoutEffect(() => store.show({ kind, key, selected }), [store, kind, key, selected])
-  return useSyncExternalStore(store.subscribe, store.writingPage) === pageId(view)
+  const { kind, key, panel, selected, newNote } = page
+  useLayoutEffect(
+    () => store.show({ kind, key, panel, selected, newNote }),
+    [store, kind, key, panel, selected, newNote],
+  )
+  return useSyncExternalStore(store.subscribe, () => isSamePage(store.writingPage(), page))
 }
 
 /** A focus request as the editor it is for sees it. */
@@ -207,11 +236,11 @@ export interface EditorFocusRequest {
   done: () => void
 }
 
-/** The pending focus request for `view`, with a function to end it once fulfilled. */
-export function useFocusRequest(view: NoteView): EditorFocusRequest | undefined {
+/** The pending focus request for `page`, with a function to end it once fulfilled. */
+export function useFocusRequest(page: PageRef): EditorFocusRequest | undefined {
   const { store } = usePageFocus()
   const request = useSyncExternalStore(store.subscribe, store.get)
-  if (request === undefined || request.kind !== view.kind || request.key !== view.key)
+  if (request === undefined || request.kind !== page.kind || request.key !== page.key)
     return undefined
   const { id } = request
   return {

@@ -81,6 +81,7 @@ function PreviewNode({ node }: { node: LayoutNode }) {
 function previewLabel(panel: Panel): string {
   const content = panelContent(panel)
   if ('offset' in content && content.offset === 0) return content.kind === 'day' ? 'Day' : 'Week'
+  if (content.kind === 'notesBrowser') return 'Notes'
   return contentLabel(content)
 }
 

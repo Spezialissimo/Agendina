@@ -364,7 +364,7 @@ describe('live updates from other devices', () => {
 
     await nextPoll()
 
-    expect(changeRequests(sent)).toEqual(['GET /api/changes?since=1'])
+    expect(changeRequests(sent)).toEqual(['GET /api/changes?since=1&notes=true'])
   })
 
   it('does not reload a page for its own saves', async () => {

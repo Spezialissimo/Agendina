@@ -1,10 +1,9 @@
+import type { PageKind } from '@agendina/contract'
 import { useSyncExternalStore } from 'react'
 import { z } from 'zod'
 
 export const TextSize = z.enum(['small', 'medium', 'large'])
 export type TextSize = z.infer<typeof TextSize>
-
-export type PageKind = 'day' | 'week'
 
 export const TEXT_SIZE_LABEL: Record<TextSize, string> = {
   small: 'Small',

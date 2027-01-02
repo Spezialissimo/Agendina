@@ -82,6 +82,11 @@ describe('revealPage', () => {
     })
   })
 
+  it('finds a page by its panel too', () => {
+    expect(revealPage(layout, { panel: 'later' }, {})).toEqual({ outer: 'inner', inner: 'later' })
+    expect(revealPage(layout, { panel: 'gone' }, {})).toEqual({})
+  })
+
   it('changes nothing when the page is already open', () => {
     const open: OpenChildren = { outer: 'inner', inner: 'later' }
     expect(revealPage(layout, IN_TWO_DAYS, open)).toBe(open)
@@ -140,6 +145,34 @@ function pathsToPages(
   )
 }
 
+describe('a notes browser among the pages', () => {
+  const browser: LayoutNode = { type: 'panel', id: 'browser', panel: { type: 'notesBrowser' } }
+
+  it('is passed over when a page beside it in an accordion is opened', () => {
+    const layout = resolved(stacked('acc', browser, note('today', 'day', 0)))
+
+    expect(revealPage(layout, TODAY, {})).toEqual({ acc: 'today' })
+    expect(revealPage(layout, TOMORROW, {})).toEqual({})
+  })
+
+  it('shares a drawer with a page that is looked for', () => {
+    const layout = resolveLayout(
+      layoutOf(note('today', 'day', 0), {
+        left: {
+          node: row('side', browser, note('next', 'day', 1)),
+          size: 0.3,
+          closeOnBlur: false,
+        },
+      }),
+      FOCUS,
+      ISO_WEEK,
+    )
+
+    expect(drawerWithPage(layout, TOMORROW)).toBe('left')
+    expect(drawerWithPage(layout, TODAY)).toBeUndefined()
+  })
+})
+
 describe('pages in drawers', () => {
   const withDrawers = resolveLayout(
     layoutOf(note('today', 'day', 0), {
@@ -162,6 +195,8 @@ describe('pages in drawers', () => {
   it('names the drawer holding a page, and none for a page in the main area', () => {
     expect(drawerWithPage(withDrawers, TOMORROW)).toBe('left')
     expect(drawerWithPage(withDrawers, WEEK)).toBe('right')
+    expect(drawerWithPage(withDrawers, { panel: 'next' })).toBe('left')
+    expect(drawerWithPage(withDrawers, { panel: 'today' })).toBeUndefined()
     expect(drawerWithPage(withDrawers, TODAY)).toBeUndefined()
     expect(drawerWithPage(withDrawers, { kind: 'day', key: '2030-01-01' })).toBeUndefined()
   })

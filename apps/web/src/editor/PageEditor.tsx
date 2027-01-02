@@ -1,9 +1,15 @@
 import { ISO_WEEK, type WeekRule } from '@agendina/core'
 import { autocompletion } from '@codemirror/autocomplete'
 import { defaultKeymap, history, historyKeymap } from '@codemirror/commands'
-import { Annotation, EditorState, Transaction, type TransactionSpec } from '@codemirror/state'
-import { EditorView, keymap, placeholder, type KeyBinding } from '@codemirror/view'
-import { useEffect, useEffectEvent, useLayoutEffect, useRef } from 'react'
+import {
+  Annotation,
+  Compartment,
+  EditorState,
+  Transaction,
+  type TransactionSpec,
+} from '@codemirror/state'
+import { EditorView, keymap, placeholder as hint, type KeyBinding } from '@codemirror/view'
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
 import type { EditorFocusRequest } from '../planner/pageFocus.ts'
 import { focusAfterNavigation, rememberFocus } from './focusedEditor.ts'
 import { nestListItems } from './lists.ts'
@@ -15,6 +21,8 @@ import { minimalChange, separateChanges } from './textChange.ts'
 interface Props {
   /** Accessible name, e.g. the page title. */
   label: string
+  /** The hint in an empty page. */
+  placeholder?: string | undefined
   value: string
   onChange: (value: string) => void
   /** For the slash menu's week tracker; ISO weeks if not given. */
@@ -83,6 +91,8 @@ const menuTheme = EditorView.theme({
   '.cm-completionMatchedText': { textDecoration: 'none', fontWeight: '600' },
 })
 
+const nameOf = (label: string) => EditorView.contentAttributes.of({ 'aria-label': label })
+
 /** Marks changes that came from `value` (not from the user), so they are not reported back. */
 const External = Annotation.define<boolean>()
 
@@ -92,6 +102,7 @@ const External = Annotation.define<boolean>()
  */
 export function PageEditor({
   label,
+  placeholder = 'Write here…',
   value,
   onChange,
   weekRule = ISO_WEEK,
@@ -114,6 +125,7 @@ export function PageEditor({
     },
     [],
   )
+  const [named] = useState(() => new Compartment())
   const latestOnChange = useRef(onChange)
   const latestWeekRule = useRef(weekRule)
   const latestOnSelectionChange = useRef(onSelectionChange)
@@ -158,10 +170,10 @@ export function PageEditor({
           ]),
           rememberFocus,
           pageText,
-          placeholder('Write here…'),
+          hint(placeholder),
           autocompletion({ override: [slashSource(() => latestWeekRule.current)], icons: false }),
           menuTheme,
-          EditorView.contentAttributes.of({ 'aria-label': label }),
+          named.of(nameOf(label)),
           EditorView.updateListener.of((update) => {
             const fromUser = update.transactions.some(
               (t) => t.annotation(External) !== true && t.docChanged,
@@ -185,9 +197,13 @@ export function PageEditor({
       editor.destroy()
       view.current = undefined
     }
-    // The editor is created once per page; `value` updates are applied below, `label` is fixed.
+    // The editor is created once per page; updates of `value` and `label` are applied below.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
+
+  useEffect(() => {
+    view.current?.dispatch({ effects: named.reconfigure(nameOf(label)) })
+  }, [label, named])
 
   // Apply text coming from outside (merges, other devices) as a minimal change. A `value` the
   // editor itself reported is only the parent catching up, possibly with an older text while the

@@ -158,7 +158,7 @@ describe('a preview in a narrow frame', () => {
               gives it are not counted. */}
           <style>{'.page-subtitle { display: none }'}</style>
           <div data-planner="" style={frame(width)}>
-            <NotePage view={view} />
+            <NotePage panelId="page" view={view} />
           </div>
           <div data-frame="" style={frame(width)}>
             <PagePreview view={view} label={label} />

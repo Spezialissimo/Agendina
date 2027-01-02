@@ -6,6 +6,7 @@ import { ChevronLeftIcon, ChevronRightIcon } from '../app/icons.tsx'
 import { usePlannerContext } from './PlannerContext.tsx'
 import { usePageFocus } from './pageFocus.ts'
 import { useCurrentDay } from './useCurrentDay.ts'
+import { useOpenDay } from './useOpenDay.ts'
 import { useStepToDay } from './useStepToDay.ts'
 import { format, weekTitle } from './weeks.ts'
 
@@ -27,6 +28,7 @@ export function WeekStrip({ focus }: { focus: DayKey }) {
   })
   const { focusAfterNavigation } = usePageFocus()
   const step = useStepToDay()
+  const openDay = useOpenDay()
   const currentDay = useCurrentDay(focus)
 
   return (
@@ -66,6 +68,9 @@ export function WeekStrip({ focus }: { focus: DayKey }) {
                   // Picking a day writes in that day.
                   if (event.button === 0 && plain) {
                     focusAfterNavigation(day, 'day')
+                    // As the link does it, but with what the entry is to hold as of now.
+                    event.preventDefault()
+                    openDay(day, { replace: day === currentDay() })
                   }
                 }}
               >

@@ -506,6 +506,28 @@ describe('named layouts', () => {
     expect(card('Open planner').querySelector('[data-drawer]')).toBeNull()
   })
 
+  it('names the notes browser "Notes" on a layout card', async () => {
+    await api.saveSettings(
+      settingsWithLayout({
+        type: 'split',
+        id: 'pages',
+        direction: 'row',
+        children: [
+          { size: 0.5, node: { type: 'panel', id: 'b', panel: { type: 'notesBrowser' } } },
+          {
+            size: 0.5,
+            node: { type: 'panel', id: 'd', panel: { type: 'note', kind: 'day', offset: 0 } },
+          },
+        ],
+      }),
+    )
+    const { user } = await start()
+    await openSettings(user)
+
+    const boxes = card('Custom layout 1').querySelectorAll('.layout-preview-page')
+    expect([...boxes].map((box) => box.textContent)).toEqual(['Notes', 'Day'])
+  })
+
   it('draws the week strip along the top of a layout card when its switch is on', async () => {
     await api.saveSettings(settingsWithLayout(setWeekStrip(OPEN_PLANNER, false)))
     const { user } = await start()

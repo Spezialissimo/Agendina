@@ -1,5 +1,5 @@
 import { activeLayout, type Layouts } from '@agendina/core'
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page } from '@playwright/test'
 import { enterAs, savedOnServer } from './helpers.ts'
 
 /** Selects a page of the layout editor: only the selected page has controls. */
@@ -8,6 +8,12 @@ async function selectPage(page: Page, name: string) {
     .getByRole('group', { name: `${name} panel` })
     .getByRole('button', { name, exact: true })
     .click()
+}
+
+/** Has the selected page of `within` show something else, from its list. */
+async function choosePage(within: Locator, name: string | RegExp) {
+  await within.getByRole('button', { name: /^Page shows/ }).click()
+  await within.getByRole('listbox', { name: 'Page shows' }).getByRole('option', { name }).click()
 }
 
 /** Saving in the editor leads to Settings; this goes on to the planner. */
@@ -147,7 +153,7 @@ test('layout: edited on the pages, kept after a reload', async ({ page }, testIn
   await test.step('the next day makes room for a calendar, to pick a day from', async () => {
     await editLayout()
     await selectPage(page, 'Day after')
-    await panel('Day after').getByRole('combobox', { name: 'Page shows' }).selectOption('Calendar')
+    await choosePage(panel('Day after'), 'Calendar')
     await expect(panel('Calendar')).toBeVisible()
     await saveLayout(page)
 
@@ -343,13 +349,13 @@ test('layout: a calendar in the editor is whole, and lies under the page’s con
   await page.getByRole('button', { name: 'Add left drawer' }).click()
   const drawer = page.getByRole('group', { name: 'Left drawer' })
   await drawer.getByRole('group').getByRole('button').first().click()
-  await drawer.getByRole('combobox', { name: 'Page shows' }).selectOption('Calendar')
+  await choosePage(drawer, 'Calendar')
   await test.step('no week is cut off', async () => {
     // Deselected, so that the month has the whole height of the page.
     await page.getByRole('textbox', { name: 'Layout' }).click()
     await page.keyboard.press('Escape')
     await page.keyboard.press('Escape')
-    await expect(drawer.getByRole('combobox')).toHaveCount(0)
+    await expect(drawer.getByRole('button', { name: /^Page shows/ })).toHaveCount(0)
     const hidden = await page.evaluate<number>(`(() => {
       const calendar = document.querySelector('[aria-label="Calendar panel"] section')
       return calendar.scrollHeight - calendar.clientHeight

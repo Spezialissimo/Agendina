@@ -33,6 +33,45 @@ const hasMiddle = (box: Box, of: Box) => {
   return x >= box.left && x <= box.right && y >= box.top && y <= box.bottom
 }
 
+const within = (value: number, min: number, max: number) => Math.max(min, Math.min(value, max))
+
+/** Between a button and its list. */
+const LIST_GAP = 6
+/** With less room than this on both sides of its button, a list may cover it. */
+const LEAST_LIST = 200
+
+/**
+ * Where the list of a button goes: under it, or above it where there is more room, inside
+ * `bounds`. `height` is less than the list's own where it does not fit: it scrolls.
+ */
+export function placeList({
+  size,
+  button,
+  bounds,
+}: {
+  size: { width: number; height: number }
+  button: Box
+  bounds: Box
+}) {
+  const left = within(button.left, bounds.left, bounds.right - size.width)
+  const below = bounds.bottom - button.bottom - LIST_GAP
+  const above = button.top - LIST_GAP - bounds.top
+  const room = Math.max(below, above)
+  if (room < Math.min(size.height, LEAST_LIST)) {
+    const height = Math.min(size.height, bounds.bottom - bounds.top)
+    return {
+      left,
+      top: within(button.bottom + LIST_GAP, bounds.top, bounds.bottom - height),
+      height,
+    }
+  }
+  if (size.height <= below || below >= above) {
+    return { left, top: button.bottom + LIST_GAP, height: Math.min(size.height, below) }
+  }
+  const height = Math.min(size.height, above)
+  return { left, top: button.top - LIST_GAP - height, height }
+}
+
 /**
  * Where the arrangement pop-up goes: at the foot of its page as drawn; where that would cover a
  * control, below or beside the page. Where no place is clear of everything, one that leaves the
@@ -55,7 +94,6 @@ export function placePopup({ size, page, toolbar, adds, bounds }: Placing) {
     [bounds.left, lowest],
     [bounds.right - size.width, lowest],
   ] as const
-  const within = (value: number, min: number, max: number) => Math.max(min, Math.min(value, max))
   const rated = places.map(([x, y]) => {
     const at = {
       left: within(x, bounds.left, bounds.right - size.width),

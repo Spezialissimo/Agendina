@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react'
-import { placePopup } from './placePopup.ts'
+import { placePopup } from '../app/placePopup.ts'
 
 /** How far the pop-up stays from the window's edges. */
 const MARGIN = 8
