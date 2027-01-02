@@ -76,7 +76,11 @@ const accordion = (
 /** The pages a layout shows, in reading order, e.g. `['week 0', 'day 0']`. */
 const pages = (layout: LayoutNode) =>
   panelsOf(layout).map(({ panel }) =>
-    panel.type === 'note' ? `${panel.kind} ${String(panel.offset)}` : panel.type,
+    panel.type === 'note'
+      ? `${panel.kind} ${String(panel.offset)}`
+      : panel.type === 'pinnedNote'
+        ? `pinned ${panel.noteKey}`
+        : panel.type,
   )
 
 const calendar = (id: string): LayoutNode => ({ type: 'panel', id, panel: { type: 'calendar' } })
@@ -84,6 +88,11 @@ const browser = (id: string): LayoutNode => ({
   type: 'panel',
   id,
   panel: { type: 'notesBrowser' },
+})
+const pinned = (id: string, noteKey: string): LayoutNode => ({
+  type: 'panel',
+  id,
+  panel: { type: 'pinnedNote', noteKey },
 })
 /** The week page, then the day page. */
 const WEEK_AND_DAY = split(
@@ -175,6 +184,32 @@ describe('layoutProblems', () => {
       left: { node: browser('b'), size: 0.3, closeOnBlur: false },
     })
     expect(edit.layoutProblems(inDrawer)).toEqual(['duplicate-page'])
+  })
+
+  it('shows several pinned notes, but each of them once, over every area', () => {
+    const layoutWith = (left: string, drawer: string) =>
+      layoutOf(split('r', 'row', [pinned('a', left), 1], [note('d', 'day', 0), 1]), {
+        left: { node: pinned('b', drawer), size: 0.3, closeOnBlur: false },
+      })
+
+    expect(edit.layoutProblems(layoutWith('root', 'plan'))).toEqual([])
+    expect(edit.layoutProblems(layoutWith('plan', 'plan'))).toEqual(['duplicate-page'])
+  })
+
+  it('accepts a notes browser beside a pinned note, whichever that is', () => {
+    const layout = split(
+      'r',
+      'row',
+      [browser('b'), 1],
+      [pinned('p', 'root'), 1],
+      [note('d', 'day', 0), 1],
+    )
+
+    expect(layoutProblems(layout)).toEqual([])
+  })
+
+  it('needs a page of a day or week, which a pinned note is not', () => {
+    expect(layoutProblems(pinned('p', 'root'))).toEqual(['no-editable-page'])
   })
 
   it.each([
@@ -364,6 +399,15 @@ describe('setPanelContent', () => {
     expect(setPanelContent(withBrowser, 'week', { kind: 'week', offset: 0 })).toEqual(WEEK_AND_DAY)
   })
 
+  it('pins a note in the panel, then another, and shows a page again', () => {
+    const withPin = setPanelContent(WEEK_AND_DAY, 'week', { kind: 'pinnedNote', noteKey: 'plan' })
+    const withOther = setPanelContent(withPin, 'week', { kind: 'pinnedNote', noteKey: 'home' })
+
+    expect(panelsOf(withPin)[0]).toEqual(pinned('week', 'plan'))
+    expect(panelsOf(withOther)[0]).toEqual(pinned('week', 'home'))
+    expect(setPanelContent(withOther, 'week', { kind: 'week', offset: 0 })).toEqual(WEEK_AND_DAY)
+  })
+
   it('refuses a panel that does not exist', () => {
     expect(() => setPanelContent(WEEK_AND_DAY, 'nope', { kind: 'day', offset: 1 })).toThrow(
       /no panel "nope"/,
@@ -436,6 +480,12 @@ describe('addPanel', () => {
     const layout = split('r', 'row', [browser('b'), 0.5], [note('d', 'day', 0), 0.5])
 
     expect(pages(addPanel(layout, 'b', 'right'))).toEqual(['notesBrowser', 'week 0', 'day 0'])
+  })
+
+  it('never adds a pinned note by itself, and counts around one', () => {
+    const layout = split('r', 'row', [pinned('p', 'root'), 0.5], [note('d', 'day', 0), 0.5])
+
+    expect(pages(addPanel(layout, 'p', 'right'))).toEqual(['pinned root', 'week 0', 'day 0'])
   })
 
   it('keeps every page at least the minimum size', () => {
@@ -706,6 +756,7 @@ describe('editing a layout', () => {
     | { op: 'remove'; panel: number }
     | { op: 'content'; panel: number; kind: 'day' | 'week'; offset: number }
     | { op: 'other'; panel: number; kind: 'calendar' | 'notesBrowser' }
+    | { op: 'pin'; panel: number; noteKey: string }
     | { op: 'arrange'; group: number; type: GroupNode['type']; direction: 'row' | 'column' }
     | { op: 'move'; panel: number; target: number; side: 'left' | 'right' | 'top' | 'bottom' }
 
@@ -733,6 +784,11 @@ describe('editing a layout', () => {
       kind: fc.constantFrom('calendar' as const, 'notesBrowser' as const),
     }),
     fc.record({
+      op: fc.constant('pin' as const),
+      panel: fc.nat(),
+      noteKey: fc.constantFrom('root', 'plan', 'home'),
+    }),
+    fc.record({
       op: fc.constant('move' as const),
       panel: fc.nat(),
       target: fc.nat(),
@@ -757,6 +813,9 @@ describe('editing a layout', () => {
     if (s.op === 'remove' && panels.length > 1) next = removePanel(layout, panel)
     if (s.op === 'content') next = setPanelContent(layout, panel, s)
     if (s.op === 'other') next = setPanelContent(layout, panel, { kind: s.kind })
+    if (s.op === 'pin') {
+      next = setPanelContent(layout, panel, { kind: 'pinnedNote', noteKey: s.noteKey })
+    }
     if (s.op === 'move') {
       const target = panels[s.target % panels.length]?.id ?? ''
       if (target !== panel) {

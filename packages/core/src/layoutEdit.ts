@@ -16,14 +16,25 @@ import {
 export type LayoutProblem = 'no-editable-page' | 'duplicate-page'
 
 /**
- * What a panel shows: a page (its kind and distance from the focused day), the calendar or the
- * notes browser.
+ * What a panel shows: a page (its kind and distance from the focused day), the calendar, the notes
+ * browser or a pinned note.
  */
 export type PanelContent =
-  Pick<NotePanel, 'kind' | 'offset'> | { kind: 'calendar' } | { kind: 'notesBrowser' }
+  | Pick<NotePanel, 'kind' | 'offset'>
+  | { kind: 'calendar' }
+  | { kind: 'notesBrowser' }
+  | { kind: 'pinnedNote'; noteKey: string }
 
 export function panelContent(panel: Panel): PanelContent {
-  return panel.type === 'note' ? { kind: panel.kind, offset: panel.offset } : { kind: panel.type }
+  if (panel.type === 'note') return { kind: panel.kind, offset: panel.offset }
+  if (panel.type === 'pinnedNote') return { kind: panel.type, noteKey: panel.noteKey }
+  return { kind: panel.type }
+}
+
+function panelWith(content: PanelContent): Panel {
+  if ('offset' in content) return { type: 'note', kind: content.kind, offset: content.offset }
+  if (content.kind === 'pinnedNote') return { type: content.kind, noteKey: content.noteKey }
+  return { type: content.kind }
 }
 
 /** The panels of a tree, in reading order. */
@@ -33,8 +44,8 @@ function panelsIn(layout: LayoutNode): PanelNode[] {
 
 /**
  * Why a layout cannot be used, if so. A layout needs a page of the selected day or week to write in
- * (offset 0), and shows each page, the calendar and the notes browser once: a note must never have
- * two editors.
+ * (offset 0), and shows each page, the calendar, the notes browser and each pinned note once: a note
+ * must never have two editors.
  */
 export function layoutProblems(layout: Layout): LayoutProblem[] {
   const shown = panelsOf(layout).map(({ panel }) => contentKey(panelContent(panel)))
@@ -66,10 +77,7 @@ function arrangeGroupIn(layout: LayoutNode, groupId: string, arrangement: Arrang
 function setPanelContentIn(layout: LayoutNode, panelId: string, content: PanelContent): LayoutNode {
   return replacePanel(layout, panelId, (panel) => ({
     ...panel,
-    panel:
-      'offset' in content
-        ? { type: 'note', kind: content.kind, offset: content.offset }
-        : { type: content.kind },
+    panel: panelWith(content),
   }))
 }
 
@@ -269,7 +277,8 @@ function replaceGroup(layout: LayoutNode, groupId: string, replacement: GroupNod
 
 /** Names what a panel shows: two panels with the same key show the same page. */
 export function contentKey(content: PanelContent): string {
-  return 'offset' in content ? `${content.kind}:${String(content.offset)}` : content.kind
+  if ('offset' in content) return `${content.kind}:${String(content.offset)}`
+  return content.kind === 'pinnedNote' ? `${content.kind}:${content.noteKey}` : content.kind
 }
 
 function replacePanel(
@@ -323,7 +332,7 @@ function withMinimumSizes(group: GroupNode): GroupNode {
   return setNodeSplitSizes(group, group.id, sizes) as SplitNode
 }
 
-/** The page a new panel shows: never the calendar or the notes browser, chosen on purpose. */
+/** The page a new panel shows: a day or a week, as anything else is chosen on purpose. */
 function freeContent(trees: LayoutNode[]): Pick<NotePanel, 'kind' | 'offset'> {
   const shown = new Set(trees.flatMap(panelsIn).map(({ panel }) => contentKey(panelContent(panel))))
   const free = (content: PanelContent) => !shown.has(contentKey(content))

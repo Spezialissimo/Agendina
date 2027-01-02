@@ -10,6 +10,7 @@ import {
   type LegacyNode,
 } from '@agendina/core'
 import { z } from 'zod'
+import { NoteId } from './notes.ts'
 
 const NotePanelSchema = z.object({
   type: z.literal('note'),
@@ -21,10 +22,13 @@ const CalendarPanelSchema = z.strictObject({ type: z.literal('calendar') })
 
 const NotesBrowserPanelSchema = z.strictObject({ type: z.literal('notesBrowser') })
 
+const PinnedNotePanelSchema = z.strictObject({ type: z.literal('pinnedNote'), noteKey: NoteId })
+
 const PanelSchema = z.discriminatedUnion('type', [
   NotePanelSchema,
   CalendarPanelSchema,
   NotesBrowserPanelSchema,
+  PinnedNotePanelSchema,
 ])
 
 const LegacyPanelSchema = z.discriminatedUnion('type', [

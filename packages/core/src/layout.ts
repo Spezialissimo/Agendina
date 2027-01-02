@@ -26,7 +26,13 @@ export interface NotesBrowserPanel {
   type: 'notesBrowser'
 }
 
-export type Panel = NotePanel | CalendarPanel | NotesBrowserPanel
+/** Always the same note, which may have been deleted since. */
+export interface PinnedNotePanel {
+  type: 'pinnedNote'
+  noteKey: string
+}
+
+export type Panel = NotePanel | CalendarPanel | NotesBrowserPanel | PinnedNotePanel
 
 export interface PanelNode {
   type: 'panel'
@@ -127,7 +133,12 @@ export interface NotesBrowserView {
   type: 'notesBrowser'
 }
 
-export type PanelView = NoteView | CalendarView | NotesBrowserView
+export interface PinnedNoteView {
+  type: 'pinnedNote'
+  noteKey: string
+}
+
+export type PanelView = NoteView | CalendarView | NotesBrowserView | PinnedNoteView
 
 export type ResolvedNode =
   | { type: 'panel'; id: string; view: PanelView }
@@ -289,6 +300,8 @@ function resolvePanel(panel: Panel, focus: DayKey, rule: WeekRule): PanelView {
       return { type: 'calendar', focus }
     case 'notesBrowser':
       return { type: 'notesBrowser' }
+    case 'pinnedNote':
+      return { type: 'pinnedNote', noteKey: panel.noteKey }
   }
 }
 

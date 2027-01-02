@@ -134,6 +134,27 @@ describe('resolveLayout', () => {
     }
   })
 
+  it('shows a pinned note on every day alike, as no page of the day', () => {
+    const layout = row(
+      'r',
+      [{ type: 'panel', id: 'p', panel: { type: 'pinnedNote', noteKey: 'plan' } }, 1],
+      [note('d', 'day', 0), 1],
+    )
+
+    for (const day of ['2026-10-24', '2027-01-01']) {
+      const resolved = resolveLayout(layout, day, ISO_WEEK)
+
+      const [first] = resolved.type === 'panel' ? [] : resolved.children
+      expect(first?.node).toEqual({
+        type: 'panel',
+        id: 'p',
+        view: { type: 'pinnedNote', noteKey: 'plan' },
+      })
+      expect(selectedNote(resolved, 'day')).toMatchObject({ key: day })
+      expect(selectedNote(resolved, 'week')).toBeUndefined()
+    }
+  })
+
   it('finds the selected page of a kind among its neighbours', () => {
     const layout = row('r', [note('yesterday', 'day', -1), 1], [note('today', 'day', 0), 1])
 

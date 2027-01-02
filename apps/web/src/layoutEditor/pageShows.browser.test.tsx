@@ -1,4 +1,4 @@
-import type { PanelContent } from '@agendina/core'
+import { ROOT_NOTE, type PanelContent } from '@agendina/core'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { page, userEvent } from 'vitest/browser'
 import { render } from 'vitest-browser-react'
@@ -13,7 +13,12 @@ async function open(place: CSSProperties, current = DAY) {
   const onChoose = vi.fn<(content: PanelContent) => void>()
   await render(
     <div className="editor-page" style={{ position: 'fixed', width: 150, ...place }}>
-      <PageShows current={current} unavailable={new Set(['week:0'])} onChoose={onChoose} />
+      <PageShows
+        current={current}
+        toPin={ROOT_NOTE}
+        unavailable={new Set(['week:0'])}
+        onChoose={onChoose}
+      />
     </div>,
   )
   await userEvent.click(page.getByRole('button', { name: /^Page shows/ }))
@@ -70,7 +75,7 @@ describe('the list of what a page shows, in a real browser', () => {
     expect(list().scrollHeight).toBeGreaterThan(list().clientHeight)
 
     await userEvent.keyboard('{End}')
-    expect(active().textContent).toContain('Notes browser')
+    expect(active().textContent).toContain('Pinned note')
     expectActiveInView()
 
     await userEvent.keyboard('{Home}')
@@ -105,7 +110,7 @@ describe('the list of what a page shows, in a real browser', () => {
 
     await page.viewport(900, 300)
     await userEvent.keyboard('{End}{Home}{End}')
-    expect(active().textContent).toContain('Notes browser')
+    expect(active().textContent).toContain('Pinned note')
   })
 
   it('is closed by its button, and opened by it again', async () => {

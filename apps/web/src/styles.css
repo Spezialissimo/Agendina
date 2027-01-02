@@ -1836,6 +1836,28 @@ button.week-grid-row[aria-current] {
   background: var(--rule);
 }
 
+/* The tree to choose a pinned note from: placed by ChoosePinned.tsx, and scrolls. */
+.choose-pinned {
+  position: absolute;
+  z-index: 7;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  padding: 6px;
+  outline: none;
+  cursor: default;
+}
+
+.choose-pinned > .tree-picker {
+  min-height: 0;
+}
+
+.choose-pinned > p {
+  margin: 0;
+  padding: 10px;
+  color: var(--soft);
+}
+
 .editor-toolbar .editor-move {
   gap: 6px;
   padding: 0 8px;
@@ -2362,6 +2384,10 @@ button.week-grid-row[aria-current] {
   min-height: 0;
 }
 
+.not-covered {
+  display: contents;
+}
+
 .covered-page {
   display: flex;
   flex: none;
@@ -2668,6 +2694,36 @@ button.week-grid-row[aria-current] {
   }
 }
 
+/* A very narrow one, where they do not fit beside each other: the tools have a row of their own above
+   the title, as in the header of a day. */
+@container note-page (max-width: 233.98px) {
+  .note-header {
+    grid-template:
+      'place more' minmax(36px, auto)
+      'tools tools' auto
+      'title title' auto
+      'new new' auto / minmax(0, 1fr) auto;
+  }
+
+  .note-header[data-top] {
+    grid-template:
+      'tools' auto
+      'title' auto
+      'new' auto / minmax(0, 1fr);
+  }
+
+  .note-header .note-new,
+  .note-header[data-top] .note-new {
+    justify-self: start;
+  }
+
+  .note-header .page-tools,
+  .note-header[data-top] .page-tools {
+    min-height: 0;
+    margin: 0;
+  }
+}
+
 .note-notice {
   margin: 12px 0 0;
 }
@@ -2838,6 +2894,43 @@ button.week-grid-row[aria-current] {
 
 .page-preview.note-page .page-preview-content {
   flex: none;
+}
+
+/* Its first row is where the path of a note is. */
+.page-preview.pinned-preview {
+  padding-top: 18px;
+}
+
+.pinned-mark {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  margin: 0;
+  color: var(--soft);
+}
+
+.pinned-mark svg {
+  width: 16px;
+  height: 16px;
+}
+
+.note-header .pinned-mark {
+  grid-area: place;
+}
+
+.pinned-deleted > p {
+  max-width: 420px;
+  margin: 8px 0 20px;
+  font-size: 15px;
+  line-height: 23px;
+}
+
+.pinned-choose {
+  margin: 8px 0 0;
+  font-size: 15px;
+  line-height: 23px;
 }
 
 .note-page > .page-preview-content > .markdown-view.editor {

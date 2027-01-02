@@ -1,4 +1,5 @@
 import {
+  ROOT_NOTE,
   contentKey,
   layoutProblems,
   panelContent,
@@ -8,6 +9,7 @@ import {
   setPanelContent,
   type Edge,
   type Layout,
+  type NoteTree,
   type PanelContent,
 } from '@agendina/core'
 
@@ -20,6 +22,7 @@ const OFFSETS = {
 export function contentLabel(content: PanelContent): string {
   if (content.kind === 'calendar') return 'Calendar'
   if (content.kind === 'notesBrowser') return 'Notes browser'
+  if (content.kind === 'pinnedNote') return 'Pinned note'
   const { kind, offset } = content
   if (offset === 0) return `Selected ${kind}`
   const side = offset < 0 ? 'before' : 'after'
@@ -30,7 +33,8 @@ export function contentLabel(content: PanelContent): string {
 
 /** The line under a choice whose name does not say enough. */
 export function contentExplanation(content: PanelContent): string | undefined {
-  return content.kind === 'notesBrowser' ? 'Any note, with its path to move around' : undefined
+  if (content.kind === 'notesBrowser') return 'Any note, with its path to move around'
+  return content.kind === 'pinnedNote' ? 'Always the same note' : undefined
 }
 
 /** What the page `panelId` is called: what it shows. */
@@ -48,8 +52,35 @@ export function allowed(change: () => Layout): boolean {
   }
 }
 
-/** What a page showing `current` can be set to, in the sections of its list. */
-export function choicesFor(current: PanelContent): PanelContent[][] {
+/** What tells the choices of a list apart: "Pinned note" is one, whichever the note. */
+export const choiceKey = (content: PanelContent): string =>
+  content.kind === 'pinnedNote' ? content.kind : contentKey(content)
+
+/** The notes pinned in `layout`, but for the page `except`. */
+export function pinnedNotes(layout: Layout, except?: string): Set<string> {
+  return new Set(
+    panelsOf(layout).flatMap(({ id, panel }) =>
+      panel.type === 'pinnedNote' && id !== except ? [panel.noteKey] : [],
+    ),
+  )
+}
+
+/**
+ * The note that "Pinned note" starts on: "Notes", or the first that no page has pinned. "Notes" also
+ * where there is none, or none is known (`tree`): the choice is then not available.
+ */
+export function firstToPin(layout: Layout, tree: NoteTree | undefined): string {
+  const pinned = pinnedNotes(layout)
+  return (
+    [ROOT_NOTE, ...(tree?.within(ROOT_NOTE) ?? [])].find((key) => !pinned.has(key)) ?? ROOT_NOTE
+  )
+}
+
+/**
+ * What a page showing `current` can be set to, in the sections of its list; `toPin` is the note that
+ * "Pinned note" starts on.
+ */
+export function choicesFor(current: PanelContent, toPin: string): PanelContent[][] {
   const pagesOf = (kind: keyof typeof OFFSETS): PanelContent[] => {
     const offsets = OFFSETS[kind]
     // A page set elsewhere (the API) is still shown.
@@ -59,23 +90,28 @@ export function choicesFor(current: PanelContent): PanelContent[][] {
         : [...offsets, current.offset].sort((a, b) => Math.abs(a) - Math.abs(b) || a - b)
     return all.map((offset) => ({ kind, offset }))
   }
-  return [[...pagesOf('day'), ...pagesOf('week'), { kind: 'calendar' }], [{ kind: 'notesBrowser' }]]
+  const pinned: PanelContent =
+    current.kind === 'pinnedNote' ? current : { kind: 'pinnedNote', noteKey: toPin }
+  return [
+    [...pagesOf('day'), ...pagesOf('week'), { kind: 'calendar' }],
+    [{ kind: 'notesBrowser' }, pinned],
+  ]
 }
 
-/** The `contentKey`s of the pages that page `panelId` cannot be set to. */
-export function unavailableFor(layout: Layout, panelId: string): Set<string> {
+/** The `choiceKey`s of what page `panelId` cannot be set to. */
+export function unavailableFor(layout: Layout, panelId: string, toPin: string): Set<string> {
   const node = panelsOf(layout).find((p) => p.id === panelId)
   if (node === undefined) return new Set()
-  const current = contentKey(panelContent(node.panel))
+  const current = panelContent(node.panel)
   return new Set(
-    choicesFor(panelContent(node.panel))
+    choicesFor(current, toPin)
       .flat()
       .filter(
         (content) =>
-          contentKey(content) !== current &&
+          contentKey(content) !== contentKey(current) &&
           !allowed(() => setPanelContent(layout, panelId, content)),
       )
-      .map(contentKey),
+      .map(choiceKey),
   )
 }
 

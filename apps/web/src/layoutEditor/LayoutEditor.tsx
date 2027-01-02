@@ -55,8 +55,22 @@ interface Props {
 /** What the focus is to be put on once the change that was made is on show. */
 interface FocusRequest {
   panelId: string
-  /** Its frame, its Move button, or the arrangement that is pressed. */
-  part: 'frame' | 'move' | 'arrangement'
+  /** Its frame, its Move button, the one for its pinned note, or the arrangement that is pressed. */
+  part: 'frame' | 'move' | 'pinned' | 'arrangement'
+}
+
+/** The accordion children around the page, by accordion id: open, they show it. */
+function childrenAround(layout: Layout, panelId: string): Record<string, string> {
+  const around: Record<string, string> = {}
+  const walk = (node: LayoutNode) => {
+    if (node.type === 'panel') return
+    for (const child of node.children) {
+      if (node.type === 'accordion' && holds(child.node, panelId)) around[node.id] = child.node.id
+      walk(child.node)
+    }
+  }
+  treesOf(layout).forEach(walk)
+  return around
 }
 
 /**
@@ -65,31 +79,24 @@ interface FocusRequest {
  */
 export function LayoutEditor(props: Props) {
   const { draft, focus, weekRule, onRename, onChange, onSave, onClose } = props
-  const { layout, name, original } = draft
+  const { layout, name, original, choosePinned } = draft
   const root = useRef<HTMLElement>(null)
   const pages = useRef<HTMLDivElement>(null)
-  const [selected, setSelected] = useState<string>()
+  const [selected, setSelected] = useState(choosePinned)
   const [arrangeClosed, setArrangeClosed] = useState(false)
-  const [opened, setOpened] = useState<Record<string, string>>({})
+  const [opened, setOpened] = useState<Record<string, string>>(() =>
+    choosePinned === undefined ? {} : childrenAround(layout, choosePinned),
+  )
   const [saving, setSaving] = useState(false)
   const [saveFailed, setSaveFailed] = useState(false)
   const [saved, setSaved] = useState<{ id: string }>()
-  const focusRequest = useRef<FocusRequest>(undefined)
+  const focusRequest = useRef<FocusRequest | undefined>(
+    choosePinned === undefined ? undefined : { panelId: choosePinned, part: 'pinned' },
+  )
 
   /** Opens the accordion children around the page. */
   const reveal = (next: Layout, panelId: string) => {
-    const openings: Record<string, string> = {}
-    const walk = (node: LayoutNode) => {
-      if (node.type === 'panel') return
-      for (const child of node.children) {
-        if (node.type === 'accordion' && holds(child.node, panelId)) {
-          openings[node.id] = child.node.id
-        }
-        walk(child.node)
-      }
-    }
-    treesOf(next).forEach(walk)
-    setOpened((current) => ({ ...current, ...openings }))
+    setOpened((current) => ({ ...current, ...childrenAround(next, panelId) }))
   }
 
   const { said, say } = useAnnouncer()
@@ -257,9 +264,9 @@ export function LayoutEditor(props: Props) {
   }, [saved])
 
   // On opening, the focus is on the editor itself: a screen reader says where it is, the name is
-  // one Tab on, and no keyboard comes up on a tablet.
+  // one Tab on, and no keyboard comes up on a tablet. Unless it opened to choose a pinned note.
   useEffect(() => {
-    root.current?.focus()
+    if (root.current?.contains(document.activeElement) !== true) root.current?.focus()
   }, [])
   const unusable = layoutProblems(layout).length > 0
   const save = async () => {

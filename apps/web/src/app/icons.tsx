@@ -99,6 +99,15 @@ export function DateIcon() {
   )
 }
 
+/** A pin: a note that stays where it is. */
+export function PinIcon() {
+  return (
+    <Icon viewBox="0 0 16 16">
+      <path d="M6 2.5h4M6.7 2.5v4L4.5 9.3h7L9.3 6.5v-4M8 9.3v4.2" />
+    </Icon>
+  )
+}
+
 /** Six dots: something to take hold of. */
 export function GripIcon() {
   return (

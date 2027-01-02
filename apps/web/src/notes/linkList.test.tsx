@@ -7,6 +7,7 @@ import { Api } from '../api/client.ts'
 import {
   cursorPosition,
   editorText,
+  insertAtCursor,
   placeCursor,
   replaceText,
   typeAtCursor,
@@ -473,7 +474,11 @@ describe('the list that "[[" opens', () => {
 
     it('cuts a title that is too long', async () => {
       const { day } = await open()
-      typeAtCursor(day, `[[${'long '.repeat(41)}`)
+      // Letter by letter, with the list looked through for each, it takes seconds.
+      typeAtCursor(day, '[[long ')
+      insertAtCursor(day, 'long '.repeat(39))
+      typeAtCursor(day, 'long ')
+      expect(editorText(day)).toBe(`[[${'long '.repeat(41)}`)
       press(day, 'Enter')
       await waitFor(async () => {
         expect((await titles()).at(-1)).toHaveLength(199)

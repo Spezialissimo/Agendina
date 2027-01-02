@@ -10,11 +10,16 @@ import {
 } from '@agendina/core'
 import { createContext, useContext, useLayoutEffect, useSyncExternalStore } from 'react'
 
+/** Whether the cursor goes in a title: at its end, or with this selection. */
+export type InTitle = boolean | readonly [start: number, end: number]
+
 /** The page whose editor should get keyboard focus once it is ready. */
 export interface FocusRequest extends PageRef {
   id: number
   /** The panel it is for, where that matters: a note can be in two, and is written in in one. */
   panel?: string | undefined
+  /** The cursor goes in the title of the note, not in its text. */
+  inTitle?: InTitle | undefined
   /** The day navigated to; the request lapses when another day is opened. */
   day: DayKey
 }
@@ -143,8 +148,11 @@ export class PageFocus {
     return () => this.listeners.delete(listener)
   }
 
-  request({ kind, key, panel }: PageRef & { panel?: string }, day: DayKey): void {
-    this.set({ id: this.nextId++, kind, key, panel, day })
+  request(
+    { kind, key, panel, inTitle }: PageRef & { panel?: string; inTitle?: InTitle | undefined },
+    day: DayKey,
+  ): void {
+    this.set({ id: this.nextId++, kind, key, panel, inTitle, day })
   }
 
   /** Ends request `id` (fulfilled), or the current one. */
@@ -247,6 +255,8 @@ export function useWritingPage(page: ShownPage): boolean {
 /** A focus request as the editor it is for sees it. */
 export interface EditorFocusRequest {
   id: number
+  /** The cursor goes in the title, not in the text. */
+  inTitle?: InTitle | undefined
   /** False once cancelled, which can happen before the editor has rendered without it. */
   pending: () => boolean
   done: () => void
@@ -259,9 +269,10 @@ export function useFocusRequest(page: PageRef, panel: string): EditorFocusReques
   if (request === undefined || request.kind !== page.kind || request.key !== page.key)
     return undefined
   if (request.panel !== undefined && request.panel !== panel) return undefined
-  const { id } = request
+  const { id, inTitle } = request
   return {
     id,
+    inTitle,
     pending: () => store.get()?.id === id,
     done: () => {
       store.cancel(id)

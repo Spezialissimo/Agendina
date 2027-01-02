@@ -16,7 +16,12 @@ import { PlusIcon } from '../app/icons.tsx'
 import type { SaveStatus } from '../editor/autosave.ts'
 import { rememberTitle, WRITTEN_IN } from '../editor/focusedEditor.ts'
 import { noteQuery, useNoteDocument } from '../editor/useNoteDocument.ts'
-import { useFocusRequest, usePageFocus, useWritingPage } from '../planner/pageFocus.ts'
+import {
+  useFocusRequest,
+  usePageFocus,
+  useWritingPage,
+  type EditorFocusRequest,
+} from '../planner/pageFocus.ts'
 import { PageText, PageTools } from '../planner/PageText.tsx'
 import { useTextSize } from '../planner/textSize.ts'
 import { DeleteNoteDialog } from './DeleteNoteDialog.tsx'
@@ -218,6 +223,7 @@ function NoteContent({
   const page = { kind: 'note', key: noteKey } as const
   const document = useNoteDocument('note', noteKey)
   const focusRequest = useFocusRequest(page, panelId)
+  const isForTitle = focusRequest !== undefined && (focusRequest.inTitle ?? false) !== false
   // Where the save status goes, in the header.
   const [statusSlot, setStatusSlot] = useState<HTMLElement | null>(null)
 
@@ -242,7 +248,7 @@ function NoteContent({
   }
   return (
     <>
-      <header className="note-header" data-top={noteKey === ROOT_NOTE || undefined}>
+      <header className="note-header" data-top={place === undefined || undefined}>
         {place}
         {noteKey === ROOT_NOTE ? (
           <h2 className="note-title">{ROOT_TITLE}</h2>
@@ -251,6 +257,7 @@ function NoteContent({
             title={title.title}
             state={titleLoaded ? 'loaded' : document.isError ? 'failed' : 'loading'}
             autoFocus={startsInTitle}
+            focusRequest={isForTitle ? focusRequest : undefined}
             onChange={title.edit}
             onEnter={() => {
               section.current?.querySelector<HTMLElement>('[data-editor] .cm-content')?.focus()
@@ -276,7 +283,7 @@ function NoteContent({
         status={STATUSES.find((each) => each === document.status || each === title.status)}
         label={label}
         placeholder="Write something…"
-        focusRequest={focusRequest}
+        focusRequest={isForTitle ? undefined : focusRequest}
         writing={writing}
         statusSlot={statusSlot}
       >
@@ -295,6 +302,7 @@ function TitleField({
   title,
   state,
   autoFocus,
+  focusRequest,
   onChange,
   onEnter,
 }: {
@@ -302,6 +310,7 @@ function TitleField({
   /** Until it is loaded, it can hold the cursor but not be changed. */
   state: keyof typeof HINTS
   autoFocus: boolean
+  focusRequest: EditorFocusRequest | undefined
   onChange: (title: string) => void
   onEnter: () => void
 }) {
@@ -315,6 +324,16 @@ function TitleField({
   useLayoutEffect(() => {
     if (focusFirst) field.current?.focus({ preventScroll: true })
   }, [focusFirst])
+  useLayoutEffect(() => {
+    if (focusRequest?.pending() !== true) return
+    const { inTitle } = focusRequest
+    const end = field.current?.value.length ?? 0
+    field.current?.focus({ preventScroll: true })
+    field.current?.setSelectionRange(
+      ...(typeof inTitle === 'object' ? inTitle : ([end, end] as const)),
+    )
+    focusRequest.done()
+  }, [focusRequest])
   useLayoutEffect(() => {
     if (cursor.current === undefined) return
     field.current?.setSelectionRange(cursor.current, cursor.current)

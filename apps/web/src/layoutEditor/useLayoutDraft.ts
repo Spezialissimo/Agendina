@@ -20,6 +20,8 @@ export interface LayoutDraft {
   original: { layout: Layout; name: string }
   /** The day of the editor's address. */
   day: DayKey
+  /** The panel that the editor opens on, to choose the note it has pinned. */
+  choosePinned?: string | undefined
 }
 
 interface Options {
@@ -54,8 +56,14 @@ export function useLayoutDraft({ routeDay, currentDay, layouts, active, screen }
     returned: () => {
       setReturnTo(undefined)
     },
-    /** Opens the editor on layout `id`, or on a new layout made from the one on show. */
-    start: (id: string | undefined, { fromSettings }: { fromSettings: boolean }) => {
+    /**
+     * Opens the editor on layout `id`, or on a new layout made from the one on show; with
+     * `choosePinned`, on that panel of it, with the button that chooses its pinned note focused.
+     */
+    start: (
+      id: string | undefined,
+      { fromSettings, choosePinned }: { fromSettings: boolean; choosePinned?: string },
+    ) => {
       // Layouts are made on the desktop only: the phone shows its preset.
       if (screen !== 'desktop' || layouts === undefined || active === undefined) return
       const edited = layoutsFor(layouts, 'desktop').find((l) => l.id === id)
@@ -67,7 +75,7 @@ export function useLayoutDraft({ routeDay, currentDay, layouts, active, screen }
             ? copyName(layouts, edited.name)
             : edited.name
       const day = currentDay()
-      setDraft({ editing: id, layout, name, original: { layout, name }, day })
+      setDraft({ editing: id, layout, name, original: { layout, name }, day, choosePinned })
       void navigate(layoutEditPath(day), { state: { fromSettings } })
     },
     change: (layout: Layout) => {

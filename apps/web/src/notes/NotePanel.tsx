@@ -1,7 +1,7 @@
 import type { Note } from '@agendina/contract'
 import { ROOT_NOTE, buildNoteTree, type NoteTree, type TreeNote } from '@agendina/core'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ApiError } from '../api/client.ts'
 import { useApi } from '../app/AppProviders.tsx'
 import { useSession } from '../auth/session.ts'
@@ -48,6 +48,7 @@ export function NotePanel({
   panelId,
   noteKey: key,
   selected = false,
+  place,
   onOpen,
   showMade,
   takeBack,
@@ -57,6 +58,8 @@ export function NotePanel({
   noteKey: string
   /** It lies over the page of the selected day or week. */
   selected?: boolean
+  /** What to say of where it is, instead of its path. */
+  place?: ReactNode
   /** A level of the path or a note inside was chosen. */
   onOpen: (key: string) => void
   /** Shows a note made just now in place of this one. */
@@ -71,8 +74,11 @@ export function NotePanel({
   const session = useSession()
   const { tree } = useNoteTree()
   const levels = useLevels(key)
-  // The note made here last: the cursor starts in its title.
-  const [made, setMade] = useState<string>()
+  // The note made here last: the cursor starts in its title, until another note shows here. It can take
+  // a moment until it shows itself.
+  const [made, setMade] = useState<{ key: string; isShown: boolean }>()
+  if (made?.key === key && !made.isShown) setMade({ key, isShown: true })
+  if (made?.isShown === true && made.key !== key) setMade(undefined)
   // The note on show when making one inside it failed, to say so until it is left. The way back to it
   // from the one that was not made can take a moment.
   const [failed, setFailed] = useState<{ in: string; made?: string }>()
@@ -97,7 +103,7 @@ export function NotePanel({
     // Shown and written in at once. What is typed is saved also if the request below fails: a
     // save makes a note that is not there.
     queryClient.setQueryData<Note | null>(queryKey, draftNote(added, parent))
-    setMade(added)
+    setMade({ key: added, isShown: false })
     setFailed(undefined)
     showMade(added)
     try {
@@ -117,7 +123,7 @@ export function NotePanel({
       panelId={panelId}
       noteKey={key}
       selected={selected}
-      place={key === ROOT_NOTE ? undefined : <NotePath levels={levels} onOpen={open} />}
+      place={place ?? (key === ROOT_NOTE ? undefined : <NotePath levels={levels} onOpen={open} />)}
       notice={
         failed?.in === key && (
           <p className="note-notice" role="alert">
@@ -125,7 +131,7 @@ export function NotePanel({
           </p>
         )
       }
-      startsInTitle={made === key}
+      startsInTitle={made?.key === key}
       onOpen={open}
       onNewNote={() => void newNote()}
       onGone={() => {

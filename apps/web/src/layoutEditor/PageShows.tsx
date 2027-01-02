@@ -1,7 +1,6 @@
-import { contentKey, type PanelContent } from '@agendina/core'
+import type { PanelContent } from '@agendina/core'
 import {
   Fragment,
-  useEffect,
   useEffectEvent,
   useId,
   useLayoutEffect,
@@ -12,7 +11,8 @@ import {
   type RefObject,
 } from 'react'
 import { CheckIcon, ListIcon } from '../app/icons.tsx'
-import { choicesFor, contentExplanation, contentLabel } from './pageChoices.ts'
+import { choiceKey, choicesFor, contentExplanation, contentLabel } from './pageChoices.ts'
+import { usePressElsewhere } from './usePressElsewhere.ts'
 import { placeList } from '../app/placePopup.ts'
 import { useTypeAhead } from '../app/typeAhead.ts'
 
@@ -24,13 +24,15 @@ const positionOf = (event: MouseEvent) => `${String(event.clientX)},${String(eve
 
 interface Props {
   current: PanelContent
-  /** The `contentKey`s of the choices that would not work now. */
+  /** The note that "Pinned note" starts on. */
+  toPin: string
+  /** The `choiceKey`s of the choices that would not work now. */
   unavailable: ReadonlySet<string>
   onChoose: (content: PanelContent) => void
 }
 
 /** What a page shows: a button that says it, and opens the list of what else it can show. */
-export function PageShows({ current, unavailable, onChoose }: Props) {
+export function PageShows({ current, toPin, unavailable, onChoose }: Props) {
   const [open, setOpen] = useState(false)
   // Where the pointer was when it opened the list, if it did.
   const [openedAt, setOpenedAt] = useState<string>()
@@ -38,17 +40,9 @@ export function PageShows({ current, unavailable, onChoose }: Props) {
   const button = useRef<HTMLButtonElement>(null)
   const label = contentLabel(current)
 
-  // Also a finger's tap on something that does not take the focus.
-  useEffect(() => {
-    if (!open) return
-    const pressed = (event: PointerEvent) => {
-      if (root.current?.contains(event.target as Node) !== true) setOpen(false)
-    }
-    window.addEventListener('pointerdown', pressed, true)
-    return () => {
-      window.removeEventListener('pointerdown', pressed, true)
-    }
-  }, [open])
+  usePressElsewhere(root, open, () => {
+    setOpen(false)
+  })
 
   /** Closes the list with the focus back on its button. */
   const close = () => {
@@ -91,12 +85,13 @@ export function PageShows({ current, unavailable, onChoose }: Props) {
       {open && (
         <ChoiceList
           current={current}
+          toPin={toPin}
           unavailable={unavailable}
           button={button}
           openedAt={openedAt}
           onChoose={(content) => {
             close()
-            if (contentKey(content) !== contentKey(current)) onChoose(content)
+            if (choiceKey(content) !== choiceKey(current)) onChoose(content)
           }}
           onClose={close}
           onLeave={() => {
@@ -111,6 +106,7 @@ export function PageShows({ current, unavailable, onChoose }: Props) {
 /** The open list, which has the focus: `aria-activedescendant` is the choice the keys are on. */
 function ChoiceList({
   current,
+  toPin,
   unavailable,
   button,
   openedAt,
@@ -126,11 +122,11 @@ function ChoiceList({
 }) {
   const id = useId()
   const list = useRef<HTMLUListElement>(null)
-  const sections = choicesFor(current)
+  const sections = choicesFor(current, toPin)
   // Those the keys go to: a choice that is not available is passed over.
-  const available = sections.flat().filter((content) => !unavailable.has(contentKey(content)))
-  const [active, setActive] = useState(contentKey(current))
-  const at = available.findIndex((content) => contentKey(content) === active)
+  const available = sections.flat().filter((content) => !unavailable.has(choiceKey(content)))
+  const [active, setActive] = useState(choiceKey(current))
+  const at = available.findIndex((content) => choiceKey(content) === active)
   // Where the pointer was last seen: only one that has moved takes the choice from the keys. Safari
   // says it moved when the list scrolls under it.
   const pointer = useRef(openedAt)
@@ -174,7 +170,7 @@ function ChoiceList({
   }, [id, active])
 
   const goTo = (content: PanelContent | undefined) => {
-    if (content !== undefined) setActive(contentKey(content))
+    if (content !== undefined) setActive(choiceKey(content))
   }
 
   const typeAhead = useTypeAhead()
@@ -218,10 +214,10 @@ function ChoiceList({
         <Fragment key={section}>
           {section > 0 && <li role="presentation" />}
           {contents.map((content) => {
-            const key = contentKey(content)
+            const key = choiceKey(content)
             const explanation = contentExplanation(content)
             const disabled = unavailable.has(key)
-            const selected = key === contentKey(current)
+            const selected = key === choiceKey(current)
             return (
               <li
                 key={key}

@@ -2,6 +2,7 @@ import { NoteId } from '@agendina/contract'
 import {
   ROOT_NOTE,
   coversOn,
+  withoutCover,
   type Covers,
   type DayKey,
   type NoteTree,
@@ -339,6 +340,9 @@ interface OpenNotesHere {
   currentDay: () => DayKey
   /** Note `key` turned out to be deleted, and was taken off the screen. */
   onGone: (key: string) => void
+  /** The pinned notes that turned out to be deleted: their panels say so. */
+  deletedPins: ReadonlySet<string>
+  setPinDeleted: (key: string, isDeleted: boolean) => void
 }
 
 export const OpenNotesContext = createContext<OpenNotesHere | undefined>(undefined)
@@ -360,11 +364,6 @@ function withNoteAt(open: OpenNotes, place: Place, note: string): OpenNotes {
   const cover = open.covers[place.over]
   if (cover === undefined) return open
   return { ...open, covers: { ...open.covers, [place.over]: { ...cover, note } } }
-}
-
-function uncovered(open: OpenNotes, panelId: string): OpenNotes {
-  const covers = Object.entries(open.covers).filter(([id]) => id !== panelId)
-  return { ...open, covers: Object.fromEntries(covers) }
 }
 
 export function useOpenNotesActions() {
@@ -423,7 +422,7 @@ export function useOpenNotesActionsIn(layoutId: string, currentDay: () => DayKey
       /** Takes the note off the page in panel `panelId`; Back returns to it. */
       uncover: (panelId: string) => {
         const open = now()
-        if (open.covers[panelId] !== undefined) show(uncovered(open, panelId))
+        if (open.covers[panelId] !== undefined) show(withoutCover(open, panelId))
       },
       /**
        * The same for `note`, which is gone: Back does not return to it. False when `takeBack` is
@@ -432,7 +431,8 @@ export function useOpenNotesActionsIn(layoutId: string, currentDay: () => DayKey
       dropCover: (panelId: string, note: string): boolean => {
         if (takingBack === note) return false
         const open = now()
-        if (open.covers[panelId]?.note === note) show(uncovered(open, panelId), { replace: true })
+        if (open.covers[panelId]?.note === note)
+          show(withoutCover(open, panelId), { replace: true })
         return true
       },
       /**

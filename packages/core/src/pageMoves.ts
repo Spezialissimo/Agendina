@@ -10,6 +10,7 @@ import {
   type Edge,
   type NotesBrowserView,
   type NoteView,
+  type PinnedNoteView,
   type ResolvedLayout,
   type ResolvedNode,
 } from './layout.ts'
@@ -24,10 +25,10 @@ interface Rect {
   bottom: number
 }
 
-/** A panel with a page to write in: a day, a week or the notes browser. */
+/** A panel with a page to write in: a day, a week, the notes browser or a pinned note. */
 export interface PagePanel {
   panel: string
-  view: NoteView | NotesBrowserView
+  view: NoteView | NotesBrowserView | PinnedNoteView
 }
 
 interface PlacedPage extends PagePanel {

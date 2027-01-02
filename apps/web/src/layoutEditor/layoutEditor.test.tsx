@@ -1768,7 +1768,7 @@ describe('layout editor', () => {
       document.getElementById(choiceList()?.getAttribute('aria-activedescendant') ?? '')
     const arrangement = () => screen.queryByRole('group', { name: /^Arrange with / })
 
-    it('says what the page shows, and offers the pages, the calendar and the notes browser', async () => {
+    it('says what the page shows, and offers the pages, the calendar and the notes', async () => {
       const { user } = await editLayout()
       const button = await shows(user, 'Selected day')
       expect(button).toHaveAccessibleName('Page shows: Selected day')
@@ -1795,6 +1795,7 @@ describe('layout editor', () => {
         '2 weeks after',
         'Calendar',
         'Notes browserAny note, with its path to move around',
+        'Pinned noteAlways the same note',
       ])
       // The one on show is ticked, and is where the keys start.
       expect(all().filter((o) => o.getAttribute('aria-selected') === 'true')).toEqual([
@@ -1891,9 +1892,9 @@ describe('layout editor', () => {
       await user.keyboard('{ArrowDown}{ArrowDown}')
       expect(active()).toHaveTextContent('Week before')
       await user.keyboard('{End}')
-      expect(active()).toHaveTextContent('Notes browser')
+      expect(active()).toHaveTextContent('Pinned note')
       await user.keyboard('{ArrowDown}')
-      expect(active()).toHaveTextContent('Notes browser')
+      expect(active()).toHaveTextContent('Pinned note')
       // The first one, the selected day, is on the screen already.
       await user.keyboard('{Home}')
       expect(active()).toHaveTextContent('Day before')
@@ -1965,7 +1966,7 @@ describe('layout editor', () => {
       const { user } = await editLayout()
       await openChoices(user, 'Selected week')
 
-      await user.keyboard(`{End}{ArrowUp}${key}`)
+      await user.keyboard(`{End}{ArrowUp}{ArrowUp}${key}`)
 
       expect(choiceList()).not.toBeInTheDocument()
       expect(panelNames()).toEqual(['Calendar panel', 'Selected day panel'])

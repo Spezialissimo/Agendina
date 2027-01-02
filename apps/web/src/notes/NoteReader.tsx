@@ -1,11 +1,11 @@
 import { ROOT_NOTE, ROOT_TITLE } from '@agendina/core'
 import { useQuery } from '@tanstack/react-query'
-import { useEffect, useRef } from 'react'
+import { useRef } from 'react'
 import { useApi } from '../app/AppProviders.tsx'
 import { MarkdownView } from '../editor/MarkdownView.tsx'
 import { noteQuery } from '../editor/useNoteDocument.ts'
+import { useMoveEndsHere } from '../planner/keptFocus.tsx'
 import { useOpenLink } from '../planner/openLink.ts'
-import { useFocusRequest, usePageFocus } from '../planner/pageFocus.ts'
 import { useTextSize } from '../planner/textSize.ts'
 import { LinkedFrom } from './LinkedFrom.tsx'
 import { NoteCards } from './NoteCards.tsx'
@@ -31,20 +31,12 @@ export function NoteReader({
   const { data: note } = useQuery(noteQuery(useApi(), 'note', noteKey))
   const { tree } = useNoteTree()
   const levels = useLevels(noteKey)
-  const { store } = usePageFocus()
   const { currentDay } = useOpenNotesHere()
   const openLink = useOpenLink()
   const textSize = useTextSize('note')
   const section = useRef<HTMLElement>(null)
   const page = { kind: 'note', key: noteKey } as const
-  // A move to this panel ends here, not in the other: the next one goes on from here.
-  const request = useFocusRequest(page, panelId)
-  const isForThis = store.get()?.panel === panelId
-  useEffect(() => {
-    if (request === undefined || !isForThis || !request.pending()) return
-    section.current?.focus({ preventScroll: true })
-    request.done()
-  }, [request, isForThis])
+  const store = useMoveEndsHere(section, noteKey, panelId)
 
   const known = note ?? tree?.get(noteKey)
   const title = noteKey === ROOT_NOTE ? ROOT_TITLE : known === undefined ? '' : titleOf(known)

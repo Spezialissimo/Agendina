@@ -25,6 +25,8 @@ export interface OpenNotes {
 export interface OnScreen {
   openChildren: OpenChildren
   openDrawers: readonly Edge[]
+  /** The pinned notes that are known to be deleted: their panels only say so. */
+  deleted?: ReadonlySet<string>
 }
 
 export interface ShownNote {
@@ -37,6 +39,13 @@ export interface ShownNote {
 type ResolvedPanel = Extract<ResolvedNode, { type: 'panel' }>
 
 export const pageId = ({ kind, key }: PageRef): string => `${kind}/${key}`
+
+/** The page that a note in a panel lies over; undefined where none can. */
+export function pageUnder(view: PanelView): string | undefined {
+  if (view.type === 'note') return pageId(view)
+  if (view.type === 'pinnedNote') return pageId({ kind: 'note', key: view.noteKey })
+  return undefined
+}
 
 /** The panels of `layout` in reading order: the main area, then the drawers. */
 export const resolvedPanels = (layout: ResolvedLayout): ResolvedPanel[] =>
@@ -64,7 +73,10 @@ function panelsOnScreen(layout: ResolvedLayout, on: OnScreen): ResolvedPanel[] {
 
 /** Whether `cover` lies over the page that its panel shows: once that is another one, it is gone. */
 const fits = (view: PanelView, cover: Covers[string] | undefined) =>
-  view.type === 'note' && cover?.over === pageId(view)
+  cover !== undefined && cover.over === pageUnder(view) && !isPinned(view, cover.note)
+
+const isPinned = (view: PanelView, note: string) =>
+  view.type === 'pinnedNote' && view.noteKey === note
 
 /**
  * The notes that still lie over a page when `layout` shows. With `side`, a link or the week strip
@@ -88,8 +100,14 @@ export function coversOn(layout: ResolvedLayout, covers: Covers, side?: NoteView
 function notesIn(
   panels: readonly ResolvedPanel[],
   { browser, covers }: OpenNotes,
+  deleted?: ReadonlySet<string>,
 ): ReadonlyMap<string, ShownNote> {
   const inOrder = [
+    ...panels.flatMap(({ id, view }) =>
+      view.type === 'pinnedNote' && !fits(view, covers[id]) && deleted?.has(view.noteKey) !== true
+        ? [{ id, note: view.noteKey, role: 'pinned' as const }]
+        : [],
+    ),
     ...panels.flatMap(({ id, view }) =>
       view.type === 'notesBrowser' ? [{ id, note: browser, role: 'browser' as const }] : [],
     ),
@@ -110,25 +128,29 @@ function notesIn(
 }
 
 /**
- * The note that each panel on screen shows, by panel id. A note in more than one is edited in the
- * notes browser rather than over a page, and in the first of the pages it lies over.
+ * The note that each panel on screen shows, by panel id. A note in more than one is edited where it
+ * is pinned, or else in the notes browser, or else in the first of the pages it lies over.
  */
 export const shownNotes = (
   layout: ResolvedLayout,
   open: OpenNotes,
   on: OnScreen,
-): ReadonlyMap<string, ShownNote> => notesIn(panelsOnScreen(layout, on), open)
+): ReadonlyMap<string, ShownNote> => notesIn(panelsOnScreen(layout, on), open, on.deleted)
 
-/** Where a note opens: `focus` if it is there already, or else in the browser or over a page. */
+/**
+ * Where a note opens: `focus` if it is there already, `uncover` if it is pinned there under another
+ * one, or else in the browser or over a page.
+ */
 export interface Opening {
   panelId: string
-  action: 'focus' | 'browse' | 'cover'
+  action: 'focus' | 'uncover' | 'browse' | 'cover'
 }
 
 /**
  * Where `note` opens: where it is already, on screen or not; or else in the notes browser; or else
- * over the page in panel `from`, which it was opened from. Without such a page, over the selected
- * one, or any other on screen. Undefined only for a layout without a page.
+ * over a pinned note, that in panel `from`, which it was opened from, or the first; or else over the
+ * page in panel `from`. Without such a page, over the selected one, or any other on screen.
+ * Undefined only for a layout without a page.
  */
 export function whereNoteOpens(
   layout: ResolvedLayout,
@@ -142,8 +164,14 @@ export function whereNoteOpens(
     const there = [...shown].find(([, each]) => each.note === note && each.editable)
     if (there !== undefined) return { panelId: there[0], action: 'focus' }
   }
+  const pinned = all.find(({ view }) => isPinned(view, note))
+  if (pinned !== undefined) return { panelId: pinned.id, action: 'uncover' }
   const browser = all.find(({ view }) => view.type === 'notesBrowser')
   if (browser !== undefined) return { panelId: browser.id, action: 'browse' }
+
+  const pins = all.filter(({ view }) => view.type === 'pinnedNote')
+  const over = pins.find(({ id }) => id === from) ?? pins[0]
+  if (over !== undefined) return { panelId: over.id, action: 'cover' }
 
   const pages = (panels: ResolvedPanel[]) => panels.filter(({ view }) => view.type === 'note')
   const visible = pages(panelsOnScreen(layout, on))
@@ -167,7 +195,15 @@ export function openNoteAt(
 ): OpenNotes {
   if (action === 'focus') return open
   if (action === 'browse') return { ...open, browser: note }
+  if (action === 'uncover') return withoutCover(open, panelId)
   const view = resolvedPanels(layout).find(({ id }) => id === panelId)?.view
-  if (view?.type !== 'note') return open
-  return { ...open, covers: { ...open.covers, [panelId]: { note, over: pageId(view) } } }
+  const over = view && pageUnder(view)
+  if (over === undefined) return open
+  return { ...open, covers: { ...open.covers, [panelId]: { note, over } } }
+}
+
+/** `open` without the note that lies over the page in panel `panelId`. */
+export function withoutCover(open: OpenNotes, panelId: string): OpenNotes {
+  const covers = Object.entries(open.covers).filter(([id]) => id !== panelId)
+  return { ...open, covers: Object.fromEntries(covers) }
 }
