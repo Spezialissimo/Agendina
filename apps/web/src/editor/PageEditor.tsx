@@ -28,7 +28,7 @@ import { byWhatShows } from './pageKeys.ts'
 import { changeThroughout, pageHistory } from './pageHistory.ts'
 import { pageText } from './pageText.ts'
 import { clearOfEdge, keepPlace } from './scroller.ts'
-import { slashSource } from './slashMenu.ts'
+import { slashSource, type NewNoteHere } from './slashMenu.ts'
 import { moveToCell } from './tables.ts'
 import { separateChanges } from './textChange.ts'
 
@@ -62,6 +62,8 @@ interface Props {
   noteTree?: NoteTree | undefined
   /** Lets "[[" open a list of pages to link to; whether it is there is fixed from the start. */
   linking?: Linking | undefined
+  /** For the slash menu, which has no "New note here" without it. */
+  newNote?: NewNoteHere | undefined
 }
 
 /** Applies an editor command if it applies here; false lets the key do its usual job. */
@@ -135,6 +137,7 @@ export function PageEditor({
   onOpenLink,
   noteTree: tree,
   linking,
+  newNote,
 }: Props) {
   const host = useRef<HTMLDivElement>(null)
   const view = useRef<EditorView | undefined>(undefined)
@@ -156,6 +159,7 @@ export function PageEditor({
   const latestFocusRequest = useRef(focusRequest)
   const latestOnOpenLink = useRef(onOpenLink)
   const latestLinking = useRef(linking)
+  const latestNewNote = useRef(newNote)
   const linkListId = useId()
   const [picker, setPicker] = useState<Pick<Parameters<typeof LinkPicker>[0], 'menu' | 'asked'>>({
     menu: undefined,
@@ -172,7 +176,8 @@ export function PageEditor({
     latestFocusRequest.current = focusRequest
     latestOnOpenLink.current = onOpenLink
     latestLinking.current = linking
-  }, [onChange, weekRule, onSelectionChange, focusRequest, onOpenLink, linking])
+    latestNewNote.current = newNote
+  }, [onChange, weekRule, onSelectionChange, focusRequest, onOpenLink, linking, newNote])
 
   useEffect(() => {
     if (host.current === null) return
@@ -206,7 +211,15 @@ export function PageEditor({
           pageText,
           clearOfEdge,
           hint(placeholder),
-          autocompletion({ override: [slashSource(() => latestWeekRule.current)], icons: false }),
+          autocompletion({
+            override: [
+              slashSource(
+                () => latestWeekRule.current,
+                () => latestNewNote.current,
+              ),
+            ],
+            icons: false,
+          }),
           menuTheme,
           named.of(nameOf(label)),
           knowing.of(noteTree.of(tree)),

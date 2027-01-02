@@ -153,6 +153,11 @@ export class PageDocument implements PageSaver {
     void this.save()
   }
 
+  /** A note made from here, without a link to it, could not be made. */
+  sayNotMade(title: string): void {
+    this.show({ notMade: title })
+  }
+
   private isDeleted(): boolean {
     const note = this.queryClient.getQueryData<Note | null>(['note', 'note', this.key])
     return note === null || (!isDraft(note) && treeNow(this.queryClient)?.has(this.key) === false)

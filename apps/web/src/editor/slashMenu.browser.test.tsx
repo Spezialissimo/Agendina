@@ -27,6 +27,8 @@ describe('slash menu in a real browser', () => {
 
     await userEvent.keyboard('/')
     await expect.poll(() => menuOptions()).toContain('Heading 1')
+    // There is no "here" for a note, as in a template.
+    expect(menuOptions()).not.toContain('New note here')
 
     await userEvent.keyboard('todo')
     await expect

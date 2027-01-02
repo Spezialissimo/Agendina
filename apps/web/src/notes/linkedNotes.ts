@@ -1,5 +1,5 @@
 import type { Note } from '@agendina/contract'
-import { pageLink } from '@agendina/core'
+import { pageLink, ROOT_NOTE } from '@agendina/core'
 import type { QueryClient } from '@tanstack/react-query'
 import { ApiError, type Api } from '../api/client.ts'
 import { withinTime } from '../app/timeLimit.ts'
@@ -53,6 +53,10 @@ class NoteBeingMade implements PageSaver {
     this.outcome = this.create()
   }
 
+  get key(): string {
+    return this.note.key
+  }
+
   /** Made, taken back, or no longer wanted. */
   private readonly isOver = (): boolean => this.ended
 
@@ -74,6 +78,11 @@ class NoteBeingMade implements PageSaver {
     const on = this.links.get(page) ?? { written: [], release: page.hold() }
     on.written.push(link)
     this.links.set(page, on)
+  }
+
+  /** It was made from `page`, which has no link to it, and is kept to say so if it fails. */
+  madeFrom(page: PageDocument): void {
+    this.links.set(page, { written: [], release: page.hold() })
   }
 
   /** Never rejects. Returns whether the note is there, or will be. */
@@ -108,7 +117,8 @@ class NoteBeingMade implements PageSaver {
     // It may be there after all, with only the answers lost.
     refreshNoteLists(queryClient)
     for (const [page, { written }] of this.links) {
-      page.takeBack((text) => withoutLinksTo(text, key, written), title)
+      if (written.length === 0) page.sayNotMade(title)
+      else page.takeBack((text) => withoutLinksTo(text, key, written), title)
       this.onTakenBack(page, written)
     }
     this.end()
@@ -134,7 +144,7 @@ class NoteBeingMade implements PageSaver {
 
 type NotMade = Parameters<Linking['whenNotMade']>[0]
 
-/** The notes made for the links that are written with `[[`, in one session. */
+/** The notes made from a page: for the links written with `[[`, and by "New note here" on a day. */
 export class LinkedNotes {
   private readonly making = new Map<string, NoteBeingMade>()
   private readonly listeners = new Map<PageDocument, Set<NotMade>>()
@@ -143,8 +153,21 @@ export class LinkedNotes {
 
   /** Makes a note, and returns the link to it, which is to be written now in place of `typed`. */
   make(note: Omit<NewNote, 'key'>, page: PageDocument, typed: string): string {
+    const making = this.begin(note)
+    const link = pageLink(note.title, { kind: 'note', key: making.key })
+    making.linkedFrom(page, { link, typed })
+    return link
+  }
+
+  /** Makes a note without a title in the top one, and returns its key. */
+  makeUntitled(page: PageDocument): string {
+    const making = this.begin({ title: '', parentKey: ROOT_NOTE })
+    making.madeFrom(page)
+    return making.key
+  }
+
+  private begin(note: Omit<NewNote, 'key'>): NoteBeingMade {
     const key = newNoteKey()
-    const link = pageLink(note.title, { kind: 'note', key })
     const making = new NoteBeingMade(
       { ...note, key },
       this.desk,
@@ -157,8 +180,7 @@ export class LinkedNotes {
       },
     )
     this.making.set(key, making)
-    making.linkedFrom(page, { link, typed })
-    return link
+    return making
   }
 
   /** `link` to note `key` is being written on `page`: it goes too if that note is not made. */

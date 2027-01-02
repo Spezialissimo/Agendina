@@ -640,6 +640,43 @@ test('notes: linked to and created with "[[", then followed', async ({ page }, t
   expect(notes.find(({ title }) => title === 'tulips')?.parentKey).toMatch(/^3f2a/)
 })
 
+test('notes: made with "/new-note-here", on a day and then inside that note', async ({
+  page,
+}, testInfo) => {
+  await enterAs(
+    page,
+    `notes-slash-${String(testInfo.retry)}-${String(testInfo.repeatEachIndex)}@example.com`,
+  )
+  await page.goto('/day/2027-04-06')
+  const day = dayPage(page, '2027-04-06')
+  const title = page.getByRole('textbox', { name: 'Title', exact: true })
+  const entry = page.getByRole('option', { name: /^New note here/ })
+  await day.click()
+  await page.keyboard.type('before')
+  await page.keyboard.press('Enter')
+  await page.keyboard.type('/new-note-here')
+  await expect(entry).toHaveAttribute('aria-selected', 'true')
+  await entry.click()
+
+  await expect(title).toBeFocused()
+  await page.keyboard.type('Trip')
+  await page.keyboard.press('Enter')
+  await page.keyboard.type('/new')
+  await entry.click()
+
+  await expect(title).toHaveValue('')
+  await expect(title).toBeFocused()
+  await page.keyboard.type('Packing list')
+  await expect(page.getByRole('region', { name: 'Packing list' })).toContainText('Trip')
+
+  await page.goBack()
+  await expect(title).toHaveValue('Trip')
+  await expect(page.getByRole('button', { name: /^Packing list/ })).toBeVisible()
+  await page.goBack()
+  await expect(day).toBeVisible()
+  await savedOnServer(page, 'day/2027-04-06', 'before\n')
+})
+
 test.describe('notes', () => {
   // The worker would send what is to fail here.
   test.use({ serviceWorkers: 'block' })

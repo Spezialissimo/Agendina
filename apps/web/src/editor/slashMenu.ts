@@ -1,4 +1,4 @@
-import type { CompletionContext, CompletionResult } from '@codemirror/autocomplete'
+import type { Completion, CompletionContext, CompletionResult } from '@codemirror/autocomplete'
 import { EditorSelection, type TransactionSpec } from '@codemirror/state'
 import type { WeekRule } from '@agendina/core'
 import { formatRows } from './tables.ts'
@@ -70,29 +70,57 @@ export function slashEdit(
   }
 }
 
+/** What "New note here" does on a page. */
+export interface NewNoteHere {
+  /** Said beside it, where "here" is not the page itself. */
+  where?: string
+  make: () => void
+}
+
+const newNoteItem = ({ where, make }: NewNoteHere): Completion => ({
+  // With hyphens, so that /new-note-here finds it as /new and /note do.
+  label: 'new-note-here',
+  displayLabel: 'New note here',
+  ...(where === undefined ? {} : { detail: where }),
+  apply: (view, _completion, start, end) => {
+    // First, as the page may not be on screen any more afterwards.
+    view.dispatch({ changes: { from: start - 1, to: end }, userEvent: 'input.complete' })
+    make()
+  },
+})
+
 /**
  * The completion source: "/" at the start of a line (after indentation) opens the menu; not after
  * other text, so "and/or" or "26/10" stay plain.
  */
-export function slashSource(weekRule: () => WeekRule) {
+export function slashSource(
+  weekRule: () => WeekRule,
+  newNote: () => NewNoteHere | undefined = () => undefined,
+) {
   return (context: CompletionContext): CompletionResult | null => {
     const rule = weekRule()
+    const noteHere = newNote()
     const line = context.state.doc.lineAt(context.pos)
-    const match = /^(\s*)\/(\w*)$/.exec(line.text.slice(0, context.pos - line.from))
+    const match = /^(\s*)\/([\w-]*)$/.exec(line.text.slice(0, context.pos - line.from))
     if (match === null) return null
     const from = line.from + (match[1]?.length ?? 0) + 1
     return {
       from,
-      validFor: /^\w*$/,
-      options: SLASH_ITEMS.map((item, index) => ({
-        label: item.label,
-        detail: item.detail,
-        // Keeps the menu order; CodeMirror would otherwise sort equal matches alphabetically.
-        boost: SLASH_ITEMS.length - index,
-        apply: (view, _completion, start, end) => {
-          view.dispatch(slashEdit(item, rule, start - 1, end), { userEvent: 'input.complete' })
-        },
-      })),
+      validFor: /^[\w-]*$/,
+      // What is typed shows in "New note here" too: its two labels are as long.
+      getMatch: (_completion, matched) => matched ?? [],
+      options: [
+        ...SLASH_ITEMS.map((item, index): Completion => ({
+          label: item.label,
+          detail: item.detail,
+          // Keeps the menu order; CodeMirror would otherwise sort equal matches alphabetically.
+          boost: SLASH_ITEMS.length - index,
+          apply: (view, _completion, start, end) => {
+            view.dispatch(slashEdit(item, rule, start - 1, end), { userEvent: 'input.complete' })
+          },
+        })),
+        ...(noteHere === undefined ? [] : [newNoteItem(noteHere)]),
+      ],
     }
   }
 }
