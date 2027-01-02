@@ -39,8 +39,9 @@ import {
 } from 'react'
 import { Navigate, useNavigate, useParams } from 'react-router'
 import { ConfirmDialog } from '../app/ConfirmDialog.tsx'
+import { useAuthClient } from '../auth/authClient.ts'
 import { useSession } from '../auth/session.ts'
-import { UnresolvedContext, UnresolvedPages } from '../editor/unresolved.ts'
+import { UnresolvedContext } from '../editor/unresolved.ts'
 import { useApi, useLocale, useScreen, useToday } from '../app/AppProviders.tsx'
 import { useKeyboardUser } from '../app/useKeyboardUser.ts'
 import { CommandPalette } from '../commands/CommandPalette.tsx'
@@ -67,6 +68,7 @@ import {
   useOpenNotesActionsIn,
   useOpenNotesHistory,
 } from '../notes/openNotes.ts'
+import { isNoteGone } from '../notes/deleteNote.ts'
 import { TopBar } from './TopBar.tsx'
 import { MonthPopupContext, PlannerContext } from './PlannerContext.tsx'
 import { PageFocus, PageFocusContext, focusTarget, type PageFocusApi } from './pageFocus.ts'
@@ -84,6 +86,7 @@ import {
   writeOpenDrawers,
 } from './openDrawers.ts'
 import { slide } from './slide.ts'
+import { focusPanel } from './writingPlace.ts'
 import { nextTextSize, readTextSize, writeTextSize } from './textSize.ts'
 
 /** Does `action`, which leaves, after asking if something on screen would be lost. */
@@ -216,6 +219,7 @@ function Planner({
   const navigate = useNavigate()
   const openDay = useOpenDay()
   const queryClient = useQueryClient()
+  const authClient = useAuthClient()
   const { settings, isError, saveFailed, update, save, flush } = useSettings()
   const live = useLiveUpdates()
   const [paletteOpen, setPaletteOpen] = useState(false)
@@ -225,9 +229,9 @@ function Planner({
   const [signingOut, setSigningOut] = useState(false)
   // Also from the command palette, which has no button to show it on.
   const signOutUnderWay = useRef(false)
-  // Conflicts left undecided, kept while the planner is: signing out ends them.
-  const [unresolved] = useState(() => new UnresolvedPages())
   const session = useSession()
+  // Conflicts left undecided: signing out ends them.
+  const { unresolved } = session
   /** What signing out asks before it drops something, one question at a time. */
   const [dropping, setDropping] = useState<Dropping>()
   const currentDay = useCurrentDay(focus)
@@ -283,7 +287,11 @@ function Planner({
         : panelsOf(layout).find(({ panel }) => panel.type === 'notesBrowser')?.id,
     [layout],
   )
-  useOpenNotesHistory(browserPanel === undefined ? undefined : activeId)
+  const isGone = useCallback(
+    (key: string) => isNoteGone({ queryClient, session, unresolved }, key),
+    [queryClient, session, unresolved],
+  )
+  useOpenNotesHistory(browserPanel === undefined ? undefined : activeId, isGone)
   const { browse } = useOpenNotesActionsIn(activeId ?? '')
   const openNotes = useOpenNotes(activeId ?? '')
   const openNotesHere = useMemo<ContextType<typeof OpenNotesContext>>(() => {
@@ -532,14 +540,21 @@ function Planner({
         // The main area is marked for one drawer's slide only (slide.ts).
         sliding !== undefined && others.length === 0 ? { edge: sliding } : {},
       )
-      if (!lostFocus || !pageFocus.mayMoveFocus()) return
+      if (!lostFocus) return
       const day = currentDay()
       const main = resolveLayout(layout, day, weekRule).main
       const side = pageFocus.side === 'week' ? 'week' : 'day'
       const target =
         focusTarget({ weekStrip: false, main, drawers: {} }, side) ??
         pageOn(firstPage(main), activeId)
-      if (target !== undefined) pageFocus.request(target, day)
+      if (target === undefined) return
+      if (pageFocus.mayMoveFocus()) pageFocus.request(target, day)
+      else {
+        const panel = document.querySelector<HTMLElement>(
+          `.drawer-main [data-page-kind="${target.kind}"][data-page-key="${target.key}"]`,
+        )
+        if (panel !== null) focusPanel(panel, pageFocus)
+      }
     },
     [layout, activeId, weekRule, pageFocus, currentDay, openEdgesNow, setOpenEdges],
   )
@@ -587,14 +602,14 @@ function Planner({
     try {
       await api.logout()
       session.end()
-      await queryClient.resetQueries()
+      await authClient.resetQueries()
     } catch {
       session.reopen()
       setSignOutFailed(true)
       setSigningOut(false)
       signOutUnderWay.current = false
     }
-  }, [api, queryClient, session])
+  }, [api, authClient, session])
   /**
    * Signs out, once nothing is lost by it or the user has agreed to the loss: conflicts are asked
    * about first, then text that cannot be saved, and last what `leave` asks. Staying at any of them
@@ -713,6 +728,12 @@ function Planner({
           break
         case 'note.new':
           pageFocus.lastWrittenPage()?.newNote?.()
+          break
+        case 'note.move':
+          pageFocus.lastWrittenPage()?.move?.()
+          break
+        case 'note.delete':
+          pageFocus.lastWrittenPage()?.remove?.()
           break
         case 'drawer.toggleAll':
           toggleAllDrawers()
@@ -900,6 +921,8 @@ function Planner({
                 if (id === 'layout.edit') return canEditLayout
                 if (id === 'notes.open') return browserPanel !== undefined
                 if (id === 'note.new') return pageFocus.lastWrittenPage()?.newNote !== undefined
+                if (id === 'note.move') return pageFocus.lastWrittenPage()?.move !== undefined
+                if (id === 'note.delete') return pageFocus.lastWrittenPage()?.remove !== undefined
                 // They would change another page than the one whose title is written in.
                 if (id.startsWith('editor.')) return titleInUse() === undefined
                 if (id === 'drawer.toggleAll') return Object.keys(layout?.drawers ?? {}).length > 0

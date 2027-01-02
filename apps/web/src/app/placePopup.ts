@@ -47,13 +47,17 @@ const LEAST_LIST = 200
 export function placeList({
   size,
   button,
+  align = 'left',
   bounds,
 }: {
   size: { width: number; height: number }
   button: Box
+  /** The side of the button that the list is in line with. */
+  align?: 'left' | 'right'
   bounds: Box
 }) {
-  const left = within(button.left, bounds.left, bounds.right - size.width)
+  const from = align === 'left' ? button.left : button.right - size.width
+  const left = within(from, bounds.left, bounds.right - size.width)
   const below = bounds.bottom - button.bottom - LIST_GAP
   const above = button.top - LIST_GAP - bounds.top
   const room = Math.max(below, above)

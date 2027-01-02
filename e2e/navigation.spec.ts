@@ -89,3 +89,26 @@ test('the palette scrolls to the command the arrows reach', async ({ page }) => 
     expect(await reached.getAttribute('aria-selected')).toBe('true')
   }
 })
+
+test('the cursor is back in the text after the palette, also when it is closed by a press', async ({
+  page,
+}) => {
+  await enter(page)
+  await page.goto('/day/2027-05-11')
+  const day = dayPage(page, '2027-05-11')
+  await day.click()
+  const palette = page.getByRole('dialog', { name: 'Commands' })
+
+  await page.keyboard.press('ControlOrMeta+k')
+  await expect(palette).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(palette).toBeHidden()
+  await expect(day).toBeFocused()
+
+  await page.keyboard.press('ControlOrMeta+k')
+  await expect(palette).toBeVisible()
+  // On the desk, between the bar and the pages.
+  await page.mouse.click(3, 200)
+  await expect(palette).toBeHidden()
+  await expect(day).toBeFocused()
+})

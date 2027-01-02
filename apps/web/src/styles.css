@@ -260,7 +260,7 @@ input[type='checkbox']:disabled {
     opacity: 0.88;
   }
 
-  .button.danger:hover:not(:disabled) {
+  .button.danger:hover:not(:disabled, [aria-disabled='true']) {
     background: var(--danger);
   }
 }
@@ -2329,8 +2329,9 @@ button.week-grid-row[aria-current] {
   padding-top: 10px;
 }
 
-/* The focus comes here when the note it was in has gone. It is not a control: no ring. */
-.note-page:focus-visible {
+/* The focus comes here when what had it in the page is gone, or would bring up the on-screen
+   keyboard. It is not a control: no ring. */
+.page:focus-visible {
   outline: none;
 }
 
@@ -2338,8 +2339,8 @@ button.week-grid-row[aria-current] {
   display: grid;
   flex: none;
   grid-template:
-    'place place tools' minmax(36px, auto)
-    'title new new' auto / minmax(0, 1fr) auto auto;
+    'place place tools more' minmax(36px, auto)
+    'title new new new' auto / minmax(0, 1fr) auto auto auto;
   align-items: center;
 }
 
@@ -2502,6 +2503,29 @@ button.week-grid-row[aria-current] {
   margin-left: 16px;
 }
 
+.note-more {
+  grid-area: more;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  margin: 0 -10px 0 8px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius);
+  background: none;
+  color: var(--soft);
+}
+
+.note-more[aria-expanded='true'] {
+  background: var(--chip);
+}
+
+.note-more svg {
+  width: 16px;
+  height: 16px;
+}
+
 /* Wide enough for "Unsaved changes": nothing moves while the user types. */
 .note-header .page-status {
   width: auto;
@@ -2532,9 +2556,9 @@ button.week-grid-row[aria-current] {
 @container note-page (max-width: 413.98px) {
   .note-header {
     grid-template:
-      'place place' minmax(36px, auto)
-      'title title' auto
-      'new tools' auto / auto minmax(0, 1fr);
+      'place place more' minmax(36px, auto)
+      'title title title' auto
+      'new tools tools' auto / auto minmax(0, 1fr) auto;
   }
 
   .note-header[data-top] {
@@ -2769,6 +2793,239 @@ button.week-grid-row[aria-current] {
 
 .menu button:focus-visible {
   outline-offset: -2px;
+}
+
+.menu button[data-danger] {
+  color: var(--danger);
+}
+
+.note-menu {
+  width: 184px;
+}
+
+/* A dialog about a note, with the tree. Its top stays where it is while the tree opens and
+   closes, so that nothing moves away from under the pointer. */
+.note-dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr);
+  justify-items: center;
+  align-items: start;
+  padding: min(186px, 20.67vh) 1rem 1rem;
+  background: var(--scrim);
+}
+
+.note-dialog {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  width: min(100%, 440px);
+  max-height: 100%;
+  padding: 22px 14px 18px;
+}
+
+.note-dialog > * {
+  flex: none;
+}
+
+.note-dialog > :is(h2, p) {
+  margin: 0;
+  padding: 0 10px;
+}
+
+.note-dialog h2 {
+  font-size: 17px;
+  line-height: 24px;
+  overflow-wrap: anywhere;
+}
+
+.note-dialog > p {
+  color: var(--soft);
+  line-height: 21px;
+}
+
+.note-dialog > h2 + p {
+  margin: 4px 0 12px;
+}
+
+.note-dialog > .note-dialog-error {
+  margin-top: 12px;
+  color: var(--danger);
+}
+
+.note-dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 16px 10px 0;
+}
+
+/* The name of a place can be long. */
+.note-dialog-actions .primary {
+  min-width: 0;
+}
+
+.note-dialog-actions .primary > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The tree to choose a note from. */
+.note-dialog > .tree-picker {
+  flex: 0 1 auto;
+  min-height: 0;
+}
+
+.tree-picker {
+  container-type: inline-size;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.tree-picker ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tree-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  box-sizing: border-box;
+  /* As wide as there is room for beside the tree's own edge, but never too narrow to read. */
+  width: max(100cqi - var(--indent), 240px);
+  min-height: 40px;
+  margin-left: var(--indent);
+  padding: 4px 10px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+[role='tree'][aria-disabled='true'] > .tree-row {
+  cursor: default;
+}
+
+.tree-row[aria-disabled='true'] {
+  color: var(--soft);
+  cursor: default;
+}
+
+.tree-row[aria-selected='true'] {
+  background: var(--tint);
+}
+
+/* Inside, where the scrolling tree does not cut it off. */
+.tree-row:focus-visible {
+  outline-offset: -2px;
+}
+
+/* From under the title of the note around it, past its rows, curving into the last. */
+.tree-lines {
+  position: absolute;
+  top: 0;
+  right: 100%;
+  bottom: 0;
+  pointer-events: none;
+}
+
+.tree-lines[data-last]::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: 0;
+  box-sizing: border-box;
+  width: 8px;
+  height: 50%;
+  border: solid var(--edge);
+  border-width: 0 0 1px 1px;
+  border-radius: 0 0 0 8px;
+}
+
+.tree-title {
+  flex: 1;
+  min-width: 0;
+  font-family: var(--font-writing);
+  font-size: 16px;
+  line-height: 22px;
+  overflow-wrap: anywhere;
+}
+
+.tree-title[data-untitled] {
+  color: var(--soft);
+}
+
+.tree-row[aria-selected='true'] .tree-title {
+  font-weight: 600;
+}
+
+.tree-refused {
+  flex: none;
+  font-size: 13px;
+}
+
+.tree-row > svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  color: var(--green);
+  stroke-width: 2;
+}
+
+.tree-toggle {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  margin-right: -6px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--soft);
+}
+
+.tree-toggle svg {
+  width: 14px;
+  height: 14px;
+}
+
+.tree-row[aria-expanded='true'] > .tree-toggle svg {
+  rotate: 180deg;
+}
+
+.tree-no-toggle {
+  flex: none;
+  width: 22px;
+}
+
+@media (hover: hover) {
+  .note-more:hover:not([aria-disabled='true']),
+  .tree-toggle:hover,
+  [role='tree']:not([aria-disabled='true'])
+    > .tree-row:hover:not([aria-disabled='true'], [aria-selected='true']) {
+    background: var(--chip);
+  }
+}
+
+@media (pointer: coarse) {
+  .tree-row {
+    min-height: 44px;
+  }
+
+  .tree-toggle {
+    width: 44px;
+    height: 44px;
+  }
+
+  .tree-no-toggle {
+    width: 38px;
+  }
 }
 
 /* The page's text scales together: the editor, the title and the subtitle all use this factor. */
@@ -3281,6 +3538,25 @@ a.button {
 .confirm-actions .confirm-go {
   margin-left: -0.625rem;
   color: var(--danger);
+}
+
+.delete-note {
+  width: min(100%, 440px);
+}
+
+.delete-note :is(h2, p) {
+  overflow-wrap: anywhere;
+}
+
+.delete-note > .delete-note-problem {
+  margin-top: -0.5rem;
+  color: var(--danger);
+}
+
+.delete-note-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
 }
 
 .setting-rows {

@@ -19,8 +19,11 @@ import { noteQuery, useNoteDocument } from '../editor/useNoteDocument.ts'
 import { useFocusRequest, usePageFocus, useWritingPage } from '../planner/pageFocus.ts'
 import { PageText, PageTools } from '../planner/PageText.tsx'
 import { useTextSize } from '../planner/textSize.ts'
+import { DeleteNoteDialog } from './DeleteNoteDialog.tsx'
 import { NoteCards } from './NoteCards.tsx'
+import { MoveNoteDialog } from './MoveNoteDialog.tsx'
 import { isDraft } from './newNote.ts'
+import { NoteMenu } from './NoteMenu.tsx'
 import { cleanTitle, useTitleUnsaved } from './noteTitle.ts'
 import { titleOf, UNTITLED } from './titleOf.ts'
 import { useNoteTitle } from './useNoteTitle.ts'
@@ -67,12 +70,27 @@ export function NoteView(props: Props) {
   const newNote = useCallback(() => {
     latestNewNote.current()
   }, [])
+  // The note that the user is asked about: the question goes with it.
+  const [moving, setMoving] = useState<string>()
+  if (moving !== undefined && moving !== noteKey) setMoving(undefined)
+  const move = useCallback(() => {
+    setMoving(noteKey)
+  }, [noteKey])
+  // Not closed with the note: while it is being deleted, the question stays until the outcome.
+  const [deleting, setDeleting] = useState<{ key: string; title: string }>()
+  const latestLabel = useRef('')
+  const remove = useCallback(() => {
+    setDeleting({ key: noteKey, title: latestLabel.current })
+  }, [noteKey])
+  const canGo = !draft && noteKey !== ROOT_NOTE
   const writing = useWritingPage({
     ...page,
     panel: panelId,
     selected: false,
     // Nothing can be made inside a note that is not made yet itself.
     newNote: draft ? undefined : newNote,
+    move: canGo ? move : undefined,
+    remove: canGo ? remove : undefined,
   })
   const titleUnsaved = useTitleUnsaved(noteKey)
 
@@ -93,6 +111,9 @@ export function NoteView(props: Props) {
         ? (known?.title ?? inTree ?? '')
         : title.title
   const label = !loaded && shownTitle === '' ? 'Note' : titleOf({ title: shownTitle })
+  useLayoutEffect(() => {
+    latestLabel.current = label
+  }, [label])
 
   // The focus was in the note shown before: it stays in the panel, but not in what can be typed in.
   const hadFocus = useRef(false)
@@ -108,34 +129,56 @@ export function NoteView(props: Props) {
   }, [noteKey, store])
 
   return (
-    <section
-      ref={section}
-      className="page note-page"
-      aria-label={label}
-      data-writing={writing || undefined}
-      data-page-kind="note"
-      data-page-key={noteKey}
-      data-panel={panelId}
-      data-text-size={textSize}
-      tabIndex={-1}
-      onFocus={(event) => {
-        if (event.target.closest(WRITTEN_IN) !== null) store.wroteIn({ ...page, panel: panelId })
-      }}
-    >
-      <NoteContent
-        key={noteKey}
-        {...props}
-        title={{ ...title, title: shownTitle }}
-        label={label}
-        titleLoaded={loaded}
-        draft={draft}
-        writing={writing}
-        section={section}
-        onRemovedWithFocus={() => {
-          hadFocus.current = true
+    <>
+      <section
+        ref={section}
+        className="page note-page"
+        aria-label={label}
+        data-writing={writing || undefined}
+        data-page-kind="note"
+        data-page-key={noteKey}
+        data-panel={panelId}
+        data-text-size={textSize}
+        tabIndex={-1}
+        onFocus={(event) => {
+          if (event.target.closest(WRITTEN_IN) !== null) store.wroteIn({ ...page, panel: panelId })
         }}
-      />
-    </section>
+      >
+        <NoteContent
+          key={noteKey}
+          {...props}
+          title={{ ...title, title: shownTitle }}
+          label={label}
+          titleLoaded={loaded}
+          draft={draft}
+          writing={writing}
+          section={section}
+          onRemovedWithFocus={() => {
+            hadFocus.current = true
+          }}
+          onMove={move}
+          onDelete={remove}
+        />
+      </section>
+      {moving === noteKey && (
+        <MoveNoteDialog
+          noteKey={noteKey}
+          title={label}
+          onClose={() => {
+            setMoving(undefined)
+          }}
+        />
+      )}
+      {deleting !== undefined && (
+        <DeleteNoteDialog
+          noteKey={deleting.key}
+          title={deleting.title}
+          onClose={() => {
+            setDeleting(undefined)
+          }}
+        />
+      )}
+    </>
   )
 }
 
@@ -154,6 +197,8 @@ function NoteContent({
   writing,
   section,
   onRemovedWithFocus,
+  onMove,
+  onDelete,
 }: Props & {
   title: ReturnType<typeof useNoteTitle>
   label: string
@@ -163,6 +208,8 @@ function NoteContent({
   writing: boolean
   section: RefObject<HTMLElement | null>
   onRemovedWithFocus: () => void
+  onMove: () => void
+  onDelete: () => void
 }) {
   const page = { kind: 'note', key: noteKey } as const
   const document = useNoteDocument('note', noteKey)
@@ -216,6 +263,7 @@ function NoteContent({
           New note here
         </button>
         <PageTools kind="note" writing={writing} statusSlot={setStatusSlot} />
+        {noteKey !== ROOT_NOTE && <NoteMenu disabled={draft} onMove={onMove} onDelete={onDelete} />}
       </header>
       {notice}
       <PageText

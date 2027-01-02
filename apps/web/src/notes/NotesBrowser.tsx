@@ -10,7 +10,7 @@ import { usePageFocus } from '../planner/pageFocus.ts'
 import { draftNote, newNoteKey } from './newNote.ts'
 import { NotePath } from './NotePath.tsx'
 import { NoteView } from './NoteView.tsx'
-import { rememberPlace, useOpenNotesActions, useOpenNotesHere } from './openNotes.ts'
+import { rememberPlace, rememberTree, useOpenNotesActions, useOpenNotesHere } from './openNotes.ts'
 import { storeNote, useNoteTree } from './useNoteTree.ts'
 
 const NOWHERE: readonly TreeNote[] = []
@@ -51,6 +51,9 @@ export function NotesBrowser({ panelId }: { panelId: string }) {
     return known === undefined ? NOWHERE : levelsAbove(known, key, note)
   }, [tree, isError, key, note])
   useEffect(() => {
+    if (tree !== undefined) rememberTree(tree)
+  }, [tree])
+  useEffect(() => {
     rememberPlace(key, levels)
   }, [key, levels])
 
@@ -83,7 +86,8 @@ export function NotesBrowser({ panelId }: { panelId: string }) {
         (saver) => saver.page === `note/${added}` && saver.unsaved(),
       )
       const saved = (queryClient.getQueryData<Note | null>(queryKey)?.revision ?? 0) > 0
-      if (typed || saved || session.hasEnded()) return
+      // Where another account is by now is not for this one to change.
+      if (typed || saved || session.hasEnded() || session.isAway()) return
       if (!(error instanceof ApiError)) unanswered.current = { key: added, parent }
       const back = takeBack(added, parent)
       queryClient.setQueryData<Note | null>(queryKey, null)

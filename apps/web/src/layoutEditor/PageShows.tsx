@@ -14,12 +14,11 @@ import {
 import { CheckIcon, ListIcon } from '../app/icons.tsx'
 import { choicesFor, contentExplanation, contentLabel } from './pageChoices.ts'
 import { placeList } from '../app/placePopup.ts'
+import { useTypeAhead } from '../app/typeAhead.ts'
 
 const NAME = 'Page shows'
 /** How far the list stays from the window's edges. */
 const MARGIN = 8
-/** Letters typed with no longer pause than this are one word. */
-const SAME_WORD_MS = 700
 
 const positionOf = (event: MouseEvent) => `${String(event.clientX)},${String(event.clientY)}`
 
@@ -132,7 +131,6 @@ function ChoiceList({
   const available = sections.flat().filter((content) => !unavailable.has(contentKey(content)))
   const [active, setActive] = useState(contentKey(current))
   const at = available.findIndex((content) => contentKey(content) === active)
-  const typed = useRef({ word: '', time: 0 })
   // Where the pointer was last seen: only one that has moved takes the choice from the keys. Safari
   // says it moved when the list scrolls under it.
   const pointer = useRef(openedAt)
@@ -179,34 +177,16 @@ function ChoiceList({
     if (content !== undefined) setActive(contentKey(content))
   }
 
-  /** The word being typed at `time`; empty when the next letter begins one. */
-  const wordAt = (time: number) =>
-    time - typed.current.time > SAME_WORD_MS ? '' : typed.current.word
-
-  const onLetter = (letter: string, time: number) => {
-    const word = wordAt(time) + letter.toLowerCase()
-    typed.current = { word, time }
-    // One letter, also again and again, goes on to the next choice that begins with it; a word
-    // that goes on may stay where it is.
-    const first = word.charAt(0)
-    const repeated = word === first.repeat(word.length)
-    const start = repeated ? at + 1 : at
-    const inOrder = [...available.slice(start), ...available.slice(0, start)]
-    const prefix = repeated ? first : word
-    goTo(inOrder.find((content) => contentLabel(content).toLowerCase().startsWith(prefix)))
-  }
-
+  const typeAhead = useTypeAhead()
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.metaKey || event.ctrlKey || event.altKey) return
-    const { key } = event
-    // A space in a word, as in "day after", does not choose.
-    if (key.length === 1 && (key !== ' ' || wordAt(event.timeStamp) !== '')) {
-      onLetter(key, event.timeStamp)
+    const { typed, to } = typeAhead(event, available.map(contentLabel), at)
+    if (typed) {
+      if (to !== undefined) goTo(available[to])
       event.preventDefault()
       return
     }
-    // Any other key ends the word, but Shift is part of typing one.
-    if (key !== 'Shift') typed.current = { word: '', time: 0 }
+    const { key } = event
     if (key === 'ArrowDown') goTo(available[at + 1])
     else if (key === 'ArrowUp') goTo(available[at - 1])
     else if (key === 'Home') goTo(available[0])

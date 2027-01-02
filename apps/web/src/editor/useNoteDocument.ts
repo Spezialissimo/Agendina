@@ -115,7 +115,7 @@ export function useNoteDocument(kind: PageKind, key: string) {
       const s = sync.current
       return s.inflight || (s.loaded && !s.conflicted && s.text !== s.saved)
     }
-    return {
+    const own: PageSaver = {
       page: `${kind}/${key}`,
       unsaved,
       settle: async () => {
@@ -127,7 +127,17 @@ export function useNoteDocument(kind: PageKind, key: string) {
         }
         return true
       },
+      discard: () => {
+        const s = sync.current
+        clearTimeout(s.timer)
+        s.conflicted = false
+        setConflict(undefined)
+        show(s.saved)
+        setStatus('saved')
+        session.pages.delete(own)
+      },
     }
+    return own
   })
 
   /** Shows that `mine` and `current`, both changes to `base`, need a decision, or merges them. */
@@ -157,6 +167,8 @@ export function useNoteDocument(kind: PageKind, key: string) {
     }
     s.conflicted = true
     clearTimeout(s.timer)
+    // Also one taken over from another showing: until it is decided, this holds the text.
+    session.pages.add(saver)
     // Choices made about another version do not carry over.
     const same = taken?.current.revision === current.revision && taken.mine === mine
     const answers = same ? taken.answers : undefined
@@ -340,24 +352,21 @@ export function useNoteDocument(kind: PageKind, key: string) {
       setConflict(undefined)
       show(resolved)
       if (resolved === s.saved) {
+        session.pages.delete(saver)
         setStatus('saved')
       } else {
         setStatus('dirty')
         void saveLater.current()
       }
     },
-    [unresolved, kind, key],
+    [unresolved, kind, key, session, saver],
   )
 
   /** Ends a conflict by taking the other version as it is. */
   const discard = useCallback(() => {
-    const s = sync.current
     unresolved.delete(kind, key)
-    s.conflicted = false
-    setConflict(undefined)
-    show(s.saved)
-    setStatus('saved')
-  }, [unresolved, kind, key])
+    saver.discard()
+  }, [unresolved, kind, key, saver])
 
   const isError = note.isError || template.isError
   const textUnsaved = status !== 'saved' && (status !== 'loading' || kept !== undefined)

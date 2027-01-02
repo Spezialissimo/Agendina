@@ -24,6 +24,10 @@ export interface ShownPage extends PageRef {
   selected: boolean
   /** Makes a note inside it, as its button does; for a note in which that can be done. */
   newNote?: (() => void) | undefined
+  /** Asks where to move it; for a note that can be moved. */
+  move?: (() => void) | undefined
+  /** Asks whether to delete it; for a note that can be deleted. */
+  remove?: (() => void) | undefined
 }
 
 type PageInPanel = PageRef & Pick<ShownPage, 'panel'>
@@ -220,10 +224,10 @@ export function usePageFocus(): PageFocusApi {
 /** Whether `page` is the one being written in; counts it as on screen while mounted. */
 export function useWritingPage(page: ShownPage): boolean {
   const { store } = usePageFocus()
-  const { kind, key, panel, selected, newNote } = page
+  const { kind, key, panel, selected, newNote, move, remove } = page
   useLayoutEffect(
-    () => store.show({ kind, key, panel, selected, newNote }),
-    [store, kind, key, panel, selected, newNote],
+    () => store.show({ kind, key, panel, selected, newNote, move, remove }),
+    [store, kind, key, panel, selected, newNote, move, remove],
   )
   return useSyncExternalStore(store.subscribe, () => isSamePage(store.writingPage(), page))
 }

@@ -67,13 +67,18 @@ const KnownChanges = ChangesResponse.extend({
 
 /** Typed access to the Agendina API. Every response is validated against the shared contract. */
 export class Api {
-  constructor(private readonly fetchFn: FetchFn = (input, init) => fetch(input, init)) {}
+  constructor(
+    private readonly fetchFn: FetchFn = (input, init) => fetch(input, init),
+    /** Whether nobody may have an answer any more. */
+    private readonly hasEnded: () => boolean = () => false,
+  ) {}
 
   /**
    * A client for what one account does. The server refuses it under any other account's session,
-   * and nothing is written once `mayWrite` says no.
+   * and nothing is written once `mayWrite` says no. Once it `hasEnded`, what is still answered is
+   * dropped.
    */
-  forAccount(userId: string, mayWrite: () => boolean): Api {
+  forAccount(userId: string, mayWrite: () => boolean, hasEnded = () => false): Api {
     return new Api((input, init = {}) => {
       const method = init.method ?? 'GET'
       // Signing out is itself a POST.
@@ -84,7 +89,7 @@ export class Api {
       const headers = new Headers(init.headers)
       headers.set('x-agendina-user', userId)
       return this.fetchFn(input, { ...init, headers })
-    })
+    }, hasEnded)
   }
 
   authState() {
@@ -134,22 +139,27 @@ export class Api {
     return (await this.call('POST', '/api/notes/note', NoteResponse, note)).note
   }
 
-  /** Changes a note's title, place or both; the last change wins. `keepalive` as in `saveNote`. */
+  /**
+   * Changes a note's title, place or both; the last change wins. `keepalive` as in `saveNote`;
+   * `signal` gives the request up.
+   */
   async updateNote(
     key: string,
     change: UpdateNoteRequest,
-    { keepalive = false }: { keepalive?: boolean } = {},
+    { keepalive = false, signal }: { keepalive?: boolean; signal?: AbortSignal } = {},
   ): Promise<Note> {
-    const res = await this.send('PATCH', `/api/notes/note/${key}`, change, [], keepalive)
+    const res = await this.send('PATCH', `/api/notes/note/${key}`, change, [], keepalive, signal)
     return (await this.parse(res, NoteResponse)).note
   }
 
   /**
    * Deletes a note and everything inside it: `count` notes, as the user agreed to. Rejects with
-   * `count_changed` when it is another number by now.
+   * `count_changed` when it is another number by now. `signal` gives the request up; one that the
+   * server has begun is not taken back.
    */
-  async deleteNotes(key: string, count: number): Promise<void> {
-    await this.send('DELETE', `/api/notes/note/${key}?count=${String(count)}`)
+  async deleteNotes(key: string, count: number, signal?: AbortSignal): Promise<void> {
+    const path = `/api/notes/note/${key}?count=${String(count)}`
+    await this.send('DELETE', path, undefined, [], false, signal)
   }
 
   /**
@@ -281,7 +291,7 @@ export class Api {
   ): Promise<({ status: 'saved' } & S) | { status: 'conflict'; current: T; chunks: MergeChunk[] }> {
     const res = await this.send('PUT', path, body, [409], keepalive)
     if (res.status === 409) {
-      const { current, chunks } = conflict.parse(await res.json())
+      const { current, chunks } = conflict.parse(await this.read(res))
       return { status: 'conflict', current, chunks }
     }
     return { status: 'saved', ...(await this.parse(res, saved)) }
@@ -309,7 +319,13 @@ export class Api {
   }
 
   private async parse<T>(res: Response, schema: z.ZodType<T>): Promise<T> {
-    return schema.parse(await res.json())
+    return schema.parse(await this.read(res))
+  }
+
+  private async read(res: Response): Promise<unknown> {
+    const body: unknown = await res.json()
+    if (this.hasEnded()) throw new Error('Signed out: not read')
+    return body
   }
 }
 

@@ -81,6 +81,27 @@ export class NoteTitleDocument implements PageSaver {
     return true
   }
 
+  /**
+   * A safeguard: a title is saved before its note is deleted, and cannot be typed in until that is
+   * done, so there should be nothing left to drop.
+   */
+  discard(): void {
+    clearTimeout(this.timer)
+    this.failed = false
+    this.show({ title: this.saved })
+    this.settled()
+  }
+
+  /** Its account signed out: nothing of the note stays here. */
+  forget(): void {
+    clearTimeout(this.timer)
+    this.stopWatching()
+    this.shown = { title: '', status: 'loading' }
+    this.saved = ''
+    this.revision = 0
+    this.seen = undefined
+  }
+
   /** Takes in the note as read from the server; its title only while none is being typed. */
   take(note: Note): void {
     if (note.revision >= (this.seen?.revision ?? 0)) this.seen = note
@@ -173,7 +194,8 @@ export class NoteTitleDocument implements PageSaver {
   private readonly onOnline = () => void this.save()
 
   private readonly onBeforeUnload = (event: BeforeUnloadEvent) => {
-    const atRisk = this.unsaved() && !this.session.hasEnded()
+    // While another account is signed in, it is not for them to know.
+    const atRisk = this.unsaved() && !this.session.hasEnded() && !this.session.isAway()
     void this.save({ keepalive: true })
     if (atRisk) event.preventDefault()
   }
@@ -200,8 +222,13 @@ function noteTitleOf(
 ): NoteTitleDocument {
   let ofSession = titles.get(session)
   if (ofSession === undefined) {
-    ofSession = new Map()
-    titles.set(session, ofSession)
+    const documents = new Map<string, NoteTitleDocument>()
+    ofSession = documents
+    titles.set(session, documents)
+    session.whenEnded(() => {
+      for (const document of documents.values()) document.forget()
+      titles.delete(session)
+    })
   }
   let title = ofSession.get(key)
   if (title === undefined) {

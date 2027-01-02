@@ -1,8 +1,8 @@
 import type { AuthState } from '@agendina/contract'
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useMutation } from '@tanstack/react-query'
 import { useApi } from '../app/AppProviders.tsx'
 import { Switch } from '../app/Switch.tsx'
-import { AUTH_QUERY, useAuthState } from '../auth/AuthGate.tsx'
+import { AUTH_QUERY, useAuthClient, useAuthState } from '../auth/authClient.ts'
 import { SettingRow } from './SettingRow.tsx'
 
 const OPEN_SIGNUP = 'Anyone can create an account'
@@ -10,12 +10,12 @@ const OPEN_SIGNUP = 'Anyone can create an account'
 /** For the admin: whether anyone can create an account on this instance. */
 export function ServerSettings() {
   const api = useApi()
-  const queryClient = useQueryClient()
+  const authClient = useAuthClient()
   const auth = useAuthState()
   const save = useMutation({
     mutationFn: (signupOpen: boolean) => api.setInstanceSettings({ signupOpen }),
     onSuccess: ({ signupOpen }) => {
-      queryClient.setQueryData<AuthState>(AUTH_QUERY, (state) =>
+      authClient.setQueryData<AuthState>(AUTH_QUERY, (state) =>
         state === undefined ? state : { ...state, signupOpen },
       )
     },
