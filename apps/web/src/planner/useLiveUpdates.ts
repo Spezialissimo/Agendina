@@ -3,6 +3,7 @@ import { compareDays } from '@agendina/core'
 import { focusManager, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 import { useApi } from '../app/AppProviders.tsx'
+import { refreshBacklinks } from '../notes/backlinks.ts'
 import { markOutdated, refreshNoteLists } from '../notes/useNoteTree.ts'
 import { templateQueryKey } from '../templates/useTemplate.ts'
 
@@ -56,6 +57,7 @@ export function useLiveUpdates(): boolean {
           for (const change of feed.changes) reload(queryClient, change)
           // Once for all of them, also for what was written here.
           if (feed.changes.some(({ kind }) => kind === 'note')) refreshNoteLists(queryClient)
+          if (feed.changes.length > 0) refreshBacklinks(queryClient, feed.changes)
         } while (hasMore)
       } catch {
         // Offline or a server hiccup: the next poll tries again.
@@ -112,7 +114,9 @@ function reload(queryClient: QueryClient, change: NoteChange) {
   })
 }
 
-const RELOADED = new Set<unknown>(['note', 'notes', 'template', 'noteTree', 'noteChildren'])
+const RELOADED = new Set<unknown>([
+  ...['note', 'notes', 'template', 'noteTree', 'noteChildren', 'backlinks'],
+])
 
 function reloadEverything(queryClient: QueryClient) {
   return queryClient.invalidateQueries({

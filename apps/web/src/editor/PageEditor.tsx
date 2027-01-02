@@ -24,8 +24,10 @@ import { askedWhere, linkMenu, linkMenuExtension, type Linking } from './linkMen
 import { LinkPicker } from './LinkPicker.tsx'
 import { linkOpener, noteTree, type OpenLink } from './openLinks.ts'
 import { nestListItems } from './lists.ts'
+import { byWhatShows } from './pageKeys.ts'
 import { changeThroughout, pageHistory } from './pageHistory.ts'
 import { pageText } from './pageText.ts'
+import { keepPlace } from './scroller.ts'
 import { slashSource } from './slashMenu.ts'
 import { moveToCell } from './tables.ts'
 import { separateChanges } from './textChange.ts'
@@ -192,7 +194,7 @@ export function PageEditor({
             },
             // ⌘↩ is the app's "toggle to-do" command (see commands/registry.ts), not "insert blank
             // line". Off a Mac, Ctrl+Shift+K moves to the page above: "delete line" keeps ⇧⌘K only.
-            ...defaultKeymap.flatMap((b): KeyBinding[] => {
+            ...defaultKeymap.map(byWhatShows).flatMap((b): KeyBinding[] => {
               if (b.key === 'Mod-Enter') return []
               if (b.key !== 'Shift-Mod-k') return [b]
               const { key, ...rest } = b
@@ -280,10 +282,12 @@ export function PageEditor({
     const merged = value === mergedValue
     if (!merged && reported.current.has(value)) return
     reported.current.clear()
-    const changes = separateChanges(current, value)
+    const changes = editor.state.changes(separateChanges(current, value))
     const annotations = [External.of(true)]
     if (merged) annotations.push(Transaction.addToHistory.of(false))
-    editor.dispatch({ changes, annotations })
+    keepPlace(editor, changes, () => {
+      editor.dispatch({ changes, annotations })
+    })
   }, [value, mergedValue])
 
   // After the editor is created (effects run in order), so a page that just loaded takes focus.

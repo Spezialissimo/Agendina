@@ -7,6 +7,7 @@ import { noteQuery } from '../editor/useNoteDocument.ts'
 import { useOpenLink } from '../planner/openLink.ts'
 import { useFocusRequest, usePageFocus } from '../planner/pageFocus.ts'
 import { useTextSize } from '../planner/textSize.ts'
+import { LinkedFrom } from './LinkedFrom.tsx'
 import { NoteCards } from './NoteCards.tsx'
 import { NotePath } from './NotePath.tsx'
 import { useLevels } from './NotePanel.tsx'
@@ -69,14 +70,17 @@ export function NoteReader({
         {noteKey !== ROOT_NOTE && <NotePath levels={levels} onOpen={onOpen} />}
         <h2 className="note-title">{title}</h2>
       </header>
-      {note != null && (
-        <MarkdownView
-          text={note.content}
-          noteTree={tree}
-          {...(openLink === undefined ? {} : { onOpenLink: openLink })}
-        />
-      )}
-      <NoteCards noteKey={noteKey} onOpen={onOpen} />
+      <div className="page-body">
+        {note != null && (
+          <MarkdownView
+            text={note.content}
+            noteTree={tree}
+            {...(openLink === undefined ? {} : { onOpenLink: openLink })}
+          />
+        )}
+        <NoteCards noteKey={noteKey} onOpen={onOpen} />
+        {note != null && <LinkedFrom kind="note" pageKey={noteKey} />}
+      </div>
     </section>
   )
 }

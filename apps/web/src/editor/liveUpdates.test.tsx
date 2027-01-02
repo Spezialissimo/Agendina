@@ -94,6 +94,8 @@ describe('live updates from other devices', () => {
   const editor = (name: string) => screen.findByRole('textbox', { name })
   const status = (name: string) => within(screen.getByRole('region', { name })).getByRole('status')
   const stored = async () => (await api.getNote('day', '2026-10-26'))?.content
+  /** Without the lists of what links to a page, which any other page that changes can be new in. */
+  const withoutLists = (requests: string[]) => requests.filter((r) => !r.endsWith('/backlinks'))
   const changeRequests = (requests: string[]) => requests.filter((r) => CHANGES.test(r))
 
   /** Opens today's page showing `text`, with everything loaded and nothing left to save. */
@@ -136,7 +138,7 @@ describe('live updates from other devices', () => {
 
     expect(changeRequests(sent)).toHaveLength(1)
     // Unchanged pages on screen (the week page, the neighbouring days) are not asked for again.
-    expect(sent.filter((r) => r.startsWith('GET /api/notes/week/'))).toEqual([])
+    expect(withoutLists(sent).filter((r) => r.startsWith('GET /api/notes/week/'))).toEqual([])
     expect(sent.filter((r) => /^GET \/api\/notes\/day\/(?!2026-10-26)/.test(r))).toEqual([])
     expect(sent.filter((r) => r.startsWith('GET /api/templates/'))).toEqual([])
 
@@ -409,7 +411,7 @@ describe('live updates from other devices', () => {
       expect(changeRequests(answered).length).toBeGreaterThan(0)
     })
 
-    expect(sent).toEqual([expect.stringMatching(CHANGES)])
+    expect(withoutLists(sent)).toEqual([expect.stringMatching(CHANGES)])
   })
 
   it('reads a long feed to the end in one poll', async () => {

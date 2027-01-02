@@ -68,7 +68,30 @@ describe.each(testDatabases())('settings on $kind', ({ create }) => {
       weekRule: US_WEEK,
       keymap: { 'focus.nextDay': ['Mod+Shift+ArrowRight', 'Mod+KeyJ'], 'palette.open': [] },
       layouts: DEFAULT_LAYOUTS,
+      linkedFrom: true,
     })
+  })
+
+  it('saves "Linked from" turned off', async () => {
+    await putSettings({ ...DEFAULT_SETTINGS, linkedFrom: false })
+
+    expect(await getSettings()).toEqual({ ...DEFAULT_SETTINGS, linkedFrom: false })
+  })
+
+  it('keeps every setting stored by the release before "Linked from", and turns that on', async () => {
+    const before = {
+      ...withCustomLayout(layoutOf(layout)),
+      weekRule: US_WEEK,
+      keymap: { 'palette.open': ['Mod+KeyP'] },
+      linkedFrom: undefined,
+    }
+    await putSettings(DEFAULT_SETTINGS)
+    await t.handle.db
+      .updateTable('user_settings')
+      .set({ value: JSON.stringify(before) })
+      .execute()
+
+    expect(await getSettings()).toEqual({ ...before, linkedFrom: true })
   })
 
   it('replaces previously saved settings', async () => {

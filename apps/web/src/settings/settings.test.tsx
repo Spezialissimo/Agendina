@@ -716,7 +716,9 @@ describe('settings', () => {
       expect(
         within(categories()).queryByRole('link', { name: 'This server' }),
       ).not.toBeInTheDocument()
-      expect(screen.queryByRole('switch')).not.toBeInTheDocument()
+      expect(
+        screen.queryByRole('switch', { name: 'Anyone can create an account' }),
+      ).not.toBeInTheDocument()
     })
   })
 })

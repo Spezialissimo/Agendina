@@ -128,7 +128,7 @@ function LinkList({
         button: { left, right, top: cursor.top - LINE_GAP, bottom: cursor.bottom + LINE_GAP },
         bounds,
       })
-      const page = view.dom.closest('[data-panel]')?.getBoundingClientRect()
+      const page = view.dom.closest('.page-body, [data-panel]')?.getBoundingClientRect()
       const isInView = page === undefined || (cursor.bottom > page.top && cursor.top < page.bottom)
       element.style.left = `${String(at.left)}px`
       element.style.top = `${String(at.top)}px`

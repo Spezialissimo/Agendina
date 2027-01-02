@@ -1,6 +1,7 @@
 import {
   ApiErrorBody,
   AuthState,
+  BacklinksResponse,
   ChangesResponse,
   InstanceSettings,
   NoteChange,
@@ -143,6 +144,14 @@ export class Api {
   /** The notes directly inside note `key`, in tree order, with their text. */
   async noteChildren(key: string): Promise<Note[]> {
     return (await this.call('GET', `/api/notes/note/${key}/children`, NotesResponse)).notes
+  }
+
+  /**
+   * The pages that link to a page, itself left out, with their text: which lines do is not for the
+   * server to read. For a week, `key` and the six days after it stand for it.
+   */
+  async backlinks(kind: PageKind, key: string): Promise<Note[]> {
+    return (await this.call('GET', `/api/notes/${kind}/${key}/backlinks`, BacklinksResponse)).pages
   }
 
   /**

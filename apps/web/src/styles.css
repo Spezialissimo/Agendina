@@ -2165,6 +2165,30 @@ button.week-grid-row[aria-current] {
   overflow: auto;
 }
 
+/* All that is under the header, and scrolls under it: the text and what follows. It is as wide as
+   the page, for the scrollbar and for what reaches out beside the text. The page itself scrolls
+   only where it is too low for both. */
+.page-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 12rem;
+  margin: 14px calc(-1 * var(--page-pad-x)) 0;
+  padding: 0 var(--page-pad-x);
+  overflow: auto;
+}
+
+/* As high as its text, of which only the lines that show are drawn, or as there is room for. */
+.page-body > .editor {
+  flex: 1 0 auto;
+  margin-top: 0;
+}
+
+/* Room for the focus ring of the last entry, which the scrolled part would cut off. */
+.page-body > :is(.note-cards, .linked-from):last-child {
+  padding-bottom: 4px;
+}
+
 /* The page being written in, the one with "Saved" and "Aa" (pageFocus.ts): its neighbours are
    written in too, so only its edge tells it apart. */
 .page[data-writing] {
@@ -2648,12 +2672,17 @@ button.week-grid-row[aria-current] {
   margin: 12px 0 0;
 }
 
-/* The text is as high as it is, with the notes inside right under it. */
-.note-page > .editor {
+.note-page > .page-body {
   margin-top: 8px;
 }
 
-.note-page:has(> .note-cards) > .editor {
+/* A MarkdownView has no margin of its own. */
+.note-page > .page-body:has(> .markdown-view) {
+  margin-top: 0;
+}
+
+/* The text is as high as it is, with what follows right under it. */
+.page-body:has(> :is(.note-cards, .linked-from)) > .editor {
   flex: none;
   min-height: 0;
 }
@@ -2752,6 +2781,52 @@ button.week-grid-row[aria-current] {
   font: 13px / 18px var(--font-ui);
 }
 
+/* The pages that link to this one, at its end. */
+.linked-from {
+  flex: none;
+  margin-top: 26px;
+  padding-top: 18px;
+  border-top: 1px solid var(--rule);
+}
+
+.linked-from h3 {
+  margin: 0 0 5px;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 20px;
+}
+
+/* Its words are in line with the text; pointed at, it reaches out on both sides. */
+.linked-from button {
+  display: block;
+  width: calc(100% + 20px);
+  margin: 0 -10px;
+  padding: 7px 10px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--soft);
+  font: 16px / 22px var(--font-writing);
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.linked-from :is(strong, span) {
+  display: block;
+}
+
+.linked-from strong {
+  font-weight: 600;
+}
+
+.linked-from :is(strong:not([data-untitled]), mark) {
+  color: var(--ink);
+}
+
+.linked-from mark {
+  background: none;
+}
+
 /* In the layout editor it has the header of a page. */
 .page-preview.note-page {
   padding-top: 26px;
@@ -2816,6 +2891,10 @@ button.week-grid-row[aria-current] {
 
   .note-card:hover {
     border-color: var(--ink);
+  }
+
+  .linked-from button:hover {
+    background: var(--desk);
   }
 }
 
@@ -4332,6 +4411,14 @@ a.button {
   scroll-padding-bottom: var(--bar-room, 76px);
 }
 
+/* There the whole page scrolls, the header too: a phone has little room for the choices. */
+#root .page:has(.conflict) > .page-body,
+.page:has(.conflict) > .page-body {
+  flex: 1 0 auto;
+  margin-top: 0;
+  overflow: visible;
+}
+
 .planner[data-screen='phone'] .conflict-count {
   flex-basis: 100%;
   text-align: center;
@@ -4818,7 +4905,7 @@ a.button {
   font-size: 14px;
 }
 
-.planner[data-screen='phone'] .editor {
+.planner[data-screen='phone'] :is(.editor:not(:where(.page-body > *)), .page-body) {
   margin-top: 10px;
 }
 

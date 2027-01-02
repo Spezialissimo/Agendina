@@ -8,6 +8,7 @@ import { useFocusRequest, usePageFocus, useWritingPage } from './pageFocus.ts'
 import { useTextSize } from './textSize.ts'
 import { pageLabel, pageSubtitle, pageTitle } from './weeks.ts'
 import { useNoteDocument } from '../editor/useNoteDocument.ts'
+import { LinkedFrom } from '../notes/LinkedFrom.tsx'
 
 /**
  * The key of the note shown for `view`. A week page is keyed by the week's first day, but pages
@@ -75,7 +76,8 @@ export function NotePage({ panelId, view }: { panelId: string; view: NoteView })
       {pageKey !== undefined && (
         <DatedText
           key={`${view.kind}/${pageKey}`}
-          view={{ ...view, key: pageKey }}
+          view={view}
+          pageKey={pageKey}
           label={label}
           focusRequest={focusRequest}
           writing={writing}
@@ -86,10 +88,21 @@ export function NotePage({ panelId, view }: { panelId: string; view: NoteView })
   )
 }
 
-/** The text of a dated page, with a document of its own for each page. */
+/** The text of a dated page, with a document of its own for each page, and what links to it. */
 function DatedText({
-  view: { kind, key },
+  view,
+  pageKey,
   ...props
-}: { view: NoteView } & Omit<ComponentProps<typeof PageText>, 'page' | 'document'>) {
-  return <PageText page={{ kind, key }} document={useNoteDocument(kind, key)} {...props} />
+}: { view: NoteView; pageKey: DayKey } & Omit<
+  ComponentProps<typeof PageText>,
+  'page' | 'document' | 'children'
+>) {
+  const { kind } = view
+  const document = useNoteDocument(kind, pageKey)
+  return (
+    <PageText page={{ kind, key: pageKey }} document={document} {...props}>
+      {/* The text would push it down. */}
+      {document.status !== 'loading' && <LinkedFrom kind={kind} pageKey={view.key} />}
+    </PageText>
+  )
 }

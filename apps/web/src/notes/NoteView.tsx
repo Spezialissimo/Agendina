@@ -20,6 +20,7 @@ import { useFocusRequest, usePageFocus, useWritingPage } from '../planner/pageFo
 import { PageText, PageTools } from '../planner/PageText.tsx'
 import { useTextSize } from '../planner/textSize.ts'
 import { DeleteNoteDialog } from './DeleteNoteDialog.tsx'
+import { LinkedFrom } from './LinkedFrom.tsx'
 import { NoteCards } from './NoteCards.tsx'
 import { MoveNoteDialog } from './MoveNoteDialog.tsx'
 import { isDraft } from './newNote.ts'
@@ -278,8 +279,10 @@ function NoteContent({
         focusRequest={focusRequest}
         writing={writing}
         statusSlot={statusSlot}
-      />
-      {!draft && <NoteCards noteKey={noteKey} onOpen={onOpen} />}
+      >
+        {!draft && <NoteCards noteKey={noteKey} onOpen={onOpen} />}
+        {!draft && document.status !== 'loading' && <LinkedFrom kind="note" pageKey={noteKey} />}
+      </PageText>
     </>
   )
 }

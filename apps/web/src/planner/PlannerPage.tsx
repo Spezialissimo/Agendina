@@ -87,6 +87,7 @@ import {
 } from '../notes/openNotes.ts'
 import { AskedPage } from '../notes/AskedPage.tsx'
 import { isNoteGone } from '../notes/deleteNote.ts'
+import { LinkedFromContext } from '../notes/LinkedFrom.tsx'
 import { OpenPageContext, type OpenPage } from '../notes/useOpenPage.ts'
 import { DeletedNotice } from './DeletedNotice.tsx'
 import { OpenLinkContext, openLinkOn } from './openLink.ts'
@@ -98,6 +99,7 @@ import { useLiveUpdates } from './useLiveUpdates.ts'
 import { useDeletedNotice } from './useDeletedNotice.ts'
 import { useOpenDay } from './useOpenDay.ts'
 import { useShowToday } from './useShowToday.ts'
+import { useKeptScroll } from './useKeptScroll.ts'
 import { useReturnFocus } from './useReturnFocus.ts'
 import { useSettings } from './useSettings.ts'
 import { nodeTitle } from './weeks.ts'
@@ -360,6 +362,7 @@ function Planner({
   // The planner is hidden only when there is something to show in its place.
   const settingsShown = settingsOpen && settings !== undefined
   const { viewRef, remember, forget } = useReturnFocus(settingsShown, pageFocus)
+  useKeptScroll(settingsShown, viewRef)
   // Settings can come up under an open palette (Forward, or settings that were slow to load),
   // which would keep the keyboard: what is typed there must not change a setting.
   useLayoutEffect(() => {
@@ -959,38 +962,40 @@ function Planner({
                   <OpenNotesContext value={openNotesHere}>
                     <OpenLinkContext value={openLink}>
                       <OpenPageContext value={openPage}>
-                        <AskedPage isGone={isGone} sayDeleted={sayDeleted} />
-                        <DrawerFrame
-                          layout={resolveLayout(active.layout, focus, settings.weekRule)}
-                          openDrawers={openDrawers}
-                          nameOf={(node) => nodeTitle(node, locale, settings.weekRule)}
-                          onToggle={toggleDrawer}
-                          resizable={!active.preset}
-                          onResizeDrawer={(edge, size) => {
-                            update({
-                              ...settings,
-                              layouts: resizeDrawer(settings.layouts, active.id, edge, size),
-                            })
-                          }}
-                          renderNode={(node) => (
-                            <LayoutView
-                              layout={node}
-                              open={openChildren}
-                              onOpen={openChild}
-                              onResize={(splitId, sizes) => {
-                                update({
-                                  ...settings,
-                                  layouts: resizeLayout(
-                                    settings.layouts,
-                                    active.id,
-                                    splitId,
-                                    sizes,
-                                  ),
-                                })
-                              }}
-                            />
-                          )}
-                        />
+                        <LinkedFromContext value={settings.linkedFrom}>
+                          <AskedPage isGone={isGone} sayDeleted={sayDeleted} />
+                          <DrawerFrame
+                            layout={resolveLayout(active.layout, focus, settings.weekRule)}
+                            openDrawers={openDrawers}
+                            nameOf={(node) => nodeTitle(node, locale, settings.weekRule)}
+                            onToggle={toggleDrawer}
+                            resizable={!active.preset}
+                            onResizeDrawer={(edge, size) => {
+                              update({
+                                ...settings,
+                                layouts: resizeDrawer(settings.layouts, active.id, edge, size),
+                              })
+                            }}
+                            renderNode={(node) => (
+                              <LayoutView
+                                layout={node}
+                                open={openChildren}
+                                onOpen={openChild}
+                                onResize={(splitId, sizes) => {
+                                  update({
+                                    ...settings,
+                                    layouts: resizeLayout(
+                                      settings.layouts,
+                                      active.id,
+                                      splitId,
+                                      sizes,
+                                    ),
+                                  })
+                                }}
+                              />
+                            )}
+                          />
+                        </LinkedFromContext>
                       </OpenPageContext>
                     </OpenLinkContext>
                   </OpenNotesContext>
